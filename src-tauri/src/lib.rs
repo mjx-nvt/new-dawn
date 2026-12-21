@@ -21,6 +21,7 @@ mod kernel {
         pub mod ollama;
         pub mod queue;
         pub mod resources;
+        pub mod speakers;
         pub mod translate;
         pub mod whisper;
     }
@@ -107,6 +108,7 @@ mod commands {
     pub mod transfer;
     pub mod onboarding;
     pub mod people;
+    pub mod speakers;
     pub mod profile;
     pub mod pm;
     pub mod projects;
@@ -497,6 +499,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::api::delete_webhook,
             commands::api::webhook_deliveries,
             commands::people::list_people,
+            commands::speakers::list_meeting_speakers,
+            commands::speakers::find_meeting_speakers,
+            commands::speakers::name_meeting_speaker,
+            commands::speakers::set_line_speaker,
+            commands::speakers::list_voice_memory,
+            commands::speakers::forget_voice,
             commands::vocabulary::list_vocabulary,
             commands::vocabulary::save_vocabulary_term,
             commands::vocabulary::delete_vocabulary_term,

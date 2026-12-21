@@ -1,6 +1,7 @@
 import { useState } from "react";
 import DangerButton from "../../kernel/shell/DangerButton";
 import { useDeletePerson, useMergePeople, usePeople, useSavePerson, type Person } from "../../kernel/bridge/people";
+import { useForgetVoice, useVoiceMemory } from "../../kernel/bridge/speakers";
 import styles from "./PeoplePanel.module.css";
 import settings from "./Settings.module.css";
 
@@ -18,6 +19,9 @@ function splitAliases(text: string): string[] {
 export default function PeoplePanel({ slug }: { slug: string }) {
   const [filter, setFilter] = useState("");
   const people = usePeople(slug);
+  const memory = useVoiceMemory(slug);
+  const forget = useForgetVoice(slug);
+  const prints = (id: string | null) => memory.data?.find((m) => m.person_id === id)?.prints ?? 0;
   const q = filter.trim().toLowerCase();
   const shown = (people.data ?? []).filter(
     (p) => !q || [p.name, p.title, p.organisation, ...p.aliases].some((v) => v.toLowerCase().includes(q)),
@@ -30,18 +34,31 @@ export default function PeoplePanel({ slug }: { slug: string }) {
         <p className="sectionSubtitle">
           Remembered from the attendees you correct; every new summary uses these spellings, titles and organisations
         </p>
+        <p className={`fieldHint ${styles.voice}`}>
+          {prints(null) ? (
+            <>
+              <span className="chip chipNeutral">Your voice is known</span>
+              Learned from your microphone in {prints(null)} {prints(null) === 1 ? "call" : "calls"}, so you’re recognised in rooms too.
+              <DangerButton confirm="Forget your voice?" onConfirm={() => forget.mutate(null)} disabled={forget.isPending}>
+                Forget my voice
+              </DangerButton>
+            </>
+          ) : (
+            <span className="ghostText">Your voice: not yet captured — it’s learned from your microphone in calls</span>
+          )}
+        </p>
         <div className={styles.toolbar}>
           <label className={`field ${styles.grow}`}>
             <span className="fieldLabel">Find</span>
             <input className="input" value={filter} placeholder="Name, title, organisation…" onChange={(e) => setFilter(e.target.value)} />
           </label>
         </div>
-        {people.error && <p className={styles.error}>{people.error.message}</p>}
+        {(people.error ?? forget.error) && <p className={styles.error}>{(people.error ?? forget.error)?.message}</p>}
         <div className={styles.list}>
           {people.data?.length ? (
             // Keyed by updated_at: a merge or a remembered attendee resets the draft, so a stale
             // one can't overwrite it.
-            shown.map((p) => <PersonRow key={`${p.id}:${p.updated_at}`} slug={slug} person={p} others={people.data.filter((o) => o.id !== p.id)} />)
+            shown.map((p) => <PersonRow key={`${p.id}:${p.updated_at}`} slug={slug} person={p} prints={prints(p.id)} others={people.data.filter((o) => o.id !== p.id)} />)
           ) : (
             <>
               <p className="ghostText">Not yet captured — save a meeting's attendees, or add someone below</p>
@@ -57,8 +74,9 @@ export default function PeoplePanel({ slug }: { slug: string }) {
   );
 }
 
-function PersonRow({ slug, person, others }: { slug: string; person: Person; others: Person[] }) {
+function PersonRow({ slug, person, prints, others }: { slug: string; person: Person; prints: number; others: Person[] }) {
   const save = useSavePerson(slug);
+  const forget = useForgetVoice(slug);
   const remove = useDeletePerson(slug);
   const merge = useMergePeople(slug);
   const [draft, setDraft] = useState({
@@ -73,7 +91,7 @@ function PersonRow({ slug, person, others }: { slug: string; person: Person; oth
     draft.title !== person.title ||
     draft.organisation !== person.organisation ||
     draft.aliases !== person.aliases.join(", ");
-  const error = save.error ?? remove.error ?? merge.error;
+  const error = save.error ?? remove.error ?? merge.error ?? forget.error;
 
   const field = (key: keyof typeof draft, label: string) => (
     <label className="field">
@@ -113,6 +131,20 @@ function PersonRow({ slug, person, others }: { slug: string; person: Person; oth
           </>
         )}
         <span className={styles.grow} />
+        {prints > 0 ? (
+          <>
+            <span className="chip chipNeutral" title={`Remembered from ${prints} ${prints === 1 ? "meeting" : "meetings"}; recognised in the next ones`}>
+              Voice known
+            </span>
+            <DangerButton confirm="Forget their voice?" onConfirm={() => forget.mutate(person.id)} disabled={forget.isPending}>
+              Forget voice
+            </DangerButton>
+          </>
+        ) : (
+          <span className="ghostText" title="Name them on a transcript line (Speaker) and they're recognised next time">
+            Voice not yet captured
+          </span>
+        )}
         <DangerButton confirm="Forget this person?" onConfirm={() => remove.mutate(person.id)} disabled={remove.isPending}>
           Forget
         </DangerButton>

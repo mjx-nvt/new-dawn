@@ -201,6 +201,8 @@ pub async fn delete_meeting(
     slug: String,
     meeting_id: String,
 ) -> Result<(), AppError> {
-    let running = transcriptions.contains(&meeting_id) || summaries.contains(&meeting_id);
+    let running = transcriptions.contains(&meeting_id)
+        || summaries.contains(&meeting_id)
+        || meetings::speakers::running(&meeting_id);
     Ok(review::delete_meeting(&hub, &slug, &meeting_id, running).await?)
 }

@@ -35,9 +35,19 @@ interface Line {
   translation?: string | null;
   speaker?: Speaker | null;
   clarity?: Clarity | null;
+  /** The voice that said it and its name (D-093): "Ryan", "Speaker 2". */
+  speaker_id?: string | null;
+  speaker_name?: string | null;
 }
 
-export type SpeakerLabel = "You" | "Them";
+/** "You", "Them" (a live discussion's channels) or a voice's name (D-093). */
+export type SpeakerLabel = string;
+
+/** Who said a line, as its label shows it: the voice's name, else the channel. */
+export function speakerOf(line: Line): SpeakerLabel | null {
+  if (line.speaker_name) return line.speaker_name;
+  return line.speaker === "you" ? "You" : line.speaker === "them" ? "Them" : null;
+}
 
 /** A presenter's line that starts this soon after the last one ended carries on its paragraph. */
 const PARAGRAPH_GAP_MS = 1_500;
@@ -53,8 +63,9 @@ export interface LineLayout {
 export function layoutLines(lines: Line[], format: MeetingFormat): LineLayout[] {
   return lines.map((line, i) => {
     const prev = i > 0 ? lines[i - 1] : null;
-    const speaker = line.speaker ?? null;
-    const label = speaker && speaker !== (prev?.speaker ?? null) ? (speaker === "you" ? "You" : "Them") : null;
+    const who = speakerOf(line);
+    const same = prev && (line.speaker_id ? prev.speaker_id === line.speaker_id : !prev.speaker_id && prev.speaker === line.speaker);
+    const label = who && !same ? who : null;
     const continues = format === "presentation" && !!prev && !label && line.start_ms - prev.end_ms < PARAGRAPH_GAP_MS;
     return { label, continues };
   });

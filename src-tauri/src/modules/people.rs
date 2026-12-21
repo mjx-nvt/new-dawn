@@ -368,6 +368,24 @@ pub async fn merge(pool: &SqlitePool, keep: &str, other: &str) -> Result<Person>
     .bind(&o.id)
     .execute(&mut *tx)
     .await?;
+    // Their voice (D-093): the meetings' named voices and the remembered prints move too, then
+    // the kept person keeps their five newest prints.
+    for table in ["meeting_speaker", "voice_print"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET person_id = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE person_id = ?2"
+        )))
+        .bind(&k.id)
+        .bind(&o.id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "DELETE FROM voice_print WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER \
+         (PARTITION BY model ORDER BY created_at DESC, id DESC) AS r FROM voice_print WHERE person_id = ?) WHERE r > 5)",
+    )
+    .bind(&k.id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM person WHERE id = ?")
         .bind(&o.id)
         .execute(&mut *tx)

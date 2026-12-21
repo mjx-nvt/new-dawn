@@ -38,3 +38,12 @@
   font-size: var(--t-sm);
   color: var(--status-negative);
 }
+
+/* Your voice (D-093): one line under the subtitle. */
+.voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}

@@ -9,6 +9,7 @@ pub mod mail;
 pub mod minutes;
 pub mod naming;
 pub mod review;
+pub mod speakers;
 pub mod summarise;
 pub mod tasks;
 pub mod template;
@@ -153,6 +154,14 @@ pub struct TranscriptSegment {
     /// A live line's language when the session translated both ways (and in a quick translation,
     /// which has no meeting); None = the meeting's.
     pub lang: Option<Lang>,
+    /// The voice that said it (`meeting_speaker`, D-093); None = not known.
+    #[sqlx(default)]
+    pub speaker_id: Option<String>,
+    /// That voice as the transcript shows it: the person's name (named, or recognised by voice),
+    /// else "Speaker 2";
+    /// None for the owner (their lines say `speaker: you`), a voice set aside, or no voice.
+    #[sqlx(default)]
+    pub speaker_name: Option<String>,
 }
 
 /// Just enough of a meeting type for pickers (full editing arrives with tenant setup, P1.4).
@@ -655,7 +664,17 @@ pub async fn resume_interrupted(app: &AppHandle, slug: &str, jobs: Vec<Interrupt
 /// The lines in speaking order: a live discussion numbers them as they arrive, and the owner's
 /// line waits for the call's (the hold rule), so a reply can have the earlier number.
 pub async fn transcript(pool: &SqlitePool, meeting_id: &str) -> Result<Vec<TranscriptSegment>> {
-    Ok(sqlx::query_as("SELECT seq, start_ms, end_ms, text, raw_text, translation, speaker, clarity, lang FROM transcript_segment WHERE meeting_id = ? ORDER BY start_ms, seq")
+    Ok(sqlx::query_as(
+        "SELECT t.seq, t.start_ms, t.end_ms, t.text, t.raw_text, t.translation, \
+         CASE WHEN v.owner = 1 THEN 'you' ELSE t.speaker END AS speaker, t.clarity, t.lang, t.speaker_id, \
+         CASE WHEN v.id IS NULL OR v.owner = 1 OR v.state = 'ignored' THEN NULL \
+              WHEN v.state IN ('auto', 'named') AND p.name IS NOT NULL THEN p.name \
+              ELSE 'Speaker ' || v.n END AS speaker_name \
+         FROM transcript_segment t \
+         LEFT JOIN meeting_speaker v ON v.id = t.speaker_id \
+         LEFT JOIN person p ON p.id = v.person_id AND p.deleted_at IS NULL \
+         WHERE t.meeting_id = ? ORDER BY t.start_ms, t.seq",
+    )
         .bind(meeting_id)
         .fetch_all(pool)
         .await?)

@@ -58,6 +58,8 @@ pub enum Kind {
     /// A project update the expert proposed: applied, or dismissed.
     UpdateApplied,
     UpdateDismissed,
+    /// Who a voice is, as the owner said (named, confirmed, someone else, ignored; D-093).
+    SpeakerNamed,
 }
 
 pub struct Feedback<'a> {

@@ -136,6 +136,9 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 ### 0.12.6 — Consistency pass — ✔ 2026-11-09 (the Workspace page got a rail too; the CSS audit found the stylesheets already on the tokens, so no `ListRow`)
 - `ListRow`, chips, spacing audit, empty states, dark / reduced transparency / 1180 pt on every page; skill and decisions updated; a "UI audit" table in `LAST_BUILD.md` (page → header ✓ · control row ✓ · rail ✓ · dark ✓ · RT ✓).
 
+### 0.12.7 — Who spoke (the owner's ask, 2026-12-22; plan v3 §4) — ✔ 2026-12-22
+- Speaker 1, 2… on every transcript line (sherpa-onnx: pyannote segmentation bundled, TitaNet voices downloaded), found alongside Whisper; "N voices to name" above the transcript jumps to a voice's line and plays it; a card under the line names it (People's names, a new person, It's me, Not a person) or gives one line to another voice; naming remembers the voice, and the next meetings recognise it (auto at 0.70, asked at 0.50, one voice per person); Find who spoke for older meetings; Workspace → People shows and forgets voices; the summary reads the names. D-093.
+
 Each release follows the usual steps: `cargo check`, `tsc`, dev screenshots light + dark, `LAST_BUILD.md`, a D-0xx entry, architect-reviewer, build-check, publish (never install).
 
 ---
@@ -146,6 +149,7 @@ Each release follows the usual steps: `cargo check`, `tsc`, dev screenshots ligh
 - **D-090** One page grammar: eyebrow = module or parent, one primary action, one control row, filter chips; segmented controls hold 2–5 choices.
 - **D-091** Same thing, same name, one place: Workspace settings leave the sidebar; one Tasks; Plane's Home is Projects' Overview; Inbox is Projects'. _(Recorded inside D-088 as built.)_
 - **D-092** The toolbar search is scoped to the module; ⌘K stays the one command menu.
+- **D-093** Who spoke: voices found on this Mac, named once, recognised in the next meetings (0.12.7, outside the UX refinement — the owner asked for it).
 
 ## 7. Open choices (defaults taken unless you say otherwise)
 - **Workspace settings entry**: badge menu + Settings + ⌘K (default), or keep a small "Workspace" row in the footer next to Settings.

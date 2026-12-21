@@ -41,6 +41,21 @@
   gap: var(--space-1);
 }
 
+/* A voice's label opens its card (D-093); it stays a chip, with a pointer and a ring on focus. */
+/* Names are longer than You / Them: the gutter's chips wrap instead of being cut. */
+.gutter :global(.chip) {
+  max-width: 100%;
+  height: auto;
+  min-height: 22px;
+  padding: 2px var(--space-2);
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.who { cursor: pointer; }
+.who:hover { text-decoration: underline; }
+
 /* A presenter's paragraph: a line that starts within 1.5 s of the last one's end carries on under
    it — no gap, no time (it shows on hover; out of the tab order). */
 .continued { padding-top: 0; }

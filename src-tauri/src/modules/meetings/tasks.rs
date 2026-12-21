@@ -596,7 +596,7 @@ fn evidence(
             let s = &segments[i];
             let secs = s.start_ms / 1000;
             let text: String = s.text.chars().take(200).collect();
-            let who = summarise::speaker_label(s.speaker, Some(&who.me.name));
+            let who = summarise::speaker_label(s, Some(&who.me.name));
             format!("[{:02}:{:02}] {who}{text}", secs / 60, secs % 60)
         })
         .collect()

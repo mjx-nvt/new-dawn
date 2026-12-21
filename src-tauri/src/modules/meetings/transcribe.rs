@@ -273,6 +273,15 @@ async fn run(
         } else {
             sources.push((None, None, checkpoint.clone()));
         }
+        // Who spoke is found alongside Whisper (CPU beside its GPU, D-093), from the call when
+        // the channels are apart; a meeting that has voices already keeps them.
+        let voices = if super::speakers::wanted(app, &pool, &meeting.id).await {
+            let from = super::speakers::source(&audio_path, meeting.format, None);
+            super::speakers::start_alongside(app, &pool, &meeting.id, from.path.clone())
+                .map(|(busy, job)| (from, busy, job))
+        } else {
+            None
+        };
         let parts = sources.len() as u32;
         let mut lines: Vec<(Segment, Option<String>, Option<Speaker>)> = Vec::new();
         let (mut model, mut duration_ms) = ("", 0);
@@ -319,6 +328,26 @@ async fn run(
         let speakers: Vec<Option<Speaker>> = lines.iter().map(|(.., sp)| *sp).collect();
         super::save_lines(&pool, &meeting.id, &segments, &raw, &speakers, duration_ms).await?;
         forget_all(app, slug, &meeting.id, checkpoint.as_deref()).await;
+        // Before the compression: a meeting in a room after all is diarized from the mix's WAV.
+        // Stop while it waits: the transcript is kept, who spoke is left for Find who spoke.
+        let (found, _busy) = match voices {
+            Some((from, busy, mut job)) => {
+                progress(Stage::Speakers, 98);
+                let result = loop {
+                    tokio::select! {
+                        done = &mut job => break Some(done.map_err(anyhow::Error::from).and_then(|r| r)),
+                        () = tokio::time::sleep(std::time::Duration::from_millis(500)) => {
+                            if cancel.load(Ordering::Relaxed) {
+                                break None;
+                            }
+                        }
+                    }
+                };
+                (result.map(|r| (from, r)), Some(busy))
+            }
+            None => (None, None),
+        };
+        super::speakers::after_transcript(app, &pool, &meeting.id, &audio_path, found).await;
         let corrected = raw.iter().filter(|r| r.is_some()).count();
         if corrected > 0 {
             tracing::info!(

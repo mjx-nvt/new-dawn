@@ -977,6 +977,7 @@ async fn run_loop(
                 // Every live line says it: a quick translation has no meeting to say it, and it
                 // marks a saved meeting's lines as live (a presenter's paragraphs).
                 lang: Some(lang),
+                ..Default::default()
             };
             p.sink.append(p.pool, &segment).await?;
             let line = Line {

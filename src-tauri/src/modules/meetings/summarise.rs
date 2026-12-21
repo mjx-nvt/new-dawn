@@ -267,7 +267,7 @@ fn system_prompt(
     let speakers = if speakers {
         let me = owner_label(owner.map(|o| o.name.as_str()));
         format!(
-            "- Transcript lines may start with who spoke. \"{me}:\" lines come from the meeting owner's own microphone: normally the owner, so \"tôi\", \"em\", \"I\" there is {me} and those commitments are theirs (someone in the same room may also be heard there when the words say so). \"Call:\" lines are other participants on the call, never the owner.\n"
+            "- Transcript lines may start with who spoke. \"{me}:\" lines come from the meeting owner's own microphone: normally the owner, so \"tôi\", \"em\", \"I\" there is {me} and those commitments are theirs (someone in the same room may also be heard there when the words say so). \"Call:\" lines are other participants on the call, never the owner. A name before the colon is the participant recognised by voice; \"Speaker 2:\" and the like are participants whose names aren't known (never invent one; use their words, not a label, when you can't name them).\n"
         )
     } else {
         String::new()
@@ -674,7 +674,7 @@ pub fn transcript_text(segments: &[TranscriptSegment], owner: Option<&str>) -> S
                 "[{:02}:{:02}] {}{}",
                 secs / 60,
                 secs % 60,
-                speaker_label(s.speaker, owner),
+                speaker_label(s, owner),
                 s.text
             )
         })
@@ -682,10 +682,19 @@ pub fn transcript_text(segments: &[TranscriptSegment], owner: Option<&str>) -> S
         .join("\n")
 }
 
-/// Who spoke a live line, as the summary and the tasks agent read it: "{owner}: " for the owner's
-/// microphone, "Call: " for the call, nothing when not known.
-pub(crate) fn speaker_label(speaker: Option<Speaker>, owner: Option<&str>) -> String {
-    match speaker {
+/// A line says who spoke it (a live discussion's channel, or a voice, D-093).
+pub(crate) fn said_by(s: &TranscriptSegment) -> bool {
+    s.speaker.is_some() || s.speaker_name.is_some()
+}
+
+/// Who spoke a line, as the summary and the tasks agent read it: the voice's name ("Ryan: ",
+/// "Speaker 2: "), else "{owner}: " for the owner (their microphone, or their voice), "Call: " for
+/// the call, nothing when not known.
+pub(crate) fn speaker_label(s: &TranscriptSegment, owner: Option<&str>) -> String {
+    if let Some(name) = &s.speaker_name {
+        return format!("{name}: ");
+    }
+    match s.speaker {
         Some(Speaker::You) => format!("{}: ", owner_label(owner)),
         Some(Speaker::Them) => "Call: ".to_owned(),
         None => String::new(),
@@ -861,6 +870,17 @@ pub(crate) fn same_person(a: &str, b: &str) -> bool {
 fn mention_corpus(segments: &[TranscriptSegment], notes: Option<&str>) -> String {
     let mut said: Vec<&str> = segments.iter().map(|s| s.text.as_str()).collect();
     said.extend(notes);
+    // A voice recognised or named (D-093) was there, whether or not anyone said their name; an
+    // unnamed "Speaker 2" says nothing about who.
+    let voices: std::collections::BTreeSet<&str> = segments
+        .iter()
+        .filter_map(|s| s.speaker_name.as_deref())
+        .filter(|n| {
+            n.strip_prefix("Speaker ")
+                .is_none_or(|k| k.parse::<u32>().is_err())
+        })
+        .collect();
+    said.extend(voices);
     people::fold(&said.join("\n"))
 }
 
@@ -1591,7 +1611,7 @@ pub async fn trial(
         &default_structure(SUMMARY_LANGUAGE),
         SUMMARY_LANGUAGE,
         owner.as_ref(),
-        segments.iter().any(|s| s.speaker.is_some()),
+        segments.iter().any(said_by),
         &transcript_text(&segments, owner.as_ref().map(|o| o.name.as_str())),
         &summary_notes(&meeting, &people),
         false,
@@ -1738,7 +1758,7 @@ async fn run(
             &structure,
             SUMMARY_LANGUAGE,
             owner.as_ref(),
-            segments.iter().any(|s| s.speaker.is_some()),
+            segments.iter().any(said_by),
             &transcript_text(&segments, owner_name),
             notes,
             deep,
@@ -2832,7 +2852,7 @@ mod eval_tests {
                         &default_structure(SUMMARY_LANGUAGE),
                         SUMMARY_LANGUAGE,
                         Some(&owner),
-                        segments.iter().any(|s| s.speaker.is_some()),
+                        segments.iter().any(said_by),
                         &transcript_text(segments, Some(&owner.name)),
                         notes.trim(),
                         false,

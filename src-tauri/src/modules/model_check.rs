@@ -452,7 +452,8 @@ async fn speech(
     let mut apart = false;
     for (i, m) in rows.iter().enumerate() {
         let segments = meetings::transcript(pool, &m.id).await?;
-        apart |= segments.iter().any(|s| s.speaker.is_some());
+        // A channel's line (an owner recognised by voice reads as theirs too, D-093 — not a channel).
+        apart |= segments.iter().any(|s| s.speaker.is_some() && s.speaker_id.is_none());
         let duration = m
             .duration_ms
             .map(|d| d as u32)

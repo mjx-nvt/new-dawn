@@ -1,7 +1,7 @@
 import type { Language, MeetingStatus, Stage } from "../../kernel/bridge/meetings";
 import type { SummaryLang } from "../../kernel/bridge/summary";
 import type { LiveStatus } from "../../kernel/bridge/recorder";
-import { formatDateTime } from "../../kernel/format/format";
+import { formatDateTime } from "../../kernel/format/format.ts";
 
 /** 754_000 → "12:34"; 3_723_000 → "1:02:03". */
 export function formatClock(ms: number): string {
@@ -55,6 +55,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
   decoding: "Reading the audio",
   detecting_speech: "Finding speech",
   transcribing: "Transcribing",
+  speakers: "Finding who spoke",
   saving: "Saving",
 };
 

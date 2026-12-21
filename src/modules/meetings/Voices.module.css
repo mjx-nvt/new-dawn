@@ -1,0 +1,51 @@
+/* Who spoke (D-093): the bar above the transcript and the card under a line. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.grow { flex: 1; min-width: 240px; }
+
+.card {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--space-4);
+}
+
+.head,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.row :global(.input) { min-width: 0; max-width: 280px; }
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 600;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.close { margin-left: auto; }
+
+.ask { color: var(--ink); font-size: var(--t-md); }
+
+.error {
+  font-size: var(--t-sm);
+  color: var(--status-negative);
+}

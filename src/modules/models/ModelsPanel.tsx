@@ -29,10 +29,10 @@ function formatSize(bytes: number): string {
 }
 
 /** The Whisper models with download / resume / delete (also shown in the welcome steps). */
-export function SpeechModels() {
+export function SpeechModels({ kind = "speech" }: { kind?: "speech" | "voices" }) {
   const models = useModels();
   const { progress, errors } = useModelDownloads();
-  return <ModelList models={models.data ?? []} progress={progress} errors={errors} loading={models.isPending} />;
+  return <ModelList models={(models.data ?? []).filter((m) => m.kind === kind)} progress={progress} errors={errors} loading={models.isPending} />;
 }
 
 /** Settings → Models: the text model (Ollama) and the local Whisper and VAD models. */
@@ -76,6 +76,24 @@ export default function ModelsPanel() {
       </section>
 
       <section className="section">
+        <h2 className="sectionTitle">Who spoke</h2>
+        <p className="sectionSubtitle">Finds who speaks when and recognises voices you’ve named — on this Mac, beside Whisper</p>
+        <SpeechModels kind="voices" />
+        <ul className={styles.list}>
+          <li className={`card ${styles.row}`}>
+            <div className={styles.main}>
+              <p className={styles.name}>
+                pyannote segmentation 3.0
+                <span className="fieldHint">6 MB</span>
+                <span className="chip chipPrimary">Built in</span>
+              </p>
+              <p className="fieldHint">Ships with New Dawn; finds the turns, the voice model tells the people apart.</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section className="section">
         <h2 className="sectionTitle">While you work</h2>
         <p className="sectionSubtitle">How transcriptions and summaries share the Mac with you</p>
         <PolicyChoice />
@@ -110,7 +128,7 @@ function SpeechChoices() {
   const { data: models } = useModels();
   const { data: choices } = useSpeechChoices();
   const save = useSetSpeechModel();
-  const ready = (models ?? []).filter((m) => m.status.state === "ready");
+  const ready = (models ?? []).filter((m) => m.kind === "speech" && m.status.state === "ready");
   const label = (id: string | null | undefined) => models?.find((m) => m.id === id)?.label ?? "no model downloaded";
   return (
     <>

@@ -58,6 +58,8 @@ pub enum Stage {
     Decoding,
     DetectingSpeech,
     Transcribing,
+    /// Waiting for who spoke (D-093), found alongside Whisper.
+    Speakers,
     Saving,
 }
 

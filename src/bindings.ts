@@ -549,6 +549,15 @@ export const commands = {
 	deleteWebhook: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_webhook", { slug, id })),
 	webhookDeliveries: (slug: string, webhookId: string) => typedError<Delivery_Serialize[], AppError>(__TAURI_INVOKE("webhook_deliveries", { slug, webhookId })),
 	listPeople: (slug: string) => typedError<Person[], AppError>(__TAURI_INVOKE("list_people", { slug })),
+	listMeetingSpeakers: (slug: string, meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("list_meeting_speakers", { slug, meetingId })),
+	/**  Finds who spoke in a meeting that has a transcript; returns when done (minutes for an hour). */
+	findMeetingSpeakers: (slug: string, meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("find_meeting_speakers", { slug, meetingId })),
+	nameMeetingSpeaker: (slug: string, meetingId: string, speakerId: string, who: Who) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("name_meeting_speaker", { slug, meetingId, speakerId, who })),
+	/**  One line said by another of the meeting's voices (None: no one known). */
+	setLineSpeaker: (slug: string, meetingId: string, seq: number, speakerId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_line_speaker", { slug, meetingId, seq, speakerId })),
+	listVoiceMemory: (slug: string) => typedError<VoiceMemory_Serialize[], AppError>(__TAURI_INVOKE("list_voice_memory", { slug })),
+	/**  Forgets a person's voice (None = the owner's). */
+	forgetVoice: (slug: string, personId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("forget_voice", { slug, personId })),
 	listVocabulary: (slug: string) => typedError<Term[], AppError>(__TAURI_INVOKE("list_vocabulary", { slug })),
 	/**  Adds (no id) or updates a term by hand. */
 	saveVocabularyTerm: (slug: string, term: TermInput_Deserialize) => typedError<Term, AppError>(__TAURI_INVOKE("save_vocabulary_term", { slug, term })),
@@ -2781,6 +2790,64 @@ export type MeetingHit_Serialize = {
 	at_ms: number | null,
 };
 
+/**  One voice of a meeting, as the Speakers list shows it. */
+export type MeetingSpeaker = MeetingSpeaker_Serialize | MeetingSpeaker_Deserialize;
+
+/**  One voice of a meeting, as the Speakers list shows it. */
+export type MeetingSpeaker_Deserialize = {
+	id: string,
+	/**  Speaker n, in order of first word. */
+	n: number,
+	person_id?: string | null,
+	person_name?: string | null,
+	/**  The owner (recognised, or named "Me"). */
+	owner: boolean,
+	state: VoiceState,
+	score?: number | null,
+	talk_ms: number,
+	lines: number,
+	/**  What ▶ plays: the voice's longest turn (at most 8 s). */
+	sample_start_ms: number,
+	sample_end_ms: number,
+};
+
+/**  One voice of a meeting, as the Speakers list shows it. */
+export type MeetingSpeaker_Serialize = {
+	id: string,
+	/**  Speaker n, in order of first word. */
+	n: number,
+	person_id: string | null,
+	person_name: string | null,
+	/**  The owner (recognised, or named "Me"). */
+	owner: boolean,
+	state: VoiceState,
+	score: number | null,
+	talk_ms: number,
+	lines: number,
+	/**  What ▶ plays: the voice's longest turn (at most 8 s). */
+	sample_start_ms: number,
+	sample_end_ms: number,
+};
+
+/**  A meeting's voices, and whether they are being found now. */
+export type MeetingSpeakers = MeetingSpeakers_Serialize | MeetingSpeakers_Deserialize;
+
+/**  A meeting's voices, and whether they are being found now. */
+export type MeetingSpeakers_Deserialize = {
+	voices: MeetingSpeaker_Deserialize[],
+	running: boolean,
+	/**  The voice model is downloaded (Settings → Models → Who spoke). */
+	model_ready: boolean,
+};
+
+/**  A meeting's voices, and whether they are being found now. */
+export type MeetingSpeakers_Serialize = {
+	voices: MeetingSpeaker_Serialize[],
+	running: boolean,
+	/**  The voice model is downloaded (Settings → Models → Who spoke). */
+	model_ready: boolean,
+};
+
 export type MeetingStatus = "recording" | "recorded" | "transcribing" | "transcribed" | "summarising" | "summarised" | "failed";
 
 /**  Just enough of a meeting type for pickers (full editing arrives with tenant setup, P1.4). */
@@ -2963,11 +3030,15 @@ export type ModelDownloadProgress = {
 
 export type ModelInfo = {
 	id: string,
+	kind: ModelKind,
 	label: string,
 	description: string,
 	size_bytes: number,
 	status: ModelState,
 };
+
+/**  What a model file is for: Whisper (speech to text) or voice prints (who spoke). */
+export type ModelKind = "speech" | "voices";
 
 export type ModelState = { state: "missing" } | 
 /**  A `.part` file from an interrupted or cancelled download; Download resumes it. */
@@ -5058,7 +5129,9 @@ export type SpeechJob =
 "live";
 
 /**  Where a transcription job is; sent to the UI with a 0–100 percent. */
-export type Stage = "queued" | "decoding" | "detecting_speech" | "transcribing" | "saving";
+export type Stage = "queued" | "decoding" | "detecting_speech" | "transcribing" | 
+/**  Waiting for who spoke (D-093), found alongside Whisper. */
+"speakers" | "saving";
 
 export type StateGroup = "backlog" | "unstarted" | "started" | "completed" | "cancelled" | 
 /**  Intake's (0.11.8): not shown among the project's states. */
@@ -5606,6 +5679,14 @@ export type TranscriptSegment_Deserialize = {
 	 *  which has no meeting); None = the meeting's.
 	 */
 	lang?: Lang | null,
+	/**  The voice that said it (`meeting_speaker`, D-093); None = not known. */
+	speaker_id?: string | null,
+	/**
+	 *  That voice as the transcript shows it: the person's name (named, or recognised by voice),
+	 *  else "Speaker 2";
+	 *  None for the owner (their lines say `speaker: you`), a voice set aside, or no voice.
+	 */
+	speaker_name?: string | null,
 };
 
 export type TranscriptSegment_Serialize = {
@@ -5626,6 +5707,14 @@ export type TranscriptSegment_Serialize = {
 	 *  which has no meeting); None = the meeting's.
 	 */
 	lang: Lang | null,
+	/**  The voice that said it (`meeting_speaker`, D-093); None = not known. */
+	speaker_id: string | null,
+	/**
+	 *  That voice as the transcript shows it: the person's name (named, or recognised by voice),
+	 *  else "Speaker 2";
+	 *  None for the owner (their lines say `speaker: you`), a voice set aside, or no voice.
+	 */
+	speaker_name: string | null,
 };
 
 /**  A transcription job ended: `error` is None on success; code `cancelled` when stopped. */
@@ -5940,6 +6029,23 @@ export type ViewSort = {
 	position: number | null,
 };
 
+/**  How many meetings each remembered voice was learned from (person None = the owner). */
+export type VoiceMemory = VoiceMemory_Serialize | VoiceMemory_Deserialize;
+
+/**  How many meetings each remembered voice was learned from (person None = the owner). */
+export type VoiceMemory_Deserialize = {
+	person_id?: string | null,
+	prints: number,
+};
+
+/**  How many meetings each remembered voice was learned from (person None = the owner). */
+export type VoiceMemory_Serialize = {
+	person_id: string | null,
+	prints: number,
+};
+
+export type VoiceState = "unknown" | "proposed" | "auto" | "named" | "ignored";
+
 export type Waiting = {
 	/**  Project updates. */
 	updates: number,
@@ -6002,6 +6108,15 @@ export type WeekMeeting = {
 };
 
 export type WeekStart = "monday" | "sunday" | "saturday";
+
+/**  Who a voice is, as the owner says. */
+export type Who = { kind: "person"; id: string } | 
+/**  A person not in People yet: added with this name. */
+{ kind: "new"; name: string } | { kind: "owner" } | 
+/**  Not a person, or not worth naming: no label, not asked again. */
+{ kind: "ignore" } | 
+/**  "Someone else": not the person proposed; asked again as Speaker n. */
+{ kind: "unknown" };
 
 export type Widget = {
 	id: string,

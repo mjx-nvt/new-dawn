@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { audioUrl, useRestoreSegment, useTranscript, useUpdateSegment, useWaveform, type Meeting, type TranscriptSegment } from "../../kernel/bridge/meetings";
 import { useRecorderStatus, type LiveStatus } from "../../kernel/bridge/recorder";
+import { useMeetingSpeakers, type MeetingSpeaker } from "../../kernel/bridge/speakers";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import { columnTitles, directionOf, lastTranslated, layoutLines, type LineLayout, type SpeakerLabel } from "../live/lines";
 import { formatClock, pendingEnglish } from "./format";
 import styles from "./TranscriptView.module.css";
+import { toName, VoiceCard, VoicesBar } from "./Voices";
 import WaveformPlayer, { SKIP_MS } from "./WaveformPlayer";
 
 /** The lines' size: the Live page's A−/A+ steps (--t-md, --t-lg, --t-xl). */
@@ -29,6 +31,12 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
   const [durationMs, setDurationMs] = useState(meeting.duration_ms ?? 0);
   const [editing, setEditing] = useState<number | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  // Who spoke (D-093): the meeting's voices, the line whose voice card is open, and where ▶ Hear
+  // the voice stops.
+  const speakers = useMeetingSpeakers(slug, meeting.id);
+  const voices = speakers.data?.voices ?? [];
+  const [naming, setNaming] = useState<number | null>(null);
+  const stopAt = useRef<number | null>(null);
   const update = useUpdateSegment(slug, meeting.id);
   const restore = useRestoreSegment(slug, meeting.id);
   // Still being written: no player, and no waveform cached from half a file.
@@ -41,7 +49,8 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
   const direction = directionOf(meeting.language);
   // A presenter's paragraphs are a live session's (translated, or saying who spoke and how
   // clearly): batch lines stay one row each, as before — they say their language too (D-046).
-  const fromLive = english || segments.some((s) => s.speaker || s.clarity);
+  // (An owner recognised by voice reads as "you" too, D-093 — that's not a channel.)
+  const fromLive = english || segments.some((s) => s.speaker === "them" || (s.speaker === "you" && !s.speaker_id) || s.clarity);
   const layout = layoutLines(segments, fromLive ? meeting.format : "discussion");
   const unclear = `${UNCLEAR} Transcribe again${live ? " after Stop" : ""} for a careful pass.`;
   const translatedUpTo = lastTranslated(segments);
@@ -75,8 +84,33 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
 
   function seek(ms: number) {
     if (!player.current) return;
+    stopAt.current = null;
     player.current.currentTime = ms / 1000;
     void player.current.play();
+  }
+
+  const linesOf = (voiceId: string | null | undefined) => (voiceId ? segments.filter((x) => x.speaker_id === voiceId) : []);
+
+  /** Opens a line's voice card, scrolled to; `play` plays from the line. */
+  function openVoice(seq: number, play: boolean) {
+    const s = segments.find((x) => x.seq === seq);
+    if (!s) return;
+    setNaming(seq);
+    list.current?.querySelector(`[data-start="${s.start_ms}"]`)?.scrollIntoView({ block: "center" });
+    if (play) seek(s.start_ms);
+  }
+
+  /** From the voices to name: the line where the voice speaks longest, heard from its start. */
+  function pickVoice(v: MeetingSpeaker) {
+    const own = linesOf(v.id);
+    const at = own.find((x) => x.start_ms <= v.sample_start_ms && v.sample_start_ms < x.end_ms) ?? own[0];
+    if (at) openVoice(at.seq, true);
+  }
+
+  /** ▶ Hear the voice: its longest turn, then the player stops. */
+  function hear(v: MeetingSpeaker) {
+    seek(v.sample_start_ms);
+    stopAt.current = v.sample_end_ms;
   }
 
   return (
@@ -89,7 +123,14 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
             hidden
             preload="metadata"
             src={audioUrl(meeting.audio_path)}
-            onTimeUpdate={(e) => setNowMs(e.currentTarget.currentTime * 1000)}
+            onTimeUpdate={(e) => {
+              const ms = e.currentTarget.currentTime * 1000;
+              setNowMs(ms);
+              if (stopAt.current != null && ms >= stopAt.current) {
+                stopAt.current = null;
+                e.currentTarget.pause();
+              }
+            }}
             onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDurationMs(e.currentTarget.duration * 1000)}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
@@ -136,6 +177,7 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
           })()}
         </p>
       )}
+      {!live && <VoicesBar slug={slug} meeting={meeting} speakers={speakers.data} hasLines={segments.length > 0} locked={locked} onPick={pickVoice} />}
       {english && (
         <TranscriptHeads columns={columnTitles(direction)}>
           <TranslationNote live={live} />
@@ -144,9 +186,16 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
       {segments.length ? (
         <ol className={textSize === "md" ? styles.rows : `${styles.rows} ${styles[textSize]}`} ref={list}>
           {segments.map((s, i) => {
+            const voice = s.speaker_id ? voices.find((v) => v.id === s.speaker_id) : undefined;
+            const own = naming === s.seq ? linesOf(s.speaker_id) : [];
+            const at = own.findIndex((x) => x.seq === s.seq);
             return (
               <li key={s.seq} data-start={s.start_ms} className={rowClass(layout[i], english, current?.seq === s.seq)}>
-                <Gutter label={layout[i].label}>
+                <Gutter
+                  label={layout[i].label}
+                  primary={voice ? toName(voice) : layout[i].label === "Them"}
+                  onLabel={voice && !locked ? () => (naming === s.seq ? setNaming(null) : openVoice(s.seq, false)) : undefined}
+                >
                   {recording ? (
                     <span className={styles.time}>{formatClock(s.start_ms)}</span>
                   ) : (
@@ -183,6 +232,17 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
                         </button>
                       </span>
                     )}
+                    {voices.length > 0 && !locked && (
+                      <button
+                        type="button"
+                        className={`btn btnGhost btnCompact ${styles.edit}`}
+                        aria-label={`Who said the line at ${formatClock(s.start_ms)}`}
+                        aria-expanded={naming === s.seq}
+                        onClick={() => (naming === s.seq ? setNaming(null) : openVoice(s.seq, false))}
+                      >
+                        Speaker
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`btn btnGhost btnCompact ${styles.edit}`}
@@ -198,6 +258,21 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
                   </div>
                 )}
                 {english && <Translation segment={s} pending={pendingEnglish(s.seq, translatedUpTo, live)} />}
+                {naming === s.seq && !locked && (
+                  <VoiceCard
+                    slug={slug}
+                    meetingId={meeting.id}
+                    line={s}
+                    speakers={voices}
+                    place={at >= 0 ? { index: at, count: own.length } : null}
+                    onStep={(d) => {
+                      const next = own[at + d];
+                      if (next) openVoice(next.seq, true);
+                    }}
+                    onSample={meeting.audio_path && !recording ? hear : undefined}
+                    onClose={() => setNaming(null)}
+                  />
+                )}
               </li>
             );
           })}
@@ -245,12 +320,21 @@ function rowClass(layout: LineLayout, bilingual: boolean, playing = false): stri
   return [styles.row, bilingual && styles.bilingual, playing && styles.playing, layout.continues && styles.continued].filter(Boolean).join(" ");
 }
 
-/** The time, and who starts speaking there: a discussion's You | Them, at each change. */
-function Gutter({ label, children }: { label: SpeakerLabel | null; children: ReactNode }) {
+/** The time, and who starts speaking there, at each change: a live discussion's You | Them, or a
+ *  voice (D-093) — orange while it has no name; `onLabel` makes it open the voice's card. */
+function Gutter({ label, primary = label === "Them", onLabel, children }: { label: SpeakerLabel | null; primary?: boolean; onLabel?: () => void; children: ReactNode }) {
+  const chip = primary ? "chip chipPrimary" : "chip";
   return (
     <div className={styles.gutter}>
       {children}
-      {label && <span className={label === "Them" ? "chip chipPrimary" : "chip"}>{label}</span>}
+      {label &&
+        (onLabel ? (
+          <button type="button" className={`${chip} ${styles.who}`} onClick={onLabel} title={`Who is ${label}?`}>
+            {label}
+          </button>
+        ) : (
+          <span className={chip}>{label}</span>
+        ))}
     </div>
   );
 }

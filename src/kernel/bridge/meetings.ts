@@ -142,6 +142,7 @@ export function useTranscriptionSync() {
       void queryClient.invalidateQueries({ queryKey: keys.meetings(payload.workspace_slug) });
       void queryClient.invalidateQueries({ queryKey: keys.meeting(payload.workspace_slug, payload.meeting_id) });
       void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.workspace_slug, payload.meeting_id) });
+      void queryClient.invalidateQueries({ queryKey: ["speakers", payload.workspace_slug, payload.meeting_id] });
     });
     return () => {
       void onProgress.then((stop) => stop());
