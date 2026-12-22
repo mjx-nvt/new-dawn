@@ -147,8 +147,9 @@ export function VoiceCard({
             <p className={styles.title}>
               {voiceLabel(voice)}
               {voice.state === "auto" && (
-                <span className="chip chipNeutral" title={voice.score != null ? `Sounds ${Math.round(voice.score * 100)} % like them` : undefined}>
-                  Recognised by voice
+                // No score: the meeting's platform showed this person speaking (D-096).
+                <span className="chip chipNeutral" title={voice.score != null ? `Sounds ${Math.round(voice.score * 100)} % like them` : "Shown speaking by the meeting's app"}>
+                  {voice.score != null ? "Recognised by voice" : "Named in the meeting"}
                 </span>
               )}
             </p>

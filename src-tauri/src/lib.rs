@@ -13,6 +13,7 @@ mod error;
 mod events;
 
 mod kernel {
+    pub mod bot;
     pub mod ai {
         pub mod days;
         pub mod live;
@@ -83,6 +84,7 @@ mod recorder {
     pub mod mixer;
     pub mod saver;
     pub mod session;
+    pub mod splice;
     pub mod system_tap;
     pub mod voice_sample;
 }
@@ -543,6 +545,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::recorder::start_recording,
             commands::recorder::set_recording_paused,
             commands::recorder::stop_recording,
+            commands::recorder::show_notetaker,
             commands::recorder::live_lines,
             commands::recorder::copy_live_text,
             commands::recorder::last_quick,

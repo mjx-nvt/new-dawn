@@ -2,8 +2,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::error::AppError;
-use crate::kernel::ai::live::{LiveDirection, LiveLines, QuickSession};
-use crate::kernel::ai::whisper::Language;
+use crate::kernel::ai::live::{LiveLines, QuickSession};
 use crate::kernel::permissions::{self, PermissionState};
 use crate::modules::meetings::{Meeting, TranscriptSegment};
 use crate::recorder::session::{self, Recorder, RecorderStatus, StartRequest};
@@ -20,34 +19,18 @@ pub fn recorder_status(recorder: State<'_, Recorder>) -> Result<RecorderStatus, 
 /// refuses with `ai_busy` while another AI job runs, `model_missing` without a Whisper model.
 #[tauri::command]
 #[specta::specta]
-#[allow(clippy::too_many_arguments)] // the bridge passes each field
 pub async fn start_recording(
     app: AppHandle,
-    slug: String,
-    title: String,
-    language: Language,
-    meeting_type_id: Option<String>,
-    presentation: bool,
-    presenter: Option<String>,
-    live: bool,
-    save: bool,
-    direction: LiveDirection,
+    request: StartRequest,
 ) -> Result<Option<Meeting>, AppError> {
-    Ok(session::start(
-        &app,
-        StartRequest {
-            slug,
-            title,
-            language,
-            meeting_type_id,
-            presenter,
-            presentation,
-            live,
-            save,
-            direction,
-        },
-    )
-    .await?)
+    Ok(session::start(&app, request).await?)
+}
+
+/// Brings the notetaker's window forward (a sign-in, a stuck screen) — D-096.
+#[tauri::command]
+#[specta::specta]
+pub fn show_notetaker(recorder: State<'_, Recorder>) -> Result<bool, AppError> {
+    Ok(recorder.show_notetaker())
 }
 
 /// The current or last quick translation's lines, in speaking order — in memory only until the

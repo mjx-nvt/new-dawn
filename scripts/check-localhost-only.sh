@@ -10,17 +10,21 @@
 # Not scanned: FluidAudio's own source (src-tauri/helpers/voices/FluidAudio, a pinned submodule,
 # D-094) — its model downloader is switched off (ModelHub.offlineMode) and never called by
 # helpers/voices/Sources/main.swift, which is scanned like the rest.
+# Second exception (D-096): the companion notetaker opens the owner's Google Meet / Teams link in its
+# own Chrome — kernel/bot/session.rs reads and checks those links; New Dawn itself still talks only to
+# Chrome through a pipe (no port).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 allowed='https?://(localhost|127\.0\.0\.1)([:/]|$)|https?://(ipc|asset)\.localhost|https?://schema\.tauri\.app|xmlns(:[a-z0-9]+)?="http://(www\.w3\.org|schemas\.openxmlformats\.org)/'
 
-violations=$(grep -rnE 'https?://' --include='*.rs' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' --include='*.html' --include='*.css' --include='*.swift' src-tauri/src src-tauri/helpers src 2>/dev/null \
+violations=$(grep -rnE 'https?://' --include='*.rs' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' --include='*.html' --include='*.css' --include='*.swift' src-tauri/src src-tauri/helpers src-tauri/resources/bot src 2>/dev/null \
   | grep -vE '^src-tauri/helpers/voices/FluidAudio/' \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|#|\*|/\*|<!--)' \
   | grep -vE "$allowed" \
   | grep -vE '^src-tauri/src/kernel/ai/models\.rs:[0-9]+:.*https://huggingface\.co/' \
+  | grep -vE '^src-tauri/src/kernel/bot/session\.rs:[0-9]+:.*(format!\("https://\{bare\}"\)|Platform::of\()' \
   || true)
 
 if [[ -n "$violations" ]]; then

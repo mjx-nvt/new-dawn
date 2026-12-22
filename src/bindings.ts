@@ -618,13 +618,15 @@ export const commands = {
 	 *  translation — no meeting (None), recording or summary; its lines are in `live_lines`. Live
 	 *  refuses with `ai_busy` while another AI job runs, `model_missing` without a Whisper model.
 	 */
-	startRecording: (slug: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, live: boolean, save: boolean, direction: LiveDirection) => typedError<Meeting_Serialize | null, AppError>(__TAURI_INVOKE("start_recording", { slug, title, language, meetingTypeId, presentation, presenter, live, save, direction })),
+	startRecording: (request: StartRequest_Deserialize) => typedError<Meeting_Serialize | null, AppError>(__TAURI_INVOKE("start_recording", { request })),
 	setRecordingPaused: (paused: boolean) => typedError<RecorderStatus_Serialize, AppError>(__TAURI_INVOKE("set_recording_paused", { paused })),
 	/**
 	 *  Finalises the WAV, marks the meeting `recorded` and queues transcription — or, after a live
 	 *  session, waits for its last lines and marks it `transcribed`. None after a quick translation.
 	 */
 	stopRecording: () => typedError<Meeting_Serialize | null, AppError>(__TAURI_INVOKE("stop_recording")),
+	/**  Brings the notetaker's window forward (a sign-in, a stuck screen) — D-096. */
+	showNotetaker: () => typedError<boolean, AppError>(__TAURI_INVOKE("show_notetaker")),
 	/**
 	 *  The current or last quick translation's lines, in speaking order — in memory only until the
 	 *  next recording starts or the app quits.
@@ -3261,6 +3263,33 @@ export type NewPmProject_Serialize = {
 	features: Features,
 };
 
+export type NotetakerState = "starting" | "joining" | 
+/**  Waiting to be let in. */
+"lobby" | "in" | "left";
+
+/**  What the record pill shows. */
+export type NotetakerStatus = NotetakerStatus_Serialize | NotetakerStatus_Deserialize;
+
+/**  What the record pill shows. */
+export type NotetakerStatus_Deserialize = {
+	platform: Platform,
+	state: NotetakerState,
+	/**  People in the meeting, the notetaker included (0 until it knows). */
+	people: number,
+	/**  Why it left or couldn't join, in a few words. */
+	reason?: string | null,
+};
+
+/**  What the record pill shows. */
+export type NotetakerStatus_Serialize = {
+	platform: Platform,
+	state: NotetakerState,
+	/**  People in the meeting, the notetaker included (0 until it knows). */
+	people: number,
+	/**  Why it left or couldn't join, in a few words. */
+	reason: string | null,
+};
+
 export type Notice = Notice_Serialize | Notice_Deserialize;
 
 export type NoticeKind = 
@@ -3681,6 +3710,8 @@ export type PersonInput_Serialize = {
 };
 
 export type Pick = "a" | "b" | "same";
+
+export type Platform = "meet" | "teams";
 
 export type PmActivity = PmActivity_Serialize | PmActivity_Deserialize;
 
@@ -4862,6 +4893,8 @@ export type RecorderStatus_Deserialize = {
 	 *  translation stops on its own).
 	 */
 	live?: LiveStatus_Deserialize | null,
+	/**  The notetaker sent into the meeting (D-096), if any. */
+	notetaker?: NotetakerStatus_Deserialize | null,
 };
 
 export type RecorderStatus_Serialize = {
@@ -4877,6 +4910,8 @@ export type RecorderStatus_Serialize = {
 	 *  translation stops on its own).
 	 */
 	live: LiveStatus_Serialize | null,
+	/**  The notetaker sent into the meeting (D-096), if any. */
+	notetaker: NotetakerStatus_Serialize | null,
 };
 
 export type Recording = {
@@ -5157,6 +5192,42 @@ export type SpeechJob =
 export type Stage = "queued" | "decoding" | "detecting_speech" | "transcribing" | 
 /**  Waiting for who spoke (D-093), found alongside Whisper. */
 "speakers" | "saving";
+
+export type StartRequest = StartRequest_Serialize | StartRequest_Deserialize;
+
+export type StartRequest_Deserialize = {
+	slug: string,
+	title: string,
+	language: Language,
+	meeting_type_id?: string | null,
+	/**  A presentation by one main presenter (else a discussion), D-038. */
+	presenter?: string | null,
+	presentation: boolean,
+	/**  A Google Meet or Teams link: a notetaker joins that meeting beside the recording (D-096). */
+	notetaker?: string | null,
+	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
+	live: boolean,
+	/**  False (live only): a quick translation — no meeting, recording or summary. */
+	save: boolean,
+	direction: LiveDirection,
+};
+
+export type StartRequest_Serialize = {
+	slug: string,
+	title: string,
+	language: Language,
+	meeting_type_id: string | null,
+	/**  A presentation by one main presenter (else a discussion), D-038. */
+	presenter: string | null,
+	presentation: boolean,
+	/**  A Google Meet or Teams link: a notetaker joins that meeting beside the recording (D-096). */
+	notetaker: string | null,
+	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
+	live: boolean,
+	/**  False (live only): a quick translation — no meeting, recording or summary. */
+	save: boolean,
+	direction: LiveDirection,
+};
 
 export type StateGroup = "backlog" | "unstarted" | "started" | "completed" | "cancelled" | 
 /**  Intake's (0.11.8): not shown among the project's states. */

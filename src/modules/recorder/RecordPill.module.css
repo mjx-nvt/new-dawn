@@ -75,3 +75,15 @@ button.pill:hover { background: var(--surface); }
   font-weight: 700;
 }
 
+
+/* The notetaker beside the recording (D-096). */
+.notetaker {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.notetaker:hover { background: var(--surface-2); color: var(--ink); }
+.waiting { color: var(--status-warning); }

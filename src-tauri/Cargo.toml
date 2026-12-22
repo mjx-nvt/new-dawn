@@ -68,6 +68,8 @@ regex = "1.13.1"
 objc2 = "0.6"
 # Already in the build: the memory-pressure sysctl (kernel/ai/resources.rs).
 libc = "0.2"
+# The notetaker's audio arrives base64-encoded from its page (D-096); already in the tree.
+base64 = "0.22"
 calamine = "0.35.0"
 axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "json", "query"] }
 

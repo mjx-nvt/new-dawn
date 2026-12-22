@@ -1,0 +1,705 @@
+//! A notetaker in one meeting (D-096): Chrome opened on the link with the capture script and the
+//! platform's own script; the page's messages become the notetaker's state, its audio
+//! (`notetaker.wav`, on the recording's clock) and what the platform says about who speaks
+//! (`notetaker.json`). Stop makes it leave; Chrome closes with it.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use specta::Type;
+use tokio::sync::{mpsc, oneshot};
+
+use super::cdp::Browser;
+use super::{CAPTURE, Page, audio, flags, message};
+use crate::recorder::mixer::Shared;
+use crate::recorder::saver::{RATE, WavWriter};
+
+/// The platform's join, captions and leave steps (`resources/bot/`).
+const MEET: &str = include_str!("../../../resources/bot/meet.js");
+const TEAMS: &str = include_str!("../../../resources/bot/teams.js");
+
+/// Alone in the meeting this long (the owner left it): the notetaker leaves.
+const ALONE: Duration = Duration::from_secs(60);
+/// Waiting to be let in this long: the notetaker gives up (the recording goes on).
+const LOBBY: Duration = Duration::from_secs(10 * 60);
+/// A caption row is shown a moment after the words: its start is moved back by this much…
+const CAPTION_LAG_MS: f64 = 1_000.0;
+/// …and a speaking mark a little after the voice.
+const MARK_LAG_MS: f64 = 300.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum Platform {
+    Meet,
+    Teams,
+}
+
+impl Platform {
+    /// The platform of a meeting link; Err with what to do instead (Zoom: recorded on this Mac).
+    pub fn of(link: &str) -> Result<(Self, String)> {
+        let link = link.trim();
+        // As the Start dialog reads it: any scheme, in any case.
+        let bare = link.split_once("://").map_or(link, |(_, rest)| rest);
+        let host = bare
+            .split(['/', '?', '#', ' '])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let url = format!("https://{bare}");
+        match host.as_str() {
+            // English pages: the join steps look for English words.
+            "meet.google.com" => Ok((Self::Meet, format!("{url}{}hl=en", if url.contains('?') { '&' } else { '?' }))),
+            "teams.microsoft.com" | "teams.live.com" | "teams.cloud.microsoft" => Ok((Self::Teams, url)),
+            h if h == "zoom.us" || h.ends_with(".zoom.us") => Err(crate::error::AppError::invalid(
+                "The notetaker joins Google Meet and Teams — a Zoom meeting is recorded on this Mac",
+            )
+            .into()),
+            _ => Err(crate::error::AppError::invalid(
+                "Paste a Google Meet or Microsoft Teams meeting link",
+            )
+            .into()),
+        }
+    }
+
+    fn script(self) -> &'static str {
+        match self {
+            Self::Meet => MEET,
+            Self::Teams => TEAMS,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum NotetakerState {
+    Starting,
+    Joining,
+    /// Waiting to be let in.
+    Lobby,
+    In,
+    Left,
+}
+
+/// What the record pill shows.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct NotetakerStatus {
+    pub platform: Platform,
+    pub state: NotetakerState,
+    /// People in the meeting, the notetaker included (0 until it knows).
+    pub people: u32,
+    /// Why it left or couldn't join, in a few words.
+    pub reason: Option<String>,
+}
+
+/// Someone speaking, as the platform shows it — a caption row (with its words) or the speaking
+/// mark on their tile — on the recording's clock (ms).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Spoken {
+    pub name: String,
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub text: String,
+}
+
+/// What the notetaker brings back (`notetaker.json`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Report {
+    pub platform: Option<Platform>,
+    pub link: String,
+    /// When it was in the meeting (recording ms).
+    pub joined: Vec<(u32, u32)>,
+    pub participants: Vec<String>,
+    pub spoken: Vec<Spoken>,
+    pub reason: Option<String>,
+}
+
+impl Report {
+    pub fn read(folder: &Path) -> Option<Self> {
+        serde_json::from_slice(&std::fs::read(folder.join(REPORT)).ok()?).ok()
+    }
+}
+
+pub const REPORT: &str = "notetaker.json";
+pub const AUDIO: &str = "notetaker.wav";
+
+pub struct Notetaker {
+    status: Arc<Mutex<NotetakerStatus>>,
+    leave: Option<oneshot::Sender<()>>,
+    task: tauri::async_runtime::JoinHandle<Report>,
+    show: mpsc::Sender<()>,
+}
+
+impl Notetaker {
+    /// Sends a notetaker into the meeting at `link`, named `name`, posting `message` once in.
+    /// Its audio goes to `folder/notetaker.wav` on `shared`'s clock.
+    pub fn start(
+        data_dir: &Path,
+        link: &str,
+        name: &str,
+        message: &str,
+        folder: &Path,
+        shared: Arc<Shared>,
+    ) -> Result<Self> {
+        let (platform, url) = Platform::of(link)?;
+        if RUNNING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            anyhow::bail!(crate::error::AppError::invalid(
+                "The last notetaker is still leaving its meeting — try again in a few seconds"
+            ));
+        }
+        let status = Arc::new(Mutex::new(NotetakerStatus {
+            platform,
+            state: NotetakerState::Starting,
+            people: 0,
+            reason: None,
+        }));
+        let (leave_tx, leave_rx) = oneshot::channel();
+        let (show_tx, show_rx) = mpsc::channel(2);
+        let config = format!(
+            "window.__ndConfig = {};",
+            json!({ "name": name, "message": message })
+        );
+        let run = Run {
+            profile: super::cdp::profile(data_dir),
+            url,
+            scripts: [config, CAPTURE.to_owned(), platform.script().to_owned()],
+            wav: folder.join(AUDIO),
+            report: folder.join(REPORT),
+            shared,
+            status: status.clone(),
+            platform,
+        };
+        let task = tauri::async_runtime::spawn(run.go(leave_rx, show_rx));
+        Ok(Self {
+            status,
+            leave: Some(leave_tx),
+            task,
+            show: show_tx,
+        })
+    }
+
+    pub fn status(&self) -> NotetakerStatus {
+        self.status.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Brings its window forward (a sign-in, a stuck screen).
+    pub fn show(&self) {
+        let _ = self.show.try_send(());
+    }
+
+    /// Leaves the meeting, closes its browser; what it brought back (also in `notetaker.json`).
+    pub async fn finish(mut self) -> Report {
+        if let Some(leave) = self.leave.take() {
+            let _ = leave.send(());
+        }
+        (&mut self.task).await.unwrap_or_default()
+    }
+}
+
+struct Run {
+    profile: PathBuf,
+    url: String,
+    scripts: [String; 3],
+    wav: PathBuf,
+    report: PathBuf,
+    shared: Arc<Shared>,
+    status: Arc<Mutex<NotetakerStatus>>,
+    platform: Platform,
+}
+
+impl Run {
+    fn set(&self, change: impl FnOnce(&mut NotetakerStatus)) {
+        change(&mut self.status.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+
+    async fn go(self, mut leave: oneshot::Receiver<()>, mut show: mpsc::Receiver<()>) -> Report {
+        let mut report = Report {
+            platform: Some(self.platform),
+            ..Report::default()
+        };
+        if let Err(err) = self.meet(&mut report, &mut leave, &mut show).await {
+            tracing::warn!("the notetaker stopped: {err:#}");
+            report.reason.get_or_insert_with(|| format!("{err:#}"));
+        }
+        if let Some((start, end)) = report.joined.last_mut() {
+            if *end <= *start {
+                *end = self.now_ms().unwrap_or(*start as f64) as u32;
+            }
+        }
+        report.link = self.url.clone();
+        self.set(|s| {
+            s.state = NotetakerState::Left;
+            s.reason.clone_from(&report.reason);
+        });
+        if let Ok(json) = serde_json::to_vec_pretty(&report) {
+            if let Err(err) = std::fs::write(&self.report, json) {
+                tracing::warn!("couldn't keep what the notetaker heard: {err:#}");
+            }
+        }
+        RUNNING.store(false, std::sync::atomic::Ordering::Release);
+        report
+    }
+
+    fn now_ms(&self) -> Option<f64> {
+        self.shared.recording_ms(crate::recorder::mixer::wall_ms())
+    }
+
+    async fn meet(
+        &self,
+        report: &mut Report,
+        leave: &mut oneshot::Receiver<()>,
+        show: &mut mpsc::Receiver<()>,
+    ) -> Result<()> {
+        let (browser, mut events) = Browser::launch(&self.profile, &flags(&self.profile)?)?;
+        let scripts: Vec<&str> = self.scripts.iter().map(String::as_str).collect();
+        let page = Page::open(&browser, &scripts).await?;
+        self.set(|s| s.state = NotetakerState::Joining);
+        page.go(&browser, &self.url).await?;
+        let wav = PlacedWriter::new(&self.wav)?;
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        let mut lobby_since: Option<Instant> = None;
+        let mut alone_since: Option<Instant> = None;
+        let mut leaving: Option<Instant> = None;
+        let mut rows: Vec<(String, Spoken)> = Vec::new();
+        let mut marked: Vec<(String, f64)> = Vec::new();
+        loop {
+            if leaving.is_some_and(|at| at.elapsed() > Duration::from_secs(5)) {
+                break;
+            }
+            let event = tokio::select! {
+                event = events.recv() => match event {
+                    Some(event) => event,
+                    None => break, // Chrome closed
+                },
+                _ = &mut *leave, if leaving.is_none() => {
+                    leaving = Some(Instant::now());
+                    let _ = page.eval(&browser, "window.__ndLeave && window.__ndLeave()").await;
+                    continue;
+                }
+                Some(()) = show.recv() => {
+                    let _ = show_window(&browser, &page).await;
+                    continue;
+                }
+                _ = tick.tick() => {
+                    if lobby_since.is_some_and(|at| at.elapsed() > LOBBY) && leaving.is_none() {
+                        report.reason = Some("Nobody let it in".into());
+                        leaving = Some(Instant::now());
+                        let _ = page.eval(&browser, "window.__ndLeave && window.__ndLeave()").await;
+                    }
+                    if alone_since.is_some_and(|at| at.elapsed() > ALONE) && leaving.is_none() {
+                        report.reason = Some("Everyone else left".into());
+                        leaving = Some(Instant::now());
+                        let _ = page.eval(&browser, "window.__ndLeave && window.__ndLeave()").await;
+                    }
+                    continue;
+                }
+            };
+            let Some(m) = message(&event) else {
+                continue;
+            };
+            if let Some((at, samples)) = audio(&m) {
+                // Only while recording (not paused, not leaving, the clock moving), a burst of at
+                // most a second, landing no later than a second from now.
+                let wall = crate::recorder::mixer::wall_ms();
+                let fresh = wall
+                    - self.shared.clock_wall_ms.load(std::sync::atomic::Ordering::Relaxed) as f64
+                    <= 1_500.0;
+                let recording = leaving.is_none()
+                    && fresh
+                    && !self.shared.paused.load(std::sync::atomic::Ordering::Relaxed);
+                if let (true, Some(position), Some(now)) =
+                    (recording, self.shared.recording_ms(at), self.now_ms())
+                {
+                    if samples.len() <= RATE as usize && (0.0..=now + 1_000.0).contains(&position) {
+                        wav.put(position, samples);
+                    }
+                }
+                continue;
+            }
+            let now = self.now_ms().unwrap_or(0.0).max(0.0);
+            match m["t"].as_str() {
+                Some("state") => {
+                    let state = match m["s"].as_str() {
+                        Some("lobby") => NotetakerState::Lobby,
+                        Some("in") => NotetakerState::In,
+                        Some("left") => NotetakerState::Left,
+                        _ => NotetakerState::Joining,
+                    };
+                    lobby_since = (state == NotetakerState::Lobby).then(|| lobby_since.unwrap_or_else(Instant::now));
+                    let was_in = report.joined.last().is_some_and(|(s, e)| e <= s);
+                    match state {
+                        NotetakerState::In if !was_in => report.joined.push((now as u32, 0)),
+                        NotetakerState::In => {}
+                        _ if was_in => {
+                            if let Some(last) = report.joined.last_mut() {
+                                last.1 = now as u32;
+                            }
+                        }
+                        _ => {}
+                    }
+                    if let Some(why) = said(&m["why"], 200) {
+                        report.reason = Some(why);
+                    }
+                    self.set(|s| s.state = state);
+                    if state == NotetakerState::Left {
+                        break;
+                    }
+                }
+                Some("people") => {
+                    let count = m["n"].as_u64().unwrap_or(0).min(1_000) as u32;
+                    for name in m["names"].as_array().into_iter().flatten().filter_map(|n| said(n, 120)) {
+                        if report.participants.len() < 300 && !report.participants.contains(&name) {
+                            report.participants.push(name);
+                        }
+                    }
+                    alone_since = (count == 1).then(|| alone_since.unwrap_or_else(Instant::now));
+                    self.set(|s| s.people = count);
+                }
+                Some("caption") => {
+                    let (Some(id), Some(name), Some(text)) =
+                        (said(&m["id"], 40), said(&m["name"], 120), said(&m["text"], 2_000))
+                    else {
+                        continue;
+                    };
+                    let (id, name, text) = (id.as_str(), name.as_str(), text.as_str());
+                    match rows.iter_mut().find(|(row, _)| row == id) {
+                        Some((_, caption)) => {
+                            caption.end_ms = now as u32;
+                            caption.text = text.to_owned();
+                        }
+                        None => rows.push((
+                            id.to_owned(),
+                            Spoken {
+                                name: name.to_owned(),
+                                start_ms: (now - CAPTION_LAG_MS).max(0.0) as u32,
+                                end_ms: now as u32,
+                                text: text.to_owned(),
+                            },
+                        )),
+                    }
+                }
+                Some("speaking") => {
+                    let names: Vec<String> =
+                        m["names"].as_array().into_iter().flatten().take(50).filter_map(|n| said(n, 120)).collect();
+                    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                    let start = (now - MARK_LAG_MS).max(0.0);
+                    marked.retain(|(name, since)| {
+                        let still = names.contains(&name.as_str());
+                        if !still {
+                            report.spoken.push(Spoken {
+                                name: name.clone(),
+                                start_ms: *since as u32,
+                                end_ms: start as u32,
+                                text: String::new(),
+                            });
+                        }
+                        still
+                    });
+                    for name in names {
+                        if !marked.iter().any(|(m, _)| m == name) {
+                            marked.push((name.to_owned(), start));
+                        }
+                    }
+                }
+                Some("log") => tracing::info!("notetaker: {}", said(&m["m"], 300).unwrap_or_default()),
+                _ => {}
+            }
+        }
+        wav.finish().await?;
+        let end = self.now_ms().unwrap_or(0.0).max(0.0) as u32;
+        report.spoken.extend(marked.into_iter().map(|(name, since)| Spoken {
+            name,
+            start_ms: since as u32,
+            end_ms: end,
+            text: String::new(),
+        }));
+        report.spoken.extend(rows.into_iter().map(|(_, c)| c));
+        report.spoken.sort_by_key(|s| s.start_ms);
+        Ok(())
+    }
+}
+
+async fn show_window(browser: &Browser, page: &Page) -> Result<()> {
+    let window = browser
+        .call(Some(&page.session), "Browser.getWindowForTarget", json!({}))
+        .await?;
+    let id = window["windowId"].as_i64().context("no window")?;
+    browser
+        .call(None, "Browser.setWindowBounds", json!({ "windowId": id, "bounds": { "windowState": "normal" } }))
+        .await?;
+    Ok(())
+}
+
+/// `notetaker.wav`, its samples placed on the recording's clock: silence where nothing was heard,
+/// a burst that comes early or late by more than `JITTER_MS` set where it belongs, the small
+/// wobble of the page's own timing ignored (appended as it comes).
+struct Placed {
+    wav: WavWriter,
+    written: u64,
+}
+
+/// The page stamps each 256 ms burst when its callback runs, which wobbles with the page's work.
+const JITTER_MS: u64 = 300;
+
+impl Placed {
+    fn new(path: &Path) -> Result<Self> {
+        Ok(Self {
+            wav: WavWriter::create(path)?,
+            written: 0,
+        })
+    }
+
+    fn put(&mut self, at_ms: f64, samples: &[f32]) -> Result<()> {
+        let at = (at_ms.max(0.0) * RATE as f64 / 1000.0) as u64;
+        let jitter = JITTER_MS * u64::from(RATE) / 1000;
+        let skip = if at > self.written + jitter {
+            let gap = vec![0f32; (at - self.written) as usize];
+            self.wav.write(&gap)?;
+            self.written = at;
+            0
+        } else if at + jitter < self.written {
+            (self.written - at) as usize
+        } else {
+            0
+        };
+        if skip < samples.len() {
+            self.wav.write(&samples[skip..])?;
+            self.written += (samples.len() - skip) as u64;
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<()> {
+        self.wav.finish().map(|_| ())
+    }
+}
+
+/// `Placed` on a thread of its own (the file's writes and flushes never hold the async runtime),
+/// fed by a bounded channel: a burst that finds it full is dropped.
+struct PlacedWriter {
+    tx: std::sync::mpsc::SyncSender<(f64, Vec<f32>)>,
+    thread: std::thread::JoinHandle<Result<()>>,
+}
+
+impl PlacedWriter {
+    fn new(path: &Path) -> Result<Self> {
+        let mut placed = Placed::new(path)?;
+        let (tx, rx) = std::sync::mpsc::sync_channel::<(f64, Vec<f32>)>(64);
+        let thread = std::thread::Builder::new()
+            .name("notetaker-wav".into())
+            .spawn(move || {
+                for (at, samples) in rx {
+                    placed.put(at, &samples)?;
+                }
+                placed.finish()
+            })
+            .context("starting the notetaker's writer")?;
+        Ok(Self { tx, thread })
+    }
+
+    fn put(&self, at_ms: f64, samples: Vec<f32>) {
+        let _ = self.tx.try_send((at_ms, samples));
+    }
+
+    async fn finish(self) -> Result<()> {
+        drop(self.tx);
+        let thread = self.thread;
+        tokio::task::spawn_blocking(move || thread.join())
+            .await?
+            .map_err(|_| anyhow::anyhow!("the notetaker's writer panicked"))?
+    }
+}
+
+/// One notetaker at a time: Chrome's profile is the notetaker's, and a second Chrome on it would
+/// hand its window to the first and quit.
+static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What the page says, cut to size (it is the page's word, not New Dawn's).
+fn said(value: &Value, max: usize) -> Option<String> {
+    let text = crate::kernel::profile::clean(value.as_str()?, max);
+    (!text.is_empty()).then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_say_their_platform() {
+        assert_eq!(Platform::of("https://meet.google.com/abc-defg-hij").unwrap().0, Platform::Meet);
+        assert_eq!(Platform::of("meet.google.com/abc-defg-hij").unwrap().1, "https://meet.google.com/abc-defg-hij?hl=en");
+        assert_eq!(
+            Platform::of("https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0").unwrap().0,
+            Platform::Teams
+        );
+        assert_eq!(Platform::of("https://teams.live.com/meet/9312345").unwrap().0, Platform::Teams);
+        assert!(Platform::of("https://us02web.zoom.us/j/123").is_err());
+        assert!(Platform::of("hello").is_err());
+        assert_eq!(Platform::of("HTTPS://Meet.Google.com/abc-defg-hij").unwrap().0, Platform::Meet);
+    }
+
+    /// `cargo test notetaker_in_a_pretend_meet -- --ignored --nocapture`: the Meet steps on a page
+    /// shaped like Meet's (name, Ask to join, the lobby, tiles with speaking marks, chat, a WebRTC
+    /// call) — the join, the consent message, who is in and who speaks, the audio, the leave.
+    #[test]
+    #[ignore]
+    fn notetaker_in_a_pretend_meet() {
+        let page = r#"<!doctype html><body>
+<div id=pre><input type=text aria-label="Your name"><button aria-label="Turn off microphone">m</button>
+<button aria-label="Turn off camera">c</button><button id=ask><span>Ask to join</span></button></div>
+<div id=lobby hidden>Asking to be let in…</div>
+<div id=call hidden>
+ <div data-participant-id="1"><span class="notranslate">Ryan Lee</span><div id=i1></div></div>
+ <div data-participant-id="2"><span class="notranslate">Mai Tran</span><div id=i2></div></div>
+ <div data-participant-id="3"><div data-self-name="Notetaker"></div></div>
+ <div data-avatar-count="4"></div>
+ <button data-panel-id="2" aria-pressed="false" onclick="this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') === 'true' ? 'false' : 'true')">chat</button>
+ <textarea id=box></textarea><button aria-label="Send a message" onclick="document.title = 'sent: ' + box.value">send</button>
+ <button aria-label="Leave call" onclick="call.hidden = true; document.body.append('You left the meeting')">leave</button>
+</div><audio id=a autoplay></audio>
+<script>
+ask.onclick = () => { if (!document.querySelector('input').value) return; pre.hidden = true; lobby.hidden = false;
+  setTimeout(() => { lobby.hidden = true; call.hidden = false; talk(); }, 2000); };
+async function talk() {
+  let k = 0; setInterval(() => { k++; i1.className = k % 4 < 2 ? 'Oaajhc' : ''; i2.className = k % 4 >= 2 ? 'Oaajhc' : ''; }, 1000);
+  const ctx = new AudioContext(); const osc = ctx.createOscillator(); const dest = ctx.createMediaStreamDestination(); osc.connect(dest); osc.start();
+  const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+  a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate); b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+  b.ontrack = (e) => { document.getElementById('a').srcObject = e.streams[0]; };
+  dest.stream.getTracks().forEach((t) => a.addTrack(t, dest.stream));
+  const o = await a.createOffer(); await a.setLocalDescription(o); await b.setRemoteDescription(o);
+  const r = await b.createAnswer(); await b.setLocalDescription(r); await a.setRemoteDescription(r);
+}
+</script>"#;
+        let (report, bytes) = pretend(page, Platform::Meet, MEET.replace("!location.host.endsWith(\"meet.google.com\")", "false"));
+        assert_eq!(report.joined.len(), 1, "it got in once");
+        assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
+        assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee") && report.spoken.iter().any(|s| s.name == "Mai Tran"));
+        assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
+    }
+
+    /// Runs the notetaker on a pretend meeting `page` with `script` as the platform's steps for
+    /// 12 s, then Stop; what it brought back and the size of its audio file.
+    fn pretend(page: &str, platform: Platform, script: String) -> (Report, u64) {
+        let dir = std::env::temp_dir().join(format!("newdawn-pretend-{platform:?}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("meeting.html");
+        std::fs::write(&file, page).unwrap();
+        let shared = Arc::new(Shared::default());
+        // The mixer's clock, as a recording moves it.
+        let ticking = {
+            let shared = shared.clone();
+            std::thread::spawn(move || {
+                let started = Instant::now();
+                while started.elapsed() < Duration::from_secs(13) {
+                    shared.tick(started.elapsed().as_millis() as u64 * 16);
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            })
+        };
+        let status = Arc::new(Mutex::new(NotetakerStatus {
+            platform,
+            state: NotetakerState::Starting,
+            people: 0,
+            reason: None,
+        }));
+        let (name, message) = super::super::introduce("Tien Nguyen");
+        let run = Run {
+            profile: dir.join("profile"),
+            url: format!("file://{}", file.display()),
+            scripts: [
+                format!("window.__ndConfig = {};", json!({ "name": name, "message": message })),
+                CAPTURE.to_owned(),
+                script,
+            ],
+            wav: dir.join(AUDIO),
+            report: dir.join(REPORT),
+            shared,
+            status: status.clone(),
+            platform,
+        };
+        let report = tauri::async_runtime::block_on(async {
+            let (leave, leave_rx) = oneshot::channel();
+            let (_show, show_rx) = mpsc::channel(1);
+            let going = tauri::async_runtime::spawn(run.go(leave_rx, show_rx));
+            tokio::time::sleep(Duration::from_secs(12)).await;
+            eprintln!("status before Stop: {:?}", status.lock().unwrap());
+            let _ = leave.send(());
+            going.await.unwrap()
+        });
+        let _ = ticking.join();
+        let bytes = std::fs::metadata(dir.join(AUDIO)).map(|m| m.len()).unwrap_or(0);
+        eprintln!("report: {}", serde_json::to_string(&report).unwrap());
+        eprintln!("notetaker.wav: {:.1} s", (bytes.saturating_sub(44)) as f32 / 32_000.0);
+        let _ = std::fs::remove_dir_all(dir);
+        (report, bytes)
+    }
+
+    /// The same for Teams: the "use the app" page, the name, camera and microphone, the lobby,
+    /// captions turned on from More, caption rows with their authors, the speaking outline.
+    #[test]
+    #[ignore]
+    fn notetaker_in_a_pretend_teams() {
+        let page = r#"<!doctype html><body>
+<div id=launch><button aria-label="Continue on this browser" onclick="launch.hidden = true; pre.hidden = false">go</button></div>
+<div id=pre hidden><input data-tid="prejoin-display-name-input"><input type=checkbox data-tid="toggle-video" checked>
+<input type=checkbox data-tid="toggle-mute"><button data-tid="prejoin-join-button" id=join>Join now</button></div>
+<div id=lobby hidden>Someone will let you in shortly</div>
+<div id=call hidden>
+ <button id="hangup-button" aria-label="Leave" onclick="call.hidden = true; document.body.append('The meeting has ended')">leave</button>
+ <button data-tid="roster-button">4</button>
+ <button id="callingButtons-showMoreBtn" onclick="menu.hidden = false">More</button>
+ <div id=menu hidden><div role="menuitem" onclick="caps.hidden = false; menu.hidden = true">Turn on live captions</div></div>
+ <div data-stream-type="Video" data-tid="Ryan Lee"><div data-tid="voice-level-stream-outline" id=o1 style="display:none"></div></div>
+ <div data-stream-type="Video" data-tid="Mai Tran"><div data-tid="voice-level-stream-outline" id=o2 style="display:none"></div></div>
+ <div data-tid="closed-caption-renderer-wrapper" id=caps hidden></div>
+</div><audio id=a autoplay></audio>
+<script>
+join.onclick = () => { if (!document.querySelector('[data-tid="prejoin-display-name-input"]').value) return; pre.hidden = true; lobby.hidden = false;
+  setTimeout(() => { lobby.hidden = true; call.hidden = false; talk(); }, 2000); };
+async function talk() {
+  let k = 0;
+  setInterval(() => { k++; const ryan = k % 4 < 2; o1.style.display = ryan ? 'block' : 'none'; o2.style.display = ryan ? 'none' : 'block';
+    if (k % 2 === 1) { const who = ryan ? 'Ryan Lee' : 'Mai Tran';
+      caps.insertAdjacentHTML('beforeend', `<div><span data-tid="author">${who}</span><span data-tid="closed-caption-text">line ${k} from ${who}</span></div>`); } }, 1000);
+  const ctx = new AudioContext(); const osc = ctx.createOscillator(); const dest = ctx.createMediaStreamDestination(); osc.connect(dest); osc.start();
+  const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+  a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate); b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+  b.ontrack = (e) => { document.getElementById('a').srcObject = e.streams[0]; };
+  dest.stream.getTracks().forEach((t) => a.addTrack(t, dest.stream));
+  const o = await a.createOffer(); await a.setLocalDescription(o); await b.setRemoteDescription(o);
+  const r = await b.createAnswer(); await b.setLocalDescription(r); await a.setRemoteDescription(r);
+}
+</script>"#;
+        let (report, bytes) = pretend(page, Platform::Teams, TEAMS.to_owned());
+        assert_eq!(report.joined.len(), 1, "it got in once");
+        assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
+        assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee" && s.text.starts_with("line")), "captions with their author");
+        assert!(report.spoken.iter().any(|s| s.name == "Mai Tran" && s.text.is_empty()), "the speaking outline");
+        assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
+    }
+
+    #[test]
+    fn audio_lands_on_the_recording_clock() {
+        let path = std::env::temp_dir().join(format!("newdawn-placed-{}.wav", std::process::id()));
+        let mut placed = Placed::new(&path).unwrap();
+        // 1 s in: 1 s of silence first.
+        placed.put(1_000.0, &[0.5; 1_600]).unwrap();
+        assert_eq!(placed.written, 16_000 + 1_600);
+        // 50 ms early: the page's wobble — appended as it comes.
+        placed.put(1_050.0, &[0.5; 1_600]).unwrap();
+        assert_eq!(placed.written, 16_000 + 3_200);
+        // A second late: silence until it.
+        placed.put(3_000.0, &[0.5; 1_600]).unwrap();
+        assert_eq!(placed.written, 48_000 + 1_600);
+        // Far behind (more than the wobble): its overlap is dropped.
+        placed.put(2_500.0, &[0.5; 16_000]).unwrap();
+        assert_eq!(placed.written, 40_000 + 16_000);
+        placed.finish().unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 44 + 2 * 56_000);
+        std::fs::remove_file(path).unwrap();
+    }
+}

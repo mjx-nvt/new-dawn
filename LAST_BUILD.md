@@ -1,3 +1,23 @@
+# Last Build — The companion notetaker: a bot that goes with you into Google Meet and Teams · release 0.13.0 (not released yet: waiting for a live test)
+_2026-12-22_
+
+## What changed
+- **Meeting link** in New recording (D-096, the owner's ask): paste a Google Meet or Teams link and a notetaker — "<your name>'s notetaker · New Dawn" — joins that meeting beside your recording, from its own Chrome on this Mac. You attend as you like (the Teams app, or a browser); you or the host admit it. A Zoom link says it's recorded on this Mac. The recording on this Mac never depends on it.
+- **The record pill** shows the notetaker: joining → waiting to be let in → in · 5 → left; a click shows its window (minimised otherwise).
+- **Who speaks**: the notetaker reads the platform — Meet's speaking marks on the tiles, Teams' caption authors and speaking outline — and after Stop each voice of the call takes that name ("Named in the meeting"), matched in People or added. The participants are kept in `notetaker.json` beside the recording.
+- **Better audio**: the call's channel takes the notetaker's audio (straight from the platform, before your speakers, volume, notification sounds or the Bluetooth-headset downgrade), except where your microphone hears you — there, and before it was let in, the Mac's own call audio as before. So the transcript still reads microphone = you, call = everyone else.
+- **Consent**: in Meet it posts a short bilingual message in the chat; in Teams its name says what it is. It leaves when you Stop, after 60 s alone, or after 10 minutes not let in.
+- **How**: the installed Google Chrome with its own profile, driven over a pipe (no port, nothing else can talk to it), minimised and muted, with a silent microphone and a black camera it turns off anyway. Rule 3 gains its second exception: that Chrome opens your meeting link (CLAUDE.md, D-096).
+- Verified in development: Chrome captures a WebRTC call at 16 kHz while muted and minimised; on pretend Meet and Teams pages shaped like the real ones the notetaker joins, waits in the lobby, gets in, reads the participants and who speaks (and Teams' caption authors), records the audio and leaves. Not yet verified: real meetings.
+- The architecture review's points taken: one notetaker at a time; the pipe's reader never waits on audio (a full queue drops a frame, never a state change) and caps a message at 8 MB; Chrome's background calls home are switched off (sync, component updates, pings…); audio is placed only while the recording's clock is fresh, not paused, and not after Leave; the splice reads and writes 20 ms at a time and keeps the Mac's audio wherever the notetaker heard nothing; page text is cleaned and capped; a platform name needs a clear share of a voice's talk; a leftover `notetaker.wav` is removed on repair; links are read case-insensitively. Killing New Dawn outright takes its Chrome with it (checked: 0 left).
+- No migration. New direct dependency: `base64` (already in the tree).
+
+## Manual steps
+- Google Chrome must be installed in Applications.
+- Live test before release: a Google Meet and a Teams meeting where you admit the notetaker.
+
+---
+
 # Last Build — Your voice: recorded once in each language, known in every meeting · release 0.12.9
 _2026-12-22_
 

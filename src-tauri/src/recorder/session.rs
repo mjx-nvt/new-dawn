@@ -28,6 +28,7 @@ use crate::kernel::ai::live::{
     self, LiveDirection, LiveHandle, LiveLines, LiveMeeting, LiveStatus, Window,
 };
 use crate::kernel::ai::whisper::Language;
+use crate::kernel::bot::session::{Notetaker, NotetakerStatus, Platform};
 use crate::kernel::hub::WorkspaceHub;
 use crate::kernel::notify;
 use crate::kernel::permissions::{self, PermissionState};
@@ -73,8 +74,11 @@ pub struct RecorderStatus {
     /// once live has failed (Stop then transcribes the recording the batch way; a quick
     /// translation stops on its own).
     pub live: Option<LiveStatus>,
+    /// The notetaker sent into the meeting (D-096), if any.
+    pub notetaker: Option<NotetakerStatus>,
 }
 
+#[derive(Debug, Deserialize, Type)]
 pub struct StartRequest {
     pub slug: String,
     pub title: String,
@@ -83,6 +87,8 @@ pub struct StartRequest {
     /// A presentation by one main presenter (else a discussion), D-038.
     pub presenter: Option<String>,
     pub presentation: bool,
+    /// A Google Meet or Teams link: a notetaker joins that meeting beside the recording (D-096).
+    pub notetaker: Option<String>,
     /// Transcribe and translate as people speak (D-041), the way `direction` says.
     pub live: bool,
     /// False (live only): a quick translation — no meeting, recording or summary.
@@ -103,6 +109,7 @@ struct Active {
     tap_available: bool,
     stopping: bool,
     live: Option<LiveHandle>,
+    notetaker: Option<Notetaker>,
 }
 
 impl Active {
@@ -144,7 +151,13 @@ impl Active {
             elapsed_ms: self.elapsed().as_millis() as u32,
             system_audio,
             live,
+            notetaker: self.notetaker.as_ref().map(Notetaker::status),
         }
+    }
+
+    /// Brings the notetaker's window forward.
+    fn show_notetaker(&self) -> bool {
+        self.notetaker.as_ref().map(Notetaker::show).is_some()
     }
 }
 
@@ -185,7 +198,13 @@ impl Recorder {
                 elapsed_ms: 0,
                 system_audio: SystemAudio::Ok,
                 live: None,
+                notetaker: None,
             })
+    }
+
+    /// Brings the notetaker's window forward; false when there is none.
+    pub fn show_notetaker(&self) -> bool {
+        self.lock().as_ref().is_some_and(Active::show_notetaker)
     }
 
     /// App exit: stop capture and finalise the WAV; the meeting is settled at next launch.
@@ -218,6 +237,20 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
     }
     if !request.save && !request.live {
         bail!(AppError::invalid("Only a live session can be left unsaved"));
+    }
+    let notetaker_link = request
+        .notetaker
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned);
+    if let Some(link) = &notetaker_link {
+        if !request.save {
+            bail!(AppError::invalid(
+                "A quick translation keeps nothing — save the session to send the notetaker"
+            ));
+        }
+        Platform::of(link)?;
     }
     let title = request.title.trim().to_owned();
     if title.is_empty() && request.save {
@@ -329,6 +362,25 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
     };
     // Started: only now do the last quick translation and its lines go.
     app.state::<LiveLines>().start(quick);
+    // The notetaker joins beside the recording; the recording never waits for it (D-096).
+    let notetaker = match (&notetaker_link, &saved) {
+        (Some(link), Some((_, folder))) => {
+            let owner = crate::kernel::profile::get(&hub).await.map(|p| p.name).unwrap_or_default();
+            let (name, message) = crate::kernel::bot::introduce(&owner);
+            let sent = crate::kernel::storage::data_dir(app)
+                .map_err(anyhow::Error::from)
+                .and_then(|dir| Notetaker::start(&dir, link, &name, &message, folder, shared.clone()));
+            match sent {
+                Ok(notetaker) => Some(notetaker),
+                Err(err) => {
+                    tracing::warn!("the notetaker couldn't start: {err:#}");
+                    notify::show(app, "The notetaker couldn't start", &format!("{err:#} — recording on this Mac"));
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
 
     let active = Active {
         slug: request.slug,
@@ -342,6 +394,7 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
         tap_available,
         stopping: false,
         live,
+        notetaker,
     };
     let status = active.status();
     *app.state::<Recorder>().lock() = Some(active);
@@ -379,7 +432,7 @@ pub fn pause(app: &AppHandle, paused: bool) -> Result<RecorderStatus> {
 /// Stops the recording. Returns its meeting — None for a quick translation, whose Stop only lets
 /// the live worker finish its last lines (they stay in memory).
 pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
-    let (slug, meeting_id, capture, stop, shared, live) = {
+    let (slug, meeting_id, capture, stop, shared, live, notetaker) = {
         let recorder = app.state::<Recorder>();
         let mut guard = recorder.lock();
         let active = guard
@@ -397,8 +450,11 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
             active.stop.clone(),
             active.shared.clone(),
             active.live.as_mut().and_then(LiveHandle::finishing),
+            active.notetaker.take(),
         )
     };
+    // The notetaker leaves while the recording closes; what it heard is kept (D-096).
+    let notetaker = notetaker.map(|n| tauri::async_runtime::spawn(n.finish()));
     let _ = stop.send(());
     let joined: Result<u64> = match capture {
         Some(handle) => match tokio::time::timeout(
@@ -462,6 +518,18 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
         }
     };
     let duration_ms = saver::duration_ms(samples);
+    if let Some(notetaker) = notetaker {
+        let joined = notetaker.await.map(|r| r.joined).unwrap_or_default();
+        let audio = meetings::get(&pool, &meeting_id).await?.audio_path;
+        if let Some(folder) = audio.as_deref().map(Path::new).and_then(Path::parent) {
+            let folder = folder.to_owned();
+            match tokio::task::spawn_blocking(move || super::splice::splice(&folder, &joined)).await? {
+                Ok(true) => tracing::info!("the call's channel now has the notetaker's audio"),
+                Ok(false) => {}
+                Err(err) => tracing::warn!("couldn't use the notetaker's audio: {err:#}"),
+            }
+        }
+    }
     if let Some(complete) = live_done {
         meetings::finish_recording(&pool, &meeting_id, duration_ms, MeetingStatus::Transcribed)
             .await?;
@@ -562,6 +630,8 @@ async fn repair_file(path: Option<String>) -> Result<u64> {
     tokio::task::spawn_blocking(move || {
         // The microphone and call files beside it are cut at the same moment (best effort).
         if let Some(folder) = Path::new(&path).parent() {
+            // A notetaker's audio the quit didn't splice: the Mac's call audio stands (D-096).
+            let _ = std::fs::remove_file(folder.join(crate::kernel::bot::session::AUDIO));
             for (name, _) in meetings::CHANNELS {
                 let channel = folder.join(format!("{name}.wav"));
                 if channel.exists() {
@@ -698,7 +768,11 @@ fn spawn_meter(app: AppHandle) {
                 elapsed_ms: status.elapsed_ms,
             }
             .emit(&app);
-            let shown = (status.system_audio, status.live.clone());
+            let shown = (
+                status.system_audio,
+                status.live.clone(),
+                status.notetaker.as_ref().map(|n| (n.state, n.people)),
+            );
             if last.as_ref() != Some(&shown) {
                 last = Some(shown);
                 // A quick translation's status stays with its lines, for after it has ended.

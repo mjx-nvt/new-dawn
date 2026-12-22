@@ -1,4 +1,4 @@
-import { useRecorderLevel, useRecorderStatus, useSetPaused } from "../../kernel/bridge/recorder";
+import { showNotetaker, useRecorderLevel, useRecorderStatus, useSetPaused, type NotetakerStatus } from "../../kernel/bridge/recorder";
 import { formatClock } from "../meetings/format";
 import styles from "./RecordPill.module.css";
 import { useStopAndOpen } from "./useStopAndOpen";
@@ -36,6 +36,7 @@ export default function RecordPill({ onStart }: { onStart: () => void }) {
       <span className={paused ? styles.dotPaused : `${styles.dot} ${styles.pulse}`} />
       {/* A quick translation (no meeting) saves nothing: it only finishes its last lines. */}
       <span className={styles.clock}>{phase === "stopping" ? (status?.meeting_id ? "Saving…" : "Finishing…") : formatClock(elapsed)}</span>
+      {status?.notetaker && <Notetaker status={status.notetaker} />}
       <span className={styles.meters} aria-hidden>
         <span title="You" style={{ height: `${Math.max(12, meterHeight(level?.you ?? 0) * 100)}%` }} />
         <span title="Them" className={styles.them} style={{ height: `${Math.max(12, meterHeight(level?.them ?? 0) * 100)}%` }} />
@@ -59,5 +60,30 @@ export default function RecordPill({ onStart }: { onStart: () => void }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** The notetaker beside the recording (D-096): where it is, in a word; a click shows its window. */
+function Notetaker({ status }: { status: NotetakerStatus }) {
+  const where = status.platform === "meet" ? "Meet" : "Teams";
+  const word =
+    status.state === "lobby"
+      ? "waiting to be let in"
+      : status.state === "in"
+        ? status.people > 1
+          ? `in · ${status.people}`
+          : "in"
+        : status.state === "left"
+          ? "left"
+          : "joining";
+  return (
+    <button
+      type="button"
+      className={`${styles.notetaker} ${status.state === "lobby" ? styles.waiting : ""}`}
+      title={status.reason ?? `The notetaker in ${where} — show its window`}
+      onClick={() => void showNotetaker().catch(() => undefined)}
+    >
+      Notetaker {word}
+    </button>
   );
 }

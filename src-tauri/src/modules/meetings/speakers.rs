@@ -20,6 +20,7 @@ use tauri::{AppHandle, Manager};
 use super::{MeetingFormat, Speaker, TranscriptSegment};
 use crate::error::AppError;
 use crate::kernel::ai::speakers::{self as gateway, LivePrints, MODEL, Voice};
+use crate::kernel::bot::session::{Report, Spoken};
 use crate::kernel::hub::WorkspaceHub;
 use crate::events::VoicesFound;
 use crate::kernel::ai::resources;
@@ -343,6 +344,7 @@ async fn save(
     voices: &[Voice],
     known: &[(Option<String>, Vec<f32>)],
     owner: Option<(usize, f32)>,
+    platform: &[Option<String>],
 ) -> Result<()> {
     if voices.is_empty() {
         // Nothing heard (a silent call channel): what the meeting had stays, names and all.
@@ -373,13 +375,24 @@ async fn save(
     // The owner's voice claimed from their turns (`claim`) is theirs and no other voice is —
     // unless the owner already said who it is, or named another voice theirs.
     let owner = owner.filter(|(k, _)| !said(&carried[*k]) && !named.contains(&None));
+    // A voice the meeting's platform showed speaking under a name is that person (D-096).
+    let shown = |k: usize| {
+        platform
+            .get(k)
+            .cloned()
+            .flatten()
+            .filter(|p| !said(&carried[k]) && owner.is_none_or(|(o, _)| o != k) && !named.contains(&Some(p.clone())))
+    };
+    let shown_people: Vec<Option<String>> = (0..voices.len()).filter_map(shown).map(Some).collect();
     let known: Vec<(Option<String>, Vec<f32>)> = known
         .iter()
-        .filter(|(p, _)| !named.contains(p) && !(owner.is_some() && p.is_none()))
+        .filter(|(p, _)| {
+            !named.contains(p) && !shown_people.contains(p) && !(owner.is_some() && p.is_none())
+        })
         .cloned()
         .collect();
     let open: Vec<usize> = (0..voices.len())
-        .filter(|k| !said(&carried[*k]) && owner.is_none_or(|(o, _)| o != *k))
+        .filter(|k| !said(&carried[*k]) && owner.is_none_or(|(o, _)| o != *k) && shown(*k).is_none())
         .collect();
     let prints: Vec<&[f32]> = open.iter().map(|k| voices[*k].print.as_slice()).collect();
     let mut who = vec![None; voices.len()];
@@ -390,10 +403,11 @@ async fn save(
         who[k] = Some((None, score, true));
     }
     // Who is someone's here already: what was recognised then can't give them a second voice.
-    let mut taken: Vec<Option<String>> = named;
+    let mut taken: Vec<Option<String>> = named.clone();
     for w in who.iter().flatten() {
         taken.push(w.0.clone());
     }
+    taken.extend(shown_people);
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM meeting_speaker WHERE meeting_id = ?")
         .bind(meeting_id)
@@ -405,6 +419,8 @@ async fn save(
         });
         let (person, owner, state, score) = match (who, then) {
             (_, Some(o)) if said(&carried[k]) => (o.1.clone(), o.2, o.3, None),
+            // Named by the platform: recognised, with no voice score.
+            _ if shown(k).is_some() => (shown(k), false, VoiceState::Auto, None),
             (Some((Some(person), score, auto)), _) => (
                 Some(person),
                 false,
@@ -551,7 +567,120 @@ async fn settle(
             }
         }
     };
-    save(pool, meeting_id, &voices, known, claimed).await
+    let platform = match from.path.parent().and_then(Report::read) {
+        Some(report) if !report.spoken.is_empty() => {
+            shown_people(app, pool, &voices, &report, claimed.map(|(k, _)| k)).await
+        }
+        _ => Vec::new(),
+    };
+    save(pool, meeting_id, &voices, known, claimed, &platform).await
+}
+
+/// Who the meeting's platform showed speaking in each voice's turns (D-096), as People: each name
+/// found in People (name or alias), or added there. The owner's own name and the owner's voice
+/// (`theirs`) are left out.
+async fn shown_people(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    voices: &[Voice],
+    report: &Report,
+    theirs: Option<usize>,
+) -> Vec<Option<String>> {
+    let owner = crate::kernel::profile::get(&app.state::<WorkspaceHub>())
+        .await
+        .map(|p| p.name)
+        .unwrap_or_default();
+    let names = platform_names(voices, &report.spoken, &owner);
+    let Ok(mut everyone) = people::list(pool).await else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(voices.len());
+    for (k, name) in names.into_iter().enumerate() {
+        let Some(name) = name.filter(|_| Some(k) != theirs) else {
+            out.push(None);
+            continue;
+        };
+        let id = match people::find(&everyone, &name) {
+            Some(p) if p.id == "owner" => None,
+            Some(p) => Some(p.id.clone()),
+            None => match people::save(
+                pool,
+                PersonInput {
+                    id: None,
+                    name: name.clone(),
+                    title: String::new(),
+                    organisation: String::new(),
+                    aliases: Vec::new(),
+                },
+            )
+            .await
+            {
+                Ok(person) => {
+                    let id = person.id.clone();
+                    everyone.push(person);
+                    Some(id)
+                }
+                Err(err) => {
+                    tracing::warn!("couldn't add {name} from the meeting to People: {err:#}");
+                    None
+                }
+            },
+        };
+        out.push(id);
+    }
+    out
+}
+
+/// Each voice's name as the platform showed it speaking: the name whose turns cover most of the
+/// voice's — at least a third of its talk, and half again the next name's — each name to one
+/// voice, the largest shares first. `owner`'s name is never given (they are on the microphone).
+fn platform_names(voices: &[Voice], spoken: &[Spoken], owner: &str) -> Vec<Option<String>> {
+    let mut names: Vec<&str> = spoken.iter().map(|s| s.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let is_owner = |name: &str| !owner.is_empty() && people::fold(name) == people::fold(owner);
+    let mut pairs: Vec<(usize, &str, u32)> = Vec::new();
+    for (k, voice) in voices.iter().enumerate() {
+        let mut shares: Vec<(&str, u32)> = names
+            .iter()
+            .filter(|n| !is_owner(n))
+            .map(|n| {
+                // One stretch per moment: a caption and a speaking mark of the same words count once.
+                let mut theirs: Vec<(u32, u32)> = spoken
+                    .iter()
+                    .filter(|s| s.name == *n)
+                    .map(|s| (s.start_ms, s.end_ms))
+                    .collect();
+                theirs.sort_unstable();
+                let mut merged: Vec<(u32, u32)> = Vec::new();
+                for (s, e) in theirs {
+                    match merged.last_mut() {
+                        Some(last) if s <= last.1 => last.1 = last.1.max(e),
+                        _ => merged.push((s, e)),
+                    }
+                }
+                (*n, overlap(&voice.turns, &merged))
+            })
+            .filter(|(_, ms)| *ms > 0)
+            .collect();
+        shares.sort_by_key(|(_, ms)| std::cmp::Reverse(*ms));
+        if let Some(&(name, ms)) = shares.first() {
+            let next = shares.get(1).map_or(0, |s| s.1);
+            if u64::from(ms) * 3 >= u64::from(voice.talk_ms) && u64::from(ms) * 2 >= u64::from(next) * 3 {
+                pairs.push((k, name, ms));
+            }
+        }
+    }
+    pairs.sort_by_key(|p| std::cmp::Reverse(p.2));
+    let mut out = vec![None; voices.len()];
+    let mut given: Vec<&str> = Vec::new();
+    for (k, name, _) in pairs {
+        if out[k].is_none() && !given.contains(&name) {
+            out[k] = Some(name.to_owned());
+            given.push(name);
+        }
+    }
+    out
 }
 
 /// A turn at least this alike to the owner's voice — and more like it than like its own voice —
@@ -1560,6 +1689,35 @@ mod tests {
                 None => eprintln!("the owner isn't in this meeting"),
             }
         });
+    }
+
+    #[test]
+    fn voices_take_the_name_the_platform_showed_speaking() {
+        let spoken = |name: &str, s: u32, e: u32| Spoken {
+            name: name.into(),
+            start_ms: s,
+            end_ms: e,
+            text: String::new(),
+        };
+        let marks = [
+            spoken("Ryan Lee", 0, 9_000),
+            spoken("Mai Tran", 10_000, 19_000),
+            spoken("Ryan Lee", 20_000, 21_000),
+            spoken("Tien Nguyen", 30_000, 39_000),
+        ];
+        let voices = [
+            voice(&[1.0], &[(500, 8_500), (20_000, 21_000)]),
+            voice(&[1.0], &[(10_500, 18_000)]),
+            // The owner's own stretch (on the microphone in truth): never named after them.
+            voice(&[1.0], &[(30_500, 38_000)]),
+            // Mostly when nobody was shown: no name.
+            voice(&[1.0], &[(40_000, 50_000), (18_500, 19_500)]),
+        ];
+        let names = platform_names(&voices, &marks, "Tien Nguyen");
+        assert_eq!(
+            names,
+            vec![Some("Ryan Lee".into()), Some("Mai Tran".into()), None, None]
+        );
     }
 
     #[test]

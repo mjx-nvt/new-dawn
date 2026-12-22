@@ -40,9 +40,27 @@ pub struct Shared {
     pub dropped: AtomicU64,
     /// Windows the live worker didn't get because it was behind (the WAV has them all).
     pub live_dropped: AtomicU64,
+    /// The recording's clock: samples recorded so far, and the wall-clock ms when it last moved
+    /// — so the notetaker's audio lands where it was heard (D-096).
+    pub clock: AtomicU64,
+    pub clock_wall_ms: AtomicU64,
 }
 
 impl Shared {
+    pub(crate) fn tick(&self, written: u64) {
+        self.clock.store(written, Ordering::Relaxed);
+        self.clock_wall_ms.store(wall_ms() as u64, Ordering::Relaxed);
+    }
+
+    /// Where on the recording's clock (ms) the wall-clock moment `at_ms` falls; None before the
+    /// recording has run.
+    pub fn recording_ms(&self, at_ms: f64) -> Option<f64> {
+        let wall = self.clock_wall_ms.load(Ordering::Relaxed);
+        (wall > 0).then(|| {
+            self.clock.load(Ordering::Relaxed) as f64 * 1000.0 / RATE as f64 + (at_ms - wall as f64)
+        })
+    }
+
     pub fn levels(&self) -> (f32, f32) {
         (
             f32::from_bits(self.you.load(Ordering::Relaxed)),
@@ -123,6 +141,7 @@ pub fn run(
                     parts,
                     tap,
                 )?;
+                shared.tick(written);
             }
         }
     }
@@ -375,6 +394,13 @@ impl Biquad {
         self.y = [y, self.y[0]];
         y
     }
+}
+
+/// Milliseconds since the Unix epoch (the clock the notetaker's page stamps its audio with).
+pub fn wall_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ import { openPrivacySettings, useMicrophonePermission, useStartRecording } from 
 import { useCurrentWorkspace, useSetCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { DIRECTION_LABEL, remember, remembered } from "../live/lines";
 import MeetingFields, { FormatField, LanguageField } from "../meetings/MeetingFields";
+import { linkPlatform } from "./link";
 import styles from "./StartRecordingDialog.module.css";
 
 function defaultTitle(): string {
@@ -38,6 +39,10 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
   const [presentation, setPresentation] = useState(() => live && remembered(FORMAT_KEY, FORMATS) === "presentation");
   const [presenter, setPresenter] = useState("");
   const [typeId, setTypeId] = useState("");
+  // A Meet or Teams link sends the notetaker beside the recording (D-096).
+  const [link, setLink] = useState("");
+  const platform = linkPlatform(link);
+  const notetaker = platform === "meet" || platform === "teams";
   // Nothing is saved: no meeting, so no title or meeting type either.
   const quick = live && keep === "quick";
   const mic = useMicrophonePermission();
@@ -68,6 +73,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
         live,
         save: !quick,
         direction,
+        notetaker: !quick && notetaker ? link.trim() : null,
       },
       {
         onSuccess: () => {
@@ -96,6 +102,29 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
         <h2 id="record-title" className="sheetHeading">
           {live ? "Start live translation" : "New recording"}
         </h2>
+
+        {!quick && (
+          <label className="field">
+            <span className="fieldLabel">Meeting link (optional)</span>
+            <input
+              className="input"
+              value={link}
+              placeholder="Paste a Google Meet or Teams link"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setLink(e.target.value)}
+            />
+            <span className="fieldHint">
+              {platform === "meet" || platform === "teams"
+                ? `A notetaker joins this ${platform === "meet" ? "Google Meet" : "Teams"} meeting beside your recording — admit it when it asks. It hears everyone clearly and knows who speaks; nothing leaves this Mac.`
+                : platform === "zoom"
+                  ? "Zoom: recorded on this Mac, without a notetaker."
+                  : platform === "other"
+                    ? "Paste a Google Meet or Teams meeting link."
+                    : "With a link, a notetaker joins the meeting beside your recording, to know who speaks."}
+            </span>
+          </label>
+        )}
 
         <MeetingFields
           slug={slug}
@@ -148,7 +177,9 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
         ) : (
           <p className="fieldHint">
             {!live
-              ? "Records your microphone and the call's audio from this Mac — no bot joins. Use headphones for a clean recording."
+              ? notetaker
+                ? "Records your microphone and the call's audio from this Mac, and sends the notetaker in."
+                : "Records your microphone and the call's audio from this Mac — no bot joins. Use headphones for a clean recording."
               : `Writes down what's said and translates each line as people speak — from your microphone and the call, all on this Mac. ${
                   quick ? "Nothing is recorded or saved." : "Saved as a meeting: the recording, its transcript and translation, and a summary."
                 }`}
@@ -165,7 +196,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
           <button
             type="button"
             className="btn btnRecord"
-            disabled={!slug || (!quick && !title.trim()) || micBlocked || start.isPending}
+            disabled={!slug || (!quick && !title.trim()) || micBlocked || start.isPending || platform === "other"}
             onClick={submit}
           >
             <span className="recordDot" />

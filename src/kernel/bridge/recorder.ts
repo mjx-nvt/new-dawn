@@ -6,6 +6,7 @@ import {
   type Language,
   type LiveDirection,
   type LiveStatus_Serialize,
+  type NotetakerStatus_Serialize,
   type PermissionState,
   type QuickSession_Serialize,
   type RecorderLevel,
@@ -16,6 +17,7 @@ import { unwrap } from "./unwrap";
 
 export type RecorderStatus = RecorderStatus_Serialize;
 export type LiveStatus = LiveStatus_Serialize;
+export type NotetakerStatus = NotetakerStatus_Serialize;
 /** A quick translation: its workspace, its last status, and whether it stopped on its own. */
 export type QuickSession = QuickSession_Serialize;
 export type { PermissionState, SystemAudio };
@@ -77,13 +79,31 @@ export interface StartRecordingInput {
   save?: boolean;
   /** Live only: which way it translates (default Tiếng Việt → English). */
   direction?: LiveDirection;
+  /** A Google Meet or Teams link: a notetaker joins beside the recording (D-096). */
+  notetaker?: string | null;
 }
+
+/** Brings the notetaker's window forward (a sign-in, a stuck screen). */
+export const showNotetaker = () => unwrap(commands.showNotetaker());
 
 export function useStartRecording() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: StartRecordingInput) =>
-      unwrap(commands.startRecording(input.slug, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.live, input.save ?? true, input.direction ?? "vi_en")),
+      unwrap(
+        commands.startRecording({
+          slug: input.slug,
+          title: input.title,
+          language: input.language,
+          meeting_type_id: input.meetingTypeId,
+          presentation: input.presentation,
+          presenter: input.presenter,
+          live: input.live,
+          save: input.save ?? true,
+          direction: input.direction ?? "vi_en",
+          notetaker: input.notetaker ?? null,
+        }),
+      ),
     // A recording clears the last quick translation and its lines as it starts.
     onSuccess: () => {
       queryClient.setQueryData(LIVE_LINES_KEY, []);
