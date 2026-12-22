@@ -34,7 +34,8 @@ const ENGINE: &str = "fluidaudio community-1";
 const SAME_VOICE: f32 = 0.85;
 /// A voice with less speech than this is a fragment: it joins the voice it sounds most like…
 const FRAGMENT_MS: u32 = 20_000;
-/// …when it is at least this alike; else it's dropped (noise, laughter, a word).
+/// …when it is at least this alike; else it's dropped (noise, laughter, a word). A fragment this
+/// alike to a known voice stays a voice (D-095: a person who says little, the owner taking minutes).
 const FRAGMENT_JOIN: f32 = 0.5;
 /// A print is made of up to this much of a voice's longest turns…
 const PRINT_MS: u32 = 30_000;
@@ -118,44 +119,96 @@ async fn next(lines: &mut Lines<BufReader<ChildStdout>>) -> Result<Reply> {
 }
 
 /// Who speaks when in the recording at `audio`, one `Voice` per person, in order of first word.
-/// Dropping the future stops the helper.
+/// A small voice that sounds like one of `known` (the people the workspace knows — the owner's
+/// recorded voice above all) stays a voice of its own (D-095). Dropping the future stops the
+/// helper.
 pub async fn diarize(
     app: &AppHandle,
     pool: &SqlitePool,
     meeting_id: &str,
     audio: &Path,
+    known: &[Vec<f32>],
 ) -> Result<Vec<Voice>> {
     let models = models(app)?;
     let _turn = ONE_AT_A_TIME.lock().await;
     let started = Instant::now();
-    let result = async {
-        let mut child = spawn(&[Path::new("diarize"), &models, audio])?;
-        let out = child.stdout.take().context("the helper's output")?;
-        let mut lines = BufReader::new(out).lines();
-        let reply = tokio::time::timeout(DIARIZE_LIMIT, next(&mut lines))
-            .await
-            .context("finding who spoke took too long")??;
-        let Reply::Voices { voices } = reply else {
-            bail!("the voice helper answered something else");
-        };
-        let found = voices
-            .into_iter()
-            .map(|f| Voice {
-                talk_ms: talk(&f.turns),
-                turns: f.turns,
-                print: unit(f.print),
-            })
-            .filter(|v| v.talk_ms > 0)
-            .collect();
-        Ok(merge(found))
-    }
-    .await;
+    let result = run_diarize(&models, audio, known).await;
     log(pool, meeting_id, started, &result).await;
     result
 }
 
+/// `diarize` with no meeting to log it under (the owner's voice recording, D-095).
+pub async fn diarize_unlogged(app: &AppHandle, audio: &Path) -> Result<Vec<Voice>> {
+    diarize_at(&models(app)?, audio, &[]).await
+}
+
+/// `diarize` with the models' folder given, unlogged (tests run without an app).
+pub async fn diarize_at(models: &Path, audio: &Path, known: &[Vec<f32>]) -> Result<Vec<Voice>> {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    run_diarize(models, audio, known).await
+}
+
+async fn run_diarize(models: &Path, audio: &Path, known: &[Vec<f32>]) -> Result<Vec<Voice>> {
+    let mut child = spawn(&[Path::new("diarize"), models, audio])?;
+    let out = child.stdout.take().context("the helper's output")?;
+    let mut lines = BufReader::new(out).lines();
+    let reply = tokio::time::timeout(DIARIZE_LIMIT, next(&mut lines))
+        .await
+        .context("finding who spoke took too long")??;
+    let Reply::Voices { voices } = reply else {
+        bail!("the voice helper answered something else");
+    };
+    let found = voices
+        .into_iter()
+        .map(|f| Voice {
+            talk_ms: talk(&f.turns),
+            turns: f.turns,
+            print: unit(f.print),
+        })
+        .filter(|v| v.talk_ms > 0)
+        .collect();
+    Ok(merge(found, known))
+}
+
+/// The print of each of `spans` (ms) of the recording at `audio`, in step with them (empty for a
+/// span outside the audio).
+pub async fn prints(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    meeting_id: &str,
+    audio: &Path,
+    spans: &[(u32, u32)],
+) -> Result<Vec<Vec<f32>>> {
+    let models = models(app)?;
+    let started = Instant::now();
+    let result = prints_at(&models, audio, spans).await;
+    log(pool, meeting_id, started, &result).await;
+    result
+}
+
+/// `prints` with the models' folder given, unlogged.
+pub async fn prints_at(models: &Path, audio: &Path, spans: &[(u32, u32)]) -> Result<Vec<Vec<f32>>> {
+    if spans.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut child = spawn(&[Path::new("prints"), models, audio])?;
+    let mut stdin = child.stdin.take().context("the helper's input")?;
+    let request = serde_json::to_vec(&serde_json::json!({ "spans": spans }))?;
+    stdin.write_all(&request).await?;
+    drop(stdin);
+    let out = child.stdout.take().context("the helper's output")?;
+    let mut lines = BufReader::new(out).lines();
+    let reply = tokio::time::timeout(DIARIZE_LIMIT, next(&mut lines))
+        .await
+        .context("printing the voices took too long")??;
+    let Reply::Prints { prints } = reply else {
+        bail!("the voice helper answered something else");
+    };
+    Ok(prints.into_iter().map(|p| if p.is_empty() { p } else { unit(p) }).collect())
+}
+
 /// One print of the audio in `ranges` (ms) of the recording at `audio`: the talk-weighted mean of
-/// its longest pieces (the owner's microphone, a voice named under another model).
+/// its longest pieces (the owner's microphone in a call).
 pub async fn print_of(
     app: &AppHandle,
     pool: &SqlitePool,
@@ -167,27 +220,8 @@ pub async fn print_of(
     if spans.is_empty() {
         return Ok(None);
     }
-    let models = models(app)?;
-    let started = Instant::now();
-    let result = async {
-        let mut child = spawn(&[Path::new("prints"), &models, audio])?;
-        let mut stdin = child.stdin.take().context("the helper's input")?;
-        let request = serde_json::to_vec(&serde_json::json!({ "spans": spans }))?;
-        stdin.write_all(&request).await?;
-        drop(stdin);
-        let out = child.stdout.take().context("the helper's output")?;
-        let mut lines = BufReader::new(out).lines();
-        let reply = tokio::time::timeout(REQUEST_LIMIT, next(&mut lines))
-            .await
-            .context("printing the voice took too long")??;
-        let Reply::Prints { prints } = reply else {
-            bail!("the voice helper answered something else");
-        };
-        Ok(mean(&spans, &prints))
-    }
-    .await;
-    log(pool, meeting_id, started, &result).await;
-    result
+    let prints = prints(app, pool, meeting_id, audio, &spans).await?;
+    Ok(mean(&spans, &prints))
 }
 
 /// The pieces a print is made of: the longest of `ranges`, up to `PRINT_MS` in all.
@@ -320,9 +354,10 @@ pub fn from_blob(bytes: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-/// Voices that sound the same join (their print the talk-weighted mean); then fragments join the
-/// voice they sound most like, or go. Voices come out in order of first word.
-fn merge(mut voices: Vec<Voice>) -> Vec<Voice> {
+/// Voices that sound the same join (their print the talk-weighted mean); then fragments stay when
+/// they sound like someone `known`, else join the voice they sound most like, or go. Voices come
+/// out in order of first word.
+fn merge(mut voices: Vec<Voice>, known: &[Vec<f32>]) -> Vec<Voice> {
     loop {
         let mut best: Option<(usize, usize, f32)> = None;
         for i in 0..voices.len() {
@@ -347,6 +382,16 @@ fn merge(mut voices: Vec<Voice>) -> Vec<Voice> {
         // A short recording: everyone said little, and everyone counts.
         big = small;
     } else {
+        // A fragment more like someone known than like any voice here is that person saying
+        // little; the rest is a voice split off.
+        let like_known = |v: &Voice| known.iter().map(|k| cosine(&v.print, k)).fold(f32::MIN, f32::max);
+        let like_big = |v: &Voice, big: &[Voice]| {
+            big.iter().map(|b| cosine(&v.print, &b.print)).fold(f32::MIN, f32::max)
+        };
+        let (kept, small): (Vec<Voice>, Vec<Voice>) = small.into_iter().partition(|f| {
+            let k = like_known(f);
+            k >= FRAGMENT_JOIN && k > like_big(f, &big)
+        });
         for fragment in small {
             let nearest = big
                 .iter_mut()
@@ -359,6 +404,7 @@ fn merge(mut voices: Vec<Voice>) -> Vec<Voice> {
                 }
             }
         }
+        big.extend(kept);
     }
     for v in &mut big {
         v.turns.sort_unstable();
@@ -391,7 +437,7 @@ mod tests {
             // A fragment like no one: dropped.
             voice(&[0.0, 0.0, 1.0], &[(50_000, 52_000)]),
         ];
-        let out = merge(voices);
+        let out = merge(voices, &[]);
         assert_eq!(out.len(), 2);
         // In order of first word.
         assert_eq!(out[0].turns, vec![(0, 25_000), (40_000, 45_000)]);
@@ -402,12 +448,37 @@ mod tests {
 
     #[test]
     fn short_recordings_keep_everyone() {
-        let out = merge(vec![
-            voice(&[1.0, 0.0], &[(5_000, 9_000)]),
-            voice(&[0.0, 1.0], &[(0, 4_000)]),
-        ]);
+        let out = merge(
+            vec![
+                voice(&[1.0, 0.0], &[(5_000, 9_000)]),
+                voice(&[0.0, 1.0], &[(0, 4_000)]),
+            ],
+            &[],
+        );
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].turns[0].0, 0);
+    }
+
+    #[test]
+    fn a_known_voice_that_says_little_stays_a_voice() {
+        let voices = vec![
+            voice(&[1.0, 0.0, 0.0], &[(0, 60_000)]),
+            // 6 s that sound like the owner's recorded voice: kept, not joined or dropped.
+            voice(&[0.1, 0.0, 1.0], &[(70_000, 76_000)]),
+            // 3 s like no one: dropped.
+            voice(&[0.0, 1.0, 0.0], &[(80_000, 83_000)]),
+        ];
+        let out = merge(voices, &[unit(vec![0.0, 0.1, 1.0])]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[1].turns, vec![(70_000, 76_000)]);
+        // A piece split off a known person's own voice joins it: no extra Speaker n.
+        let ryan = vec![
+            voice(&[1.0, 0.0, 0.0], &[(0, 60_000)]),
+            voice(&[0.95, 0.0, 0.3], &[(70_000, 75_000)]),
+        ];
+        let out = merge(ryan, &[unit(vec![1.0, 0.0, 0.0])]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].talk_ms, 65_000);
     }
 
     #[test]

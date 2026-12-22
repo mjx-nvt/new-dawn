@@ -6,6 +6,7 @@ use crate::events::{FormatsChanged, notify_workspaces_changed};
 use crate::kernel::formats::{self, Formats};
 use crate::kernel::hub::WorkspaceHub;
 use crate::kernel::profile::{self, Profile, ProfilePatch};
+use crate::modules::owner_voice::{self, OwnerVoice, VoiceLang};
 
 /// The owner's formats: time zone, date, time, number, week start (D-072).
 #[tauri::command]
@@ -41,4 +42,32 @@ pub async fn set_profile(
     let saved = profile::set(&hub, patch).await?;
     notify_workspaces_changed(&app);
     Ok(saved)
+}
+
+/// The owner's recorded voice (D-095), and the recording under way.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_owner_voice(app: AppHandle) -> Result<OwnerVoice, AppError> {
+    Ok(owner_voice::get(&app).await?)
+}
+
+/// Starts recording the owner's voice in a language.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_owner_voice(app: AppHandle, lang: VoiceLang) -> Result<OwnerVoice, AppError> {
+    Ok(owner_voice::start(&app, lang).await?)
+}
+
+/// Stops it: `keep` learns the voice from it (a few seconds), else it's thrown away.
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_owner_voice(app: AppHandle, keep: bool) -> Result<OwnerVoice, AppError> {
+    Ok(owner_voice::stop(&app, keep).await?)
+}
+
+/// Forgets the owner's recorded voice in a language, or both (None).
+#[tauri::command]
+#[specta::specta]
+pub async fn forget_owner_voice(app: AppHandle, lang: Option<VoiceLang>) -> Result<OwnerVoice, AppError> {
+    Ok(owner_voice::forget(&app, lang).await?)
 }

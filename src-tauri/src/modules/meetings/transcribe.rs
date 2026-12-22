@@ -277,7 +277,7 @@ async fn run(
         // from the call when the channels are apart; a meeting that has voices already keeps them.
         let voices = if super::speakers::wanted(&pool, &meeting.id).await {
             let from = super::speakers::source(&audio_path, meeting.format, None);
-            super::speakers::start_alongside(app, &pool, &meeting.id, from.path.clone())
+            super::speakers::start_alongside(app, &pool, &meeting.id, &from)
                 .map(|(busy, job)| (from, busy, job))
         } else {
             None

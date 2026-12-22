@@ -2492,7 +2492,7 @@ mod tests {
                     let models = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                         .join("resources")
                         .join(crate::kernel::ai::speakers::BUNDLED_MODELS);
-                    speakers::LiveVoices::start_with(&models, &pool, Some("live")).await
+                    speakers::LiveVoices::start_with(&models, &pool, Some("live"), Vec::new()).await
                 }
                 _ => None,
             });

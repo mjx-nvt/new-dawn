@@ -69,6 +69,7 @@ mod modules {
     pub mod meetings;
     pub mod memory;
     pub mod model_check;
+    pub mod owner_voice;
     pub mod people;
     pub mod pm;
     pub mod projects;
@@ -83,6 +84,7 @@ mod recorder {
     pub mod saver;
     pub mod session;
     pub mod system_tap;
+    pub mod voice_sample;
 }
 
 mod commands {
@@ -522,6 +524,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::profile::set_profile,
             commands::profile::get_formats,
             commands::profile::set_formats,
+            commands::profile::get_owner_voice,
+            commands::profile::start_owner_voice,
+            commands::profile::stop_owner_voice,
+            commands::profile::forget_owner_voice,
             commands::onboarding::test_notification,
             commands::minutes::export_minutes_docx,
             commands::minutes::export_minutes_pdf,
@@ -730,6 +736,7 @@ pub fn run() {
             app.manage(modules::meetings::transcribe::TranscriptionJobs::default());
             app.manage(recorder::session::Recorder::default());
             app.manage(kernel::ai::live::LiveLines::default());
+            app.manage(modules::owner_voice::Sampling::default());
             app.manage(modules::meetings::summarise::SummaryJobs::default());
             app.manage(modules::model_check::ModelChecks::default());
             // Catch-up work waits for a recording to end (D-050).

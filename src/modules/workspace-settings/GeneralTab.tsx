@@ -5,6 +5,7 @@ import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone, typ
 import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { SUMMARY_LANGS } from "../meetings/format";
 import FormatsGroup from "./FormatsGroup";
+import OwnerVoice from "./OwnerVoice";
 import WorkItemsGroup from "./WorkItemsGroup";
 import styles from "./Settings.module.css";
 
@@ -54,6 +55,9 @@ export default function GeneralTab() {
           </div>
         </div>
       </div>
+
+      <p className="groupTitle">Your voice</p>
+      <OwnerVoice hint="Once in each language you hold meetings in, so you’re known in every meeting — even when you mostly take the notes. The recordings stay on this Mac." />
 
       <p className="groupTitle">Meetings</p>
       <div className="group">

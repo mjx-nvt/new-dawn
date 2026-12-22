@@ -1,18 +1,21 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWorkspacesSync } from "../../kernel/bridge/events";
 import { testNotification, useFinishOnboarding, useOllamaPull } from "../../kernel/bridge/onboarding";
+import { useProfile, useSetProfile } from "../../kernel/bridge/profile";
 import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone } from "../../kernel/bridge/recorder";
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { useWorkspaces } from "../../kernel/bridge/workspaces";
 import { SpeechModels } from "../models/ModelsPanel";
 import ConvertersPanel from "../workspace-settings/ConvertersPanel";
+import OwnerVoice from "../workspace-settings/OwnerVoice";
 import WorkspacesPanel from "../workspace-settings/WorkspacesPanel";
 import styles from "./WelcomePage.module.css";
 
 export const WELCOME_STEPS = [
   { id: "welcome", label: "Welcome" },
   { id: "permissions", label: "Permissions" },
+  { id: "voice", label: "Your voice" },
   { id: "ollama", label: "Text model" },
   { id: "whisper", label: "Speech model" },
   { id: "pdf", label: "PDF" },
@@ -93,6 +96,8 @@ function StepBody({ step }: { step: WelcomeStep }) {
       );
     case "permissions":
       return <PermissionsStep />;
+    case "voice":
+      return <VoiceStep />;
     case "ollama":
       return <OllamaStep />;
     case "whisper":
@@ -174,6 +179,45 @@ function PermissionsStep() {
           </button>
         </Row>
       </div>
+    </>
+  );
+}
+
+/** Who you are (D-095): your name, and your voice in each language you hold meetings in. */
+function VoiceStep() {
+  const { data: profile } = useProfile();
+  const setProfile = useSetProfile();
+  const name = profile?.name ?? "";
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  return (
+    <>
+      <Intro title="Your voice" eyebrow="So New Dawn knows you">
+        Record yourself once in each language you hold meetings in: read the passage, then keep talking for about half a
+        minute. New Dawn then knows your voice in every meeting — even the ones where you mostly take the notes. Sit where
+        you usually sit in meetings, with this Mac where it usually is. The recordings stay on this Mac.
+      </Intro>
+      <div className={styles.rows}>
+        <Row title="Your name" hint="The minute-taker in your minutes and the name in your email sign-off.">
+          <input
+            className="input"
+            value={draft}
+            maxLength={120}
+            placeholder="Your name"
+            aria-label="Your name"
+            disabled={!profile}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => draft.trim() !== name && setProfile.mutate({ name: draft.trim() })}
+            onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.currentTarget.blur()}
+          />
+        </Row>
+      </div>
+      {setProfile.error && (
+        <p className="formError" role="alert">
+          {setProfile.error.message}
+        </p>
+      )}
+      <OwnerVoice />
     </>
   );
 }

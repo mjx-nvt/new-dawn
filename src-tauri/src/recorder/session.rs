@@ -169,6 +169,11 @@ impl Recorder {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A recording runs or is starting.
+    pub fn busy(&self) -> bool {
+        self.lock().is_some() || self.starting.load(Ordering::Acquire)
+    }
+
     pub fn status(&self) -> RecorderStatus {
         self.lock()
             .as_ref()
@@ -205,6 +210,12 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
         bail!(AppError::invalid("A recording is already running"));
     }
     let _claim = StartClaim(&recorder.starting);
+    // The owner's voice sample has the microphone (D-095); it checks `busy` under the same lock.
+    if app.state::<crate::modules::owner_voice::Sampling>().busy() {
+        bail!(AppError::invalid(
+            "Your voice is being recorded — press Done or Cancel first"
+        ));
+    }
     if !request.save && !request.live {
         bail!(AppError::invalid("Only a live session can be left unsaved"));
     }

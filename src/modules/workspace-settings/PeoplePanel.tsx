@@ -1,6 +1,7 @@
 import { useState } from "react";
 import DangerButton from "../../kernel/shell/DangerButton";
 import { useDeletePerson, useMergePeople, usePeople, useSavePerson, type Person } from "../../kernel/bridge/people";
+import { useOwnerVoice } from "../../kernel/bridge/profile";
 import { useForgetVoice, useVoiceMemory } from "../../kernel/bridge/speakers";
 import styles from "./PeoplePanel.module.css";
 import settings from "./Settings.module.css";
@@ -22,6 +23,7 @@ export default function PeoplePanel({ slug }: { slug: string }) {
   const memory = useVoiceMemory(slug);
   const forget = useForgetVoice(slug);
   const prints = (id: string | null) => memory.data?.find((m) => m.person_id === id)?.prints ?? 0;
+  const recorded = (useOwnerVoice().data?.samples ?? []).map((s) => (s.lang === "vi" ? "Vietnamese" : "English"));
   const q = filter.trim().toLowerCase();
   const shown = (people.data ?? []).filter(
     (p) => !q || [p.name, p.title, p.organisation, ...p.aliases].some((v) => v.toLowerCase().includes(q)),
@@ -35,16 +37,24 @@ export default function PeoplePanel({ slug }: { slug: string }) {
           Remembered from the attendees you correct; every new summary uses these spellings, titles and organisations
         </p>
         <p className={`fieldHint ${styles.voice}`}>
-          {prints(null) ? (
+          {prints(null) || recorded.length ? (
             <>
               <span className="chip chipNeutral">Your voice is known</span>
-              Learned from your microphone in {prints(null)} {prints(null) === 1 ? "call" : "calls"}, so you’re recognised in rooms too.
-              <DangerButton confirm="Forget your voice?" onConfirm={() => forget.mutate(null)} disabled={forget.isPending}>
-                Forget my voice
-              </DangerButton>
+              {[
+                recorded.length ? `Recorded in ${recorded.join(" and ")} (Settings → General)` : "",
+                prints(null) ? `learned from your microphone in ${prints(null)} ${prints(null) === 1 ? "call" : "calls"}` : "",
+              ]
+                .filter(Boolean)
+                .join("; ")}
+              .
+              {prints(null) > 0 && (
+                <DangerButton confirm="Forget what calls taught?" onConfirm={() => forget.mutate(null)} disabled={forget.isPending}>
+                  Forget what calls taught
+                </DangerButton>
+              )}
             </>
           ) : (
-            <span className="ghostText">Your voice: not yet captured — it’s learned from your microphone in calls</span>
+            <span className="ghostText">Your voice: not yet captured — record it in Settings → General, or it’s learned from your microphone in calls</span>
           )}
         </p>
         <div className={styles.toolbar}>

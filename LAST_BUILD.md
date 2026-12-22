@@ -1,3 +1,20 @@
+# Last Build — Your voice: recorded once in each language, known in every meeting · release 0.12.9
+_2026-12-22_
+
+## What changed
+- **Your voice** (D-095, the owner's ask): a new welcome step after Permissions — **Your name** and **Your voice** — and the same in **Settings → General → Your voice**. One card per language (Tiếng Việt, English): read the passage, then talk freely for about half a minute; Record shows a level meter and the time, Done learns the voice in a couple of seconds ("Learned from 34 s of speech"), Record again and Forget after. Too little speech or silence says so and keeps nothing. The recording goes through the meeting microphone's own chain, so it sounds as your meetings do. Prints are kept app-wide (one per language), the clips in the data folder so a future voice model can learn them again; nothing leaves the Mac.
+- **Meetings where you say little**: tested by splicing a stranger's 12 s into a 30-minute meeting — the clustering had folded them into someone else's voice; with their voice recorded, each of their turns is checked against it and claimed back: exactly their three turns, recognised (0.84), the other person's voice whole again. Turn prints for a 30-minute meeting take about 2 s. Small voices that sound like anyone known are kept, not merged away. In a Live session in a room, a line that sounds like you is labelled "You" at once.
+- People (Workspace) says where your voice comes from: recorded in Settings, and/or learned from your microphone in calls.
+- The voice helper answers silence with "no voices" instead of an error (a recording of nothing, a silent channel).
+- Checked the other way too: with the same recorded voice, a meeting that person isn't in keeps its voices exactly as they were — nothing is claimed.
+- The architecture review's points taken: a meeting can't start recording while your voice is being recorded (and the other way round); leaving the page mid-take throws the take away; "Learning your voice…" shows while it learns; a failed turn check saves the voices as found; a new voice model keeps your recordings if printing them again fails (tried next time); one read-and-write of your voice at a time, and its learning waits its turn beside meetings' diarizations; a small piece split off a known person's voice joins that voice (it isn't kept as an extra Speaker n); your voice in a meeting must be clear of everyone else's by the usual margin; a voice you named, or another voice you said was you, wins over the claim; Live reuses a voice already recognised as yours; leftover take files are cleaned; Record buttons say which language.
+- No migration (the prints live in a registry setting). No new dependency.
+
+## Manual steps
+- Record your voice once: Settings → General → Your voice (or New Dawn → Run Setup…). Sit where you usually hold meetings, with the Mac where it usually is.
+
+---
+
 # Last Build — Who spoke on the Neural Engine, in Live, and in every older meeting · release 0.12.8
 _2026-12-22_
 

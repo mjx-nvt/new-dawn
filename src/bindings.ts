@@ -587,6 +587,14 @@ export const commands = {
 	getFormats: () => typedError<Formats_Serialize, AppError>(__TAURI_INVOKE("get_formats")),
 	/**  Saves the formats; every window redraws its dates and numbers (`FormatsChanged`). */
 	setFormats: (formats: Formats_Deserialize) => typedError<Formats_Serialize, AppError>(__TAURI_INVOKE("set_formats", { formats })),
+	/**  The owner's recorded voice (D-095), and the recording under way. */
+	getOwnerVoice: () => typedError<OwnerVoice_Serialize, AppError>(__TAURI_INVOKE("get_owner_voice")),
+	/**  Starts recording the owner's voice in a language. */
+	startOwnerVoice: (lang: VoiceLang) => typedError<OwnerVoice_Serialize, AppError>(__TAURI_INVOKE("start_owner_voice", { lang })),
+	/**  Stops it: `keep` learns the voice from it (a few seconds), else it's thrown away. */
+	stopOwnerVoice: (keep: boolean) => typedError<OwnerVoice_Serialize, AppError>(__TAURI_INVOKE("stop_owner_voice", { keep })),
+	/**  Forgets the owner's recorded voice in a language, or both (None). */
+	forgetOwnerVoice: (lang: VoiceLang | null) => typedError<OwnerVoice_Serialize, AppError>(__TAURI_INVOKE("forget_owner_voice", { lang })),
 	/**  Shows a sample notification; the first one makes macOS ask whether New Dawn may notify. */
 	testNotification: () => typedError<null, AppError>(__TAURI_INVOKE("test_notification")),
 	exportMinutesDocx: (slug: string, meetingId: string, options: ExportOptions_Deserialize) => typedError<MinutesExport_Serialize, AppError>(__TAURI_INVOKE("export_minutes_docx", { slug, meetingId, options })),
@@ -3471,6 +3479,23 @@ export type OpenSettingsTab = {
 	tab: SettingsTab,
 };
 
+/**  What Settings and the welcome steps show. */
+export type OwnerVoice = OwnerVoice_Serialize | OwnerVoice_Deserialize;
+
+/**  What Settings and the welcome steps show. */
+export type OwnerVoice_Deserialize = {
+	samples: VoiceSampleInfo[],
+	/**  A recording under way. */
+	recording?: Recording | null,
+};
+
+/**  What Settings and the welcome steps show. */
+export type OwnerVoice_Serialize = {
+	samples: VoiceSampleInfo[],
+	/**  A recording under way. */
+	recording: Recording | null,
+};
+
 /**  When the Mac is shared with the owner (Settings → AI on this Mac → While you work). */
 export type Pace = 
 /**  Heavy jobs use every core even while the owner works. */
@@ -4854,6 +4879,13 @@ export type RecorderStatus_Serialize = {
 	live: LiveStatus_Serialize | null,
 };
 
+export type Recording = {
+	lang: VoiceLang,
+	ms: number,
+	/**  The microphone's level now, 0–1. */
+	level: number | null,
+};
+
 /**  The reference meetings, for Settings → Models. */
 export type Reference = {
 	id: string,
@@ -6022,6 +6054,8 @@ export type ViewSort = {
 	position: number | null,
 };
 
+export type VoiceLang = "vi" | "en";
+
 /**  How many meetings each remembered voice was learned from (person None = the owner). */
 export type VoiceMemory = VoiceMemory_Serialize | VoiceMemory_Deserialize;
 
@@ -6035,6 +6069,13 @@ export type VoiceMemory_Deserialize = {
 export type VoiceMemory_Serialize = {
 	person_id: string | null,
 	prints: number,
+};
+
+export type VoiceSampleInfo = {
+	lang: VoiceLang,
+	/**  Speech found in it. */
+	talk_ms: number,
+	recorded_at: string,
 };
 
 export type VoiceState = "unknown" | "proposed" | "auto" | "named" | "ignored";

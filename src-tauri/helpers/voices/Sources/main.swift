@@ -102,6 +102,8 @@ case "diarize" where args.count == 4:
             guard let print = prints[id] else { return nil }
             return ["turns": turns[id] ?? [], "print": unit(print)]
         }])
+    } catch OfflineDiarizationError.noSpeechDetected {
+        emit(["voices": [Any]()])  // silence: no voice, not a failure
     } catch {
         fail("finding who spoke: \(error.localizedDescription)")
     }

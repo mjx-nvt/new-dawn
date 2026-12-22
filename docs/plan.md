@@ -144,6 +144,9 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 - Live: each line of the call (or of the room) gets a voice as it arrives — the name when recognised, else Speaker n; after Stop the whole recording's voices replace them.
 - Older meetings: a background pass after launch finds who spoke in every meeting with a transcript and a recording and no voices of this model, named ones first; names carry over to the new voices by their turns. D-094.
 
+### 0.12.9 — Your voice (the owner's ask, 2026-12-22) — ✔ 2026-12-22
+- A welcome step and Settings → General → Your voice: read a passage, then talk, in Vietnamese and in English; one print per language, kept app-wide; the owner's turns claimed back from other voices in room recordings, small known voices kept, Live room lines labelled "You". D-095.
+
 Each release follows the usual steps: `cargo check`, `tsc`, dev screenshots light + dark, `LAST_BUILD.md`, a D-0xx entry, architect-reviewer, build-check, publish (never install).
 
 ---
@@ -156,6 +159,7 @@ Each release follows the usual steps: `cargo check`, `tsc`, dev screenshots ligh
 - **D-092** The toolbar search is scoped to the module; ⌘K stays the one command menu.
 - **D-093** Who spoke: voices found on this Mac, named once, recognised in the next meetings (0.12.7, outside the UX refinement — the owner asked for it).
 - **D-094** Who spoke on the Neural Engine (FluidAudio), in Live, and in every older meeting (0.12.8).
+- **D-095** Your voice: recorded once in each language, so meetings know the owner even when they say little (0.12.9).
 
 ## 7. Open choices (defaults taken unless you say otherwise)
 - **Workspace settings entry**: badge menu + Settings + ⌘K (default), or keep a small "Workspace" row in the footer next to Settings.

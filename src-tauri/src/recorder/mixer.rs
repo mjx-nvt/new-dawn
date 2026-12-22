@@ -300,7 +300,8 @@ impl ToRate {
 }
 
 /// Mic path: soft limit → resample → 80 Hz high-pass → smoothed loudness gain towards −23 LUFS.
-struct MicChain {
+/// Also the owner's voice sample's (D-095), so it sounds as their meetings do.
+pub(crate) struct MicChain {
     to_rate: ToRate,
     high_pass: Biquad,
     meter: EbuR128,
@@ -308,7 +309,7 @@ struct MicChain {
 }
 
 impl MicChain {
-    fn new(rate: u32) -> Result<Self> {
+    pub(crate) fn new(rate: u32) -> Result<Self> {
         Ok(Self {
             to_rate: ToRate::new(rate)?,
             high_pass: Biquad::high_pass(80.0, RATE as f32),
@@ -317,7 +318,7 @@ impl MicChain {
         })
     }
 
-    fn process(&mut self, chunk: &[f32]) -> Result<Vec<f32>> {
+    pub(crate) fn process(&mut self, chunk: &[f32]) -> Result<Vec<f32>> {
         // tanh ≈ identity for speech levels (< 3 % off below 0.3) and bounds feedback peaks to ±1.
         let limited: Vec<f32> = chunk.iter().map(|s| s.tanh()).collect();
         let mut samples = self.to_rate.process(&limited)?;

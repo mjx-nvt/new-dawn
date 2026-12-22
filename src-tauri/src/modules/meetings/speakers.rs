@@ -25,6 +25,7 @@ use crate::events::VoicesFound;
 use crate::kernel::ai::resources;
 use tauri_specta::Event;
 use crate::modules::feedback::{self, Feedback, Kind, Source};
+use crate::modules::owner_voice;
 use crate::modules::people::{self, PersonInput};
 
 /// Recognised by voice: at least this alike to one of a person's prints (community-1: the same
@@ -234,10 +235,11 @@ async fn find_now(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> Resul
         bail!(AppError::invalid("Transcribe the meeting first"));
     }
     let from = source(&audio_path, meeting.format, Some(&lines));
-    let voices = gateway::diarize(app, pool, meeting_id, &from.path).await?;
+    let known = remembered(app, pool, !from.call).await?;
+    let voices = gateway::diarize(app, pool, meeting_id, &from.path, &prints_of(&known)).await?;
     // Deleted meanwhile (Delete waits for this, but a quit-and-reopen doesn't): nothing to save.
     super::get(pool, meeting_id).await?;
-    save(pool, meeting_id, &voices, from.call).await?;
+    settle(app, pool, meeting_id, &from, voices, &known).await?;
     if from.call {
         learn_owner(app, pool, meeting_id, &audio_path).await;
     }
@@ -261,14 +263,18 @@ pub async fn after_transcript(
             return assign(pool, meeting_id).await;
         };
         let format = super::get(pool, meeting_id).await?.format;
-        let (voices, call) = if from.call && !source(audio_path, format, Some(&lines)).call {
+        let room = source(audio_path, format, Some(&lines));
+        let (voices, from) = if from.call && !room.call {
             // A meeting in a room after all (next to no call speech): the whole recording it is.
-            let from = source(audio_path, format, Some(&lines));
-            (gateway::diarize(app, pool, meeting_id, &from.path).await?, false)
+            let keep = prints_of(&remembered(app, pool, true).await?);
+            let found = gateway::diarize(app, pool, meeting_id, &room.path, &keep).await?;
+            (found, room)
         } else {
-            (voices?, from.call)
+            (voices?, from)
         };
-        save(pool, meeting_id, &voices, call).await?;
+        let known = remembered(app, pool, !from.call).await?;
+        let call = from.call;
+        settle(app, pool, meeting_id, &from, voices, &known).await?;
         if call {
             learn_owner(app, pool, meeting_id, audio_path).await;
         }
@@ -314,12 +320,14 @@ pub fn start_alongside(
     app: &AppHandle,
     pool: &SqlitePool,
     meeting_id: &str,
-    from: PathBuf,
+    from: &VoiceSource,
 ) -> Option<(Busy, VoicesJob)> {
     let busy = Busy::take(meeting_id)?;
     let (app, pool, id) = (app.clone(), pool.clone(), meeting_id.to_owned());
+    let (path, call) = (from.path.clone(), from.call);
     let job = tauri::async_runtime::spawn(async move {
-        gateway::diarize(&app, &pool, &id, &from).await
+        let known = remembered(&app, &pool, !call).await?;
+        gateway::diarize(&app, &pool, &id, &path, &prints_of(&known)).await
     });
     Some((busy, VoicesJob(job)))
 }
@@ -333,7 +341,8 @@ async fn save(
     pool: &SqlitePool,
     meeting_id: &str,
     voices: &[Voice],
-    call: bool,
+    known: &[(Option<String>, Vec<f32>)],
+    owner: Option<(usize, f32)>,
 ) -> Result<()> {
     if voices.is_empty() {
         // Nothing heard (a silent call channel): what the meeting had stays, names and all.
@@ -361,16 +370,24 @@ async fn save(
         .filter(|o| o.3 == VoiceState::Named)
         .map(|o| if o.2 { None } else { o.1.clone() })
         .collect();
-    let known: Vec<(Option<String>, Vec<f32>)> = remembered(pool, !call)
-        .await?
-        .into_iter()
-        .filter(|(p, _)| !named.contains(p))
+    // The owner's voice claimed from their turns (`claim`) is theirs and no other voice is —
+    // unless the owner already said who it is, or named another voice theirs.
+    let owner = owner.filter(|(k, _)| !said(&carried[*k]) && !named.contains(&None));
+    let known: Vec<(Option<String>, Vec<f32>)> = known
+        .iter()
+        .filter(|(p, _)| !named.contains(p) && !(owner.is_some() && p.is_none()))
+        .cloned()
         .collect();
-    let open: Vec<usize> = (0..voices.len()).filter(|k| !said(&carried[*k])).collect();
+    let open: Vec<usize> = (0..voices.len())
+        .filter(|k| !said(&carried[*k]) && owner.is_none_or(|(o, _)| o != *k))
+        .collect();
     let prints: Vec<&[f32]> = open.iter().map(|k| voices[*k].print.as_slice()).collect();
     let mut who = vec![None; voices.len()];
     for (k, w) in open.iter().zip(recognise(&prints, &known)) {
         who[*k] = w;
+    }
+    if let Some((k, score)) = owner {
+        who[k] = Some((None, score, true));
     }
     // Who is someone's here already: what was recognised then can't give them a second voice.
     let mut taken: Vec<Option<String>> = named;
@@ -459,9 +476,14 @@ fn overlap(a: &[(u32, u32)], b: &[(u32, u32)]) -> u32 {
         .sum()
 }
 
-/// Every remembered voice: (person, print); person None = the owner (left out when `owner` is
-/// false: the owner can't be on the call).
-async fn remembered(pool: &SqlitePool, owner: bool) -> Result<Vec<(Option<String>, Vec<f32>)>> {
+/// Every remembered voice: (person, print); person None = the owner — their recorded voice
+/// (D-095) and what meetings taught — left out when `owner` is false (the owner can't be on the
+/// call).
+async fn remembered(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    owner: bool,
+) -> Result<Vec<(Option<String>, Vec<f32>)>> {
     let rows: Vec<(Option<String>, Vec<u8>)> = sqlx::query_as(
         "SELECT person_id, print FROM voice_print \
          WHERE model = ? AND (person_id IS NULL AND ? OR person_id IN (SELECT id FROM person WHERE deleted_at IS NULL))",
@@ -470,10 +492,159 @@ async fn remembered(pool: &SqlitePool, owner: bool) -> Result<Vec<(Option<String
     .bind(owner)
     .fetch_all(pool)
     .await?;
-    Ok(rows
+    let mut known: Vec<(Option<String>, Vec<f32>)> = rows
         .into_iter()
         .map(|(p, b)| (p, gateway::from_blob(&b)))
-        .collect())
+        .collect();
+    if owner {
+        known.extend(owner_voice::prints(app).await.into_iter().map(|p| (None, p)));
+    }
+    Ok(known)
+}
+
+fn prints_of(known: &[(Option<String>, Vec<f32>)]) -> Vec<Vec<f32>> {
+    known.iter().map(|(_, p)| p.clone()).collect()
+}
+
+/// Saves the voices found in `from` — in a room, after the owner's turns are claimed (D-095).
+async fn settle(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    meeting_id: &str,
+    from: &VoiceSource,
+    voices: Vec<Voice>,
+    known: &[(Option<String>, Vec<f32>)],
+) -> Result<()> {
+    let owner: Vec<&[f32]> = known
+        .iter()
+        .filter(|(p, _)| p.is_none())
+        .map(|(_, v)| v.as_slice())
+        .collect();
+    let (voices, claimed) = if from.call || owner.is_empty() || voices.is_empty() {
+        (voices, None)
+    } else {
+        let turns: Vec<(usize, (u32, u32))> = voices
+            .iter()
+            .enumerate()
+            .flat_map(|(k, v)| {
+                v.turns
+                    .iter()
+                    .filter(|(s, e)| e.saturating_sub(*s) >= TURN_MIN_MS)
+                    .map(move |t| (k, *t))
+            })
+            .collect();
+        let spans: Vec<(u32, u32)> = turns
+            .iter()
+            .map(|(_, (s, e))| (*s, (*e).min(s + TURN_PIECE_MS)))
+            .collect();
+        let others: Vec<&[f32]> = known
+            .iter()
+            .filter(|(p, _)| p.is_some())
+            .map(|(_, v)| v.as_slice())
+            .collect();
+        match gateway::prints(app, pool, meeting_id, &from.path, &spans).await {
+            Ok(prints) => claim(voices, &turns, &prints, &owner, &others),
+            Err(err) => {
+                // The voices as found are still worth saving.
+                tracing::warn!("couldn't look for the owner's turns in {meeting_id}: {err:#}");
+                (voices, None)
+            }
+        }
+    };
+    save(pool, meeting_id, &voices, known, claimed).await
+}
+
+/// A turn at least this alike to the owner's voice — and more like it than like its own voice —
+/// is the owner's (D-095; measured: the owner's turns 0.58–0.83 to their recorded voice, 242
+/// turns of others ≤ 0.31).
+const OWNER_TURN: f32 = 0.5;
+/// Turns shorter than this aren't printed: too little to tell.
+const TURN_MIN_MS: u32 = 1_000;
+/// A turn's print is of its first 10 s (what the voice model hears at once).
+const TURN_PIECE_MS: u32 = 10_000;
+
+/// The owner's turns, taken from the voices they were folded into (a clustering sweeps a voice
+/// that says little into someone else's): each turn whose print (`prints`, in step with `turns`:
+/// (voice, turn)) sounds like `owner` goes to the owner's voice — the voice recognised as theirs,
+/// or a new one. Returns the voices (in order of first word) and the owner's voice with how alike
+/// it is to their voice; None when no voice or turn is theirs.
+fn claim(
+    voices: Vec<Voice>,
+    turns: &[(usize, (u32, u32))],
+    prints: &[Vec<f32>],
+    owner: &[&[f32]],
+    others: &[&[f32]],
+) -> (Vec<Voice>, Option<(usize, f32)>) {
+    let best = |p: &[f32], of: &[&[f32]]| {
+        of.iter()
+            .map(|o| gateway::cosine(p, o))
+            .fold(f32::MIN, f32::max)
+    };
+    let like = |p: &[f32]| best(p, owner);
+    // Recognised as the owner's as `recognise` would: alike enough, and clear of everyone else.
+    let theirs = voices
+        .iter()
+        .enumerate()
+        .map(|(k, v)| (k, like(&v.print)))
+        .filter(|(k, s)| *s >= AUTO && *s - best(&voices[*k].print, others) >= MARGIN)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k);
+    let claimed: Vec<(usize, (u32, u32), &[f32])> = turns
+        .iter()
+        .zip(prints)
+        .filter(|((k, _), p)| Some(*k) != theirs && !p.is_empty())
+        .filter(|((k, _), p)| {
+            let o = like(p);
+            o >= OWNER_TURN && o > gateway::cosine(p, &voices[*k].print)
+        })
+        .map(|((k, t), p)| (*k, *t, p.as_slice()))
+        .collect();
+    if claimed.is_empty() {
+        let theirs = theirs.map(|k| (k, like(&voices[k].print)));
+        return (voices, theirs);
+    }
+    let mut tagged: Vec<(bool, Voice)> = voices
+        .into_iter()
+        .enumerate()
+        .map(|(k, v)| (Some(k) == theirs, v))
+        .collect();
+    for (k, turn, _) in &claimed {
+        tagged[*k].1.turns.retain(|t| t != turn);
+    }
+    let moved: Vec<(u32, u32)> = claimed.iter().map(|c| c.1).collect();
+    match tagged.iter_mut().find(|(owner, _)| *owner) {
+        Some((_, voice)) => voice.turns.extend(moved),
+        None => {
+            let dim = claimed[0].2.len();
+            let mut sum = vec![0f32; dim];
+            for (_, (s, e), p) in claimed.iter().filter(|c| c.2.len() == dim) {
+                sum.iter_mut().zip(*p).for_each(|(x, y)| *x += y * (e - s) as f32);
+            }
+            let norm = sum.iter().map(|x| x * x).sum::<f32>().sqrt().max(f32::MIN_POSITIVE);
+            tagged.push((
+                true,
+                Voice {
+                    turns: moved,
+                    print: sum.iter().map(|x| x / norm).collect(),
+                    talk_ms: 0,
+                },
+            ));
+        }
+    }
+    let mut voices: Vec<(bool, Voice)> = tagged
+        .into_iter()
+        .filter(|(_, v)| !v.turns.is_empty())
+        .map(|(owner, mut v)| {
+            v.turns.sort_unstable();
+            v.talk_ms = v.turns.iter().map(|(s, e)| e.saturating_sub(*s)).sum();
+            (owner, v)
+        })
+        .collect();
+    voices.sort_by_key(|(_, v)| v.turns.first().map_or(u32::MAX, |t| t.0));
+    let k = voices.iter().position(|(owner, _)| *owner);
+    let score = k.map(|k| like(&voices[k].1.print));
+    let voices: Vec<Voice> = voices.into_iter().map(|(_, v)| v).collect();
+    (voices, k.zip(score))
 }
 
 /// Who each voice is: (person — None for the owner —, score, recognised?) when someone is close
@@ -995,6 +1166,8 @@ struct LiveVoice {
     /// Recognised: Some(person), Some(None) the owner.
     who: Option<Option<String>>,
     score: Option<f32>,
+    /// The owner's by their lines (it sounded like their recorded voice), not by recognition.
+    owner: bool,
 }
 
 /// A line's voice: its id (the meeting's voice, or an id of the session's) and its label — None
@@ -1008,8 +1181,9 @@ pub struct Heard {
 impl LiveVoices {
     /// None (logged) when the voice helper can't start: the session goes on without voices.
     pub async fn start(app: &AppHandle, pool: &SqlitePool, meeting_id: Option<&str>) -> Option<Self> {
+        let known = remembered(app, pool, true).await.unwrap_or_default();
         match gateway::models(app) {
-            Ok(models) => Self::start_with(&models, pool, meeting_id).await,
+            Ok(models) => Self::start_with(&models, pool, meeting_id, known).await,
             Err(err) => {
                 tracing::warn!("live session without voices: {err:#}");
                 None
@@ -1017,8 +1191,14 @@ impl LiveVoices {
         }
     }
 
-    /// `start` with the models' folder (the ignored live tests run without an app).
-    pub async fn start_with(models: &Path, pool: &SqlitePool, meeting_id: Option<&str>) -> Option<Self> {
+    /// `start` with the models' folder and the voices known (the ignored live tests run without
+    /// an app).
+    pub async fn start_with(
+        models: &Path,
+        pool: &SqlitePool,
+        meeting_id: Option<&str>,
+        known: Vec<(Option<String>, Vec<f32>)>,
+    ) -> Option<Self> {
         let prints = match LivePrints::start(models).await {
             Ok(prints) => prints,
             Err(err) => {
@@ -1026,7 +1206,6 @@ impl LiveVoices {
                 return None;
             }
         };
-        let known = remembered(pool, true).await.unwrap_or_default();
         let names: Vec<(String, String)> =
             sqlx::query_as("SELECT id, name FROM person WHERE deleted_at IS NULL")
                 .fetch_all(pool)
@@ -1063,20 +1242,26 @@ impl LiveVoices {
                 return None;
             }
         };
-        let k = match grouped(&print, self.voices.iter().map(|v| v.sum.as_slice())) {
-            Some(k) => k,
-            None if ms >= LIVE_NEW_MS => {
-                self.voices.push(LiveVoice {
-                    id: super::new_id(),
-                    sum: vec![0.0; print.len()],
-                    talk_ms: 0,
-                    turns: Vec::new(),
-                    who: None,
-                    score: None,
-                });
-                self.voices.len() - 1
+        let grouped = grouped(&print, self.voices.iter().map(|v| v.sum.as_slice()));
+        // In a room, a line that sounds like the owner's voice more than like any voice here is
+        // theirs at once — they may say little (D-095).
+        let like_owner = if room { self.like_owner(&print) } else { f32::MIN };
+        let like_group = grouped.map_or(f32::MIN, |k| gateway::cosine(&print, &self.voices[k].sum));
+        let k = if like_owner >= OWNER_TURN && like_owner > like_group {
+            let theirs = self.voices.iter().position(|v| v.owner || v.who == Some(None));
+            match theirs {
+                Some(k) => {
+                    self.voices[k].owner = true;
+                    k
+                }
+                None => self.new_voice(print.len(), true),
             }
-            None => return None,
+        } else {
+            match grouped {
+                Some(k) => k,
+                None if ms >= LIVE_NEW_MS => self.new_voice(print.len(), false),
+                None => return None,
+            }
         };
         let voice = &mut self.voices[k];
         voice.sum.iter_mut().zip(&print).for_each(|(s, x)| *s += x * ms as f32);
@@ -1125,16 +1310,39 @@ impl LiveVoices {
         self.voices.clear();
     }
 
+    fn new_voice(&mut self, dim: usize, owner: bool) -> usize {
+        self.voices.push(LiveVoice {
+            id: super::new_id(),
+            sum: vec![0.0; dim],
+            talk_ms: 0,
+            turns: Vec::new(),
+            who: owner.then_some(None),
+            score: None,
+            owner,
+        });
+        self.voices.len() - 1
+    }
+
+    /// How much `print` sounds like the owner (their recorded voice, what meetings taught).
+    fn like_owner(&self, print: &[f32]) -> f32 {
+        self.known
+            .iter()
+            .filter(|(p, _)| p.is_none())
+            .map(|(_, o)| gateway::cosine(print, o))
+            .fold(f32::MIN, f32::max)
+    }
+
     /// The voices that have said enough, recognised together (each person once); the owner only
-    /// in a room.
+    /// in a room, and not again once a voice is theirs by its lines.
     fn recognise(&mut self, room: bool) {
+        let owned = self.voices.iter().any(|v| v.owner);
         let ready: Vec<usize> = (0..self.voices.len())
-            .filter(|k| self.voices[*k].talk_ms >= LIVE_RECOGNISE_MS)
+            .filter(|k| !self.voices[*k].owner && self.voices[*k].talk_ms >= LIVE_RECOGNISE_MS)
             .collect();
         let known: Vec<(Option<String>, Vec<f32>)> = self
             .known
             .iter()
-            .filter(|(p, _)| room || p.is_some())
+            .filter(|(p, _)| p.is_some() || (room && !owned))
             .cloned()
             .collect();
         let prints: Vec<&[f32]> = ready.iter().map(|k| self.voices[*k].sum.as_slice()).collect();
@@ -1262,6 +1470,96 @@ mod tests {
         // Two new voices in one old voice's turns: only the larger share takes it.
         let split = [v(&[(0, 9_000)]), v(&[(30_000, 40_000)])];
         assert_eq!(carry(&split, &old), vec![None, Some(0)]);
+    }
+
+    fn voice(print: &[f32], turns: &[(u32, u32)]) -> Voice {
+        Voice {
+            print: print.to_vec(),
+            talk_ms: turns.iter().map(|(s, e)| e - s).sum(),
+            turns: turns.to_vec(),
+        }
+    }
+
+    #[test]
+    fn the_owners_turns_are_claimed_from_other_voices() {
+        let owner: [&[f32]; 1] = [&[0.0, 0.0, 1.0]];
+        let voices = vec![
+            voice(&[1.0, 0.0, 0.0], &[(0, 10_000), (20_000, 30_000)]),
+            voice(&[0.0, 1.0, 0.0], &[(40_000, 50_000), (60_000, 62_000)]),
+        ];
+        let turns = [(0, (0, 10_000)), (0, (20_000, 30_000)), (1, (40_000, 50_000)), (1, (60_000, 62_000))];
+        let prints = vec![
+            vec![1.0, 0.0, 0.1],
+            // Sounds like the owner, not like the voice it was put in: theirs.
+            vec![0.2, 0.0, 1.0],
+            vec![0.0, 1.0, 0.0],
+            vec![0.1, 0.2, 1.0],
+        ];
+        let (out, theirs) = claim(voices, &turns, &prints, &owner, &[]);
+        let (k, score) = theirs.unwrap();
+        assert_eq!(out.len(), 3);
+        assert_eq!(k, 1, "voices stay in order of first word");
+        assert_eq!(out[k].turns, vec![(20_000, 30_000), (60_000, 62_000)]);
+        assert_eq!(out[k].talk_ms, 12_000);
+        assert!(score > 0.9);
+        assert_eq!(out[0].turns, vec![(0, 10_000)]);
+        assert_eq!(out[2].turns, vec![(40_000, 50_000)]);
+    }
+
+    #[test]
+    fn claimed_turns_join_the_owners_own_voice() {
+        let owner: [&[f32]; 1] = [&[0.0, 1.0]];
+        let voices = vec![
+            voice(&[1.0, 0.0], &[(0, 5_000), (10_000, 13_000)]),
+            // Recognised as the owner's (0.99).
+            voice(&[0.1, 1.0], &[(20_000, 40_000)]),
+        ];
+        let turns = [(0, (0, 5_000)), (0, (10_000, 13_000)), (1, (20_000, 40_000))];
+        let prints = vec![vec![1.0, 0.0], vec![0.3, 1.0], vec![0.0, 1.0]];
+        let (out, theirs) = claim(voices, &turns, &prints, &owner, &[]);
+        assert_eq!(theirs.map(|t| t.0), Some(1));
+        assert_eq!(out[1].turns, vec![(10_000, 13_000), (20_000, 40_000)]);
+        // No one sounds like the owner: nothing moves, no owner.
+        let plain = vec![voice(&[1.0, 0.0], &[(0, 5_000)])];
+        let (same, none) = claim(plain, &[(0, (0, 5_000))], &[vec![1.0, 0.1]], &owner, &[]);
+        assert!(none.is_none());
+        assert_eq!(same[0].turns, vec![(0, 5_000)]);
+    }
+
+    /// `NEWDAWN_OWNER_WAV=<the owner reading> NEWDAWN_MEETING_WAV=<a meeting> cargo test
+    /// owner_turns_in_a_meeting -- --ignored --nocapture`: the owner's voice learned as the
+    /// welcome step does, then a meeting's voices found and the owner's turns claimed; prints the
+    /// owner's voice and its turns (D-095).
+    #[test]
+    #[ignore]
+    fn owner_turns_in_a_meeting() {
+        let models = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join(gateway::BUNDLED_MODELS);
+        let env = |k: &str| PathBuf::from(std::env::var(k).unwrap());
+        let (owner_wav, meeting) = (env("NEWDAWN_OWNER_WAV"), env("NEWDAWN_MEETING_WAV"));
+        tauri::async_runtime::block_on(async {
+            let enrolled = gateway::diarize_at(&models, &owner_wav, &[]).await.unwrap();
+            let owner = enrolled.into_iter().max_by_key(|v| v.talk_ms).unwrap();
+            eprintln!("owner's recording: {} s of speech", owner.talk_ms / 1000);
+            let voices = gateway::diarize_at(&models, &meeting, std::slice::from_ref(&owner.print)).await.unwrap();
+            let turns: Vec<(usize, (u32, u32))> = voices
+                .iter()
+                .enumerate()
+                .flat_map(|(k, v)| v.turns.iter().filter(|(s, e)| e - s >= TURN_MIN_MS).map(move |t| (k, *t)))
+                .collect();
+            let spans: Vec<(u32, u32)> = turns.iter().map(|(_, (s, e))| (*s, (*e).min(s + TURN_PIECE_MS))).collect();
+            let prints = gateway::prints_at(&models, &meeting, &spans).await.unwrap();
+            let (voices, theirs) = claim(voices, &turns, &prints, &[owner.print.as_slice()], &[]);
+            for (k, v) in voices.iter().enumerate() {
+                let mark = if theirs.is_some_and(|t| t.0 == k) { " ← the owner" } else { "" };
+                eprintln!("voice {}: {} s in {} turns{mark}", k + 1, v.talk_ms / 1000, v.turns.len());
+            }
+            match theirs {
+                Some((k, score)) => eprintln!("the owner ({score:.2}): {:?}", voices[k].turns),
+                None => eprintln!("the owner isn't in this meeting"),
+            }
+        });
     }
 
     #[test]

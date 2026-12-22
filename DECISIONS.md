@@ -91,6 +91,23 @@ _2026-11-02_
 
 ---
 
+## D-095 — Your voice: recorded once in each language, so meetings know the owner even when they say little
+_2026-12-22_
+
+**Context** (the owner's ask, 2026-12-22): record the owner's voice in Vietnamese and English during the welcome steps, so the app knows them in meetings where they mostly take the minutes and say little — when nothing is known of their voice beforehand, those few words confuse it.
+
+**What was measured** (dev only): a stranger's turns spliced into a 30-minute meeting. With 30 s in six turns, FluidAudio gave them a small voice of their own for five; with **12 s in three turns they were folded into another low-talk voice** of the meeting — exactly the owner's worry. Printed turn by turn (each turn ≥ 1 s, its first 10 s) and compared with a 38 s recording of the same person: their turns 0.58–0.83, the meeting's 242 other turns ≤ 0.31. Through the shipped code (`owner_turns_in_a_meeting`, ignored test): the 12 s came back as their own voice, exactly the three inserted turns, 0.84 alike, and the voice they had been folded into returned to its own 50 s; printing 249 turns took 2 s. Published work agrees: 20–30 s of net speech is where enrollment stops gaining much, read speech alone enrolls worse for conversation than read + spontaneous, a language mismatch roughly doubles verification errors (enroll each language), the same room and microphone as the meetings help, and clustering drops speakers who say little — score segments against the known voice instead.
+
+**Decision — recording**: Settings → General → **Your voice**, and a **Your voice** step in the welcome steps after Permissions (which also asks **Your name**, never asked there before). A card per language — Tiếng Việt, English —: a meeting-like passage to read, then about half a minute of free talk; Record (red, as recording is), a level meter and the time while it runs, Done / Cancel; then "Learned from N s of speech · date", Record again, Forget. The microphone alone, through the same chain as a meeting's microphone (`MicChain`: limit, 16 kHz, high-pass, loudness), into a 16 kHz WAV (`recorder/voice_sample.rs`; bounded channel, its own thread, 90 s at most, refused while a meeting records). The voice is the clip's largest voice as the diarizer finds it in a meeting; fewer than 15 s of speech is refused ("Only N s of speech was heard…"), silence says to check the microphone (the helper now answers silence with no voices instead of an error — for meetings too).
+
+**Decision — keeping it**: app-wide, as the owner's name is: one print per language in the registry setting `owner_voice` (with the model that made it), the clips in the data folder (`voice/owner-<vi|en>.wav`) so a new voice model prints them again by itself. Nothing leaves the Mac. Forget removes a language's print and clip.
+
+**Decision — using it**: (1) the owner's recorded prints join what meetings taught (`remembered`), wherever the owner can be heard — a room, a live room session; never the call channel. (2) A small voice (< 20 s) that sounds like anyone known is no longer folded into another or dropped (`merge`). (3) In a room recording, the owner's turns are **claimed** before saving: every turn whose print is ≥ 0.50 like the owner's voice and more like it than like its own voice goes to the owner's voice — the one recognised as theirs, or a new one — which is saved as the owner's (auto), and no other voice can be. (4) Live in a room: a line that sounds like the owner (≥ 0.50, more than like any voice of the session) is theirs at once.
+
+**Means for future work**: one print per language; several shorter takes would help a little more (published), and the meetings the owner confirms already add prints (calls' microphone, "It's me"). A recording in a different room or microphone than the meetings is the main way this can mislead — the hint says so.
+
+---
+
 ## D-094 — Who spoke on the Neural Engine (FluidAudio), in Live, and in every older meeting
 _2026-12-22_
 
