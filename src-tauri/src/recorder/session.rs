@@ -491,13 +491,15 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
     Ok(Some(meeting))
 }
 
-/// After a live session, what the batch path does once a transcript is saved: shrink the WAV
-/// (D-031), tell the UI the transcript is final, then the summary follows (D-021) — unless the
-/// live text has gaps: Transcribe again fills them (the recording has it all), or Summarise takes
-/// it as it is. In the background, so Stop returns at once.
+/// After a live session, what the batch path does once a transcript is saved: who spoke in the
+/// whole recording (D-094), shrink the WAV (D-031), tell the UI the transcript is final, then the
+/// summary follows (D-021) — unless the live text has gaps: Transcribe again fills them (the
+/// recording has it all), or Summarise takes it as it is. In the background, so Stop returns at
+/// once.
 fn after_live(app: &AppHandle, slug: &str, meeting_id: &str, complete: bool) {
     let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
+        meetings::speakers::after_live(&app, &slug, &meeting_id).await;
         let compressed = async {
             let pool = app.state::<WorkspaceHub>().pool(&slug)?;
             if let Some(path) = meetings::get(&pool, &meeting_id).await?.audio_path {

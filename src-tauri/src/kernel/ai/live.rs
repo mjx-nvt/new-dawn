@@ -43,8 +43,8 @@ use crate::kernel::ai::whisper::{
 use crate::kernel::hub::WorkspaceHub;
 use crate::modules::agents::{self, Agent};
 use crate::modules::meetings::{
-    self, Clarity, Lang, MeetingFormat, Speaker, TranscriptSegment, summarise::SummaryJobs,
-    transcribe::TranscriptionJobs,
+    self, Clarity, Lang, MeetingFormat, Speaker, TranscriptSegment, speakers,
+    summarise::SummaryJobs, transcribe::TranscriptionJobs,
 };
 use crate::modules::people::{self, Person};
 use crate::modules::vocabulary::{self, Term};
@@ -461,7 +461,16 @@ async fn session(
         status,
         cancel,
     };
-    run(pipeline, windows).await.map(|(_, complete)| complete)
+    // Who spoke (D-094): its own helper, beside Whisper, loading while the session starts (the
+    // windows must keep flowing); none when it can't start.
+    let (voices_tx, voices) = tokio::sync::oneshot::channel();
+    {
+        let (app, pool, id) = (app.clone(), pool.clone(), meeting.id.clone());
+        tauri::async_runtime::spawn(async move {
+            let _ = voices_tx.send(speakers::LiveVoices::start(&app, &pool, id.as_deref()).await);
+        });
+    }
+    run(pipeline, windows, voices).await.map(|(_, complete)| complete)
 }
 
 /// The session's text model on the queue turn: the Live agent's own, else the fast tier, else
@@ -730,13 +739,30 @@ impl<'a> Sink<'a> {
         }
     }
 
+    /// Voices whose label changed (recognised): a quick translation's lines say it; a meeting's
+    /// voices say it themselves.
+    fn relabel(self, voices: &[(String, Option<String>)]) {
+        if let Sink::Memory(memory) = self {
+            for line in lock(&memory.lines).iter_mut() {
+                if let Some((_, label)) = voices.iter().find(|(id, _)| line.speaker_id.as_ref() == Some(id)) {
+                    line.speaker_name.clone_from(label);
+                    // The owner's voice reads "You"; no longer theirs, the line is the room's again
+                    // (a voice is never the owner's on a call, so a "You" here was the guess).
+                    line.speaker = label.is_none().then_some(Speaker::You);
+                }
+            }
+        }
+    }
+
     /// The session's first call line: the microphone lines before it were the owner's.
     async fn label_owner_lines(self, pool: &SqlitePool) -> Result<()> {
         match self {
             Sink::Meeting(id) => meetings::label_owner_lines(pool, id).await,
             Sink::Memory(memory) => {
                 for line in lock(&memory.lines).iter_mut() {
-                    line.speaker.get_or_insert(Speaker::You);
+                    line.speaker = Some(Speaker::You);
+                    line.speaker_id = None;
+                    line.speaker_name = None;
                 }
                 Ok(())
             }
@@ -790,10 +816,14 @@ struct Line {
 /// utterance is written; the lines still untranslated then get `DRAIN`. Writes one `transcribe`
 /// row to `ai_log` with Whisper's total time (no text). Returns the lines, and false when Whisper
 /// failed on an utterance (its speech has no line).
-async fn run(p: Pipeline<'_>, windows: Receiver<Window>) -> Result<(Vec<Line>, bool)> {
+async fn run(
+    p: Pipeline<'_>,
+    windows: Receiver<Window>,
+    voices: VoicesComing,
+) -> Result<(Vec<Line>, bool)> {
     let mut lines = Vec::new();
     let mut whisper_time = Duration::ZERO;
-    let result = run_loop(&p, windows, &mut lines, &mut whisper_time).await;
+    let result = run_loop(&p, windows, &mut lines, &mut whisper_time, voices).await;
     if !whisper_time.is_zero() {
         let (status, error) = match &result {
             Ok(_) => ("ok", None),
@@ -818,12 +848,18 @@ async fn run(p: Pipeline<'_>, windows: Receiver<Window>) -> Result<(Vec<Line>, b
     result.map(|complete| (lines, complete))
 }
 
+/// A session's voices, once their helper has loaded (None inside: none this session).
+type VoicesComing = tokio::sync::oneshot::Receiver<Option<speakers::LiveVoices>>;
+
 async fn run_loop(
     p: &Pipeline<'_>,
     windows: Receiver<Window>,
     lines: &mut Vec<Line>,
     whisper_time: &mut Duration,
+    voices_coming: VoicesComing,
 ) -> Result<bool> {
+    let mut voices_coming = Some(voices_coming);
+    let mut voices: Option<speakers::LiveVoices> = None;
     let (tx, mut rx) = mpsc::channel(UTTERANCE_CAP);
     let (vad, cancel, format) = (p.vad.to_owned(), p.cancel.clone(), p.format);
     let segmenter = std::thread::Builder::new()
@@ -957,12 +993,52 @@ async fn run_loop(
                         labelled = true;
                         p.sink.label_owner_lines(p.pool).await?;
                         for line in lines.iter_mut() {
-                            line.speaker.get_or_insert(Speaker::You);
+                            line.speaker = Some(Speaker::You);
+                        }
+                        // The voices heard on the microphone before were the owner's room.
+                        if let Some(v) = voices.as_mut() {
+                            v.forget_room(p.pool).await;
                         }
                     }
                     Some(Speaker::Them)
                 }
                 speaker => speaker.filter(|_| labelled),
+            };
+            // Who spoke (D-094): the call's lines, the room's (the mix, or the microphone before any
+            // call line) — never the owner's microphone in a call.
+            if let Some(coming) = voices_coming.as_mut() {
+                match coming.try_recv() {
+                    Ok(ready) => {
+                        voices = ready;
+                        voices_coming = None;
+                    }
+                    Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {}
+                    Err(_) => voices_coming = None,
+                }
+            }
+            let who = match voices.as_mut() {
+                Some(v) if utterance.speaker != Some(Speaker::You) || !labelled => {
+                    let room = utterance.speaker != Some(Speaker::Them);
+                    v.hear(p.pool, &utterance.samples, utterance.start_ms, utterance.end_ms, room)
+                        .await
+                }
+                _ => None,
+            };
+            // A voice recognised as the owner's reads "You": a quick translation's line says so; a
+            // meeting's line keeps its channel and the voice says it (`transcript()`), so a guess
+            // that changes takes "You" with it. Its translation speaks as the owner either way.
+            let (speaker, line_speaker, speaker_id, speaker_name) = match who {
+                Some(who) => {
+                    p.sink.relabel(&who.relabelled);
+                    match who.label {
+                        None if p.sink.meeting_id().is_some() => {
+                            (speaker, Some(Speaker::You), Some(who.id), None)
+                        }
+                        None => (Some(Speaker::You), Some(Speaker::You), Some(who.id), None),
+                        Some(name) => (speaker, speaker, Some(who.id), Some(name)),
+                    }
+                }
+                None => (speaker, speaker, None, None),
             };
             let seq = lines.len() as u32;
             let segment = TranscriptSegment {
@@ -977,7 +1053,8 @@ async fn run_loop(
                 // Every live line says it: a quick translation has no meeting to say it, and it
                 // marks a saved meeting's lines as live (a presenter's paragraphs).
                 lang: Some(lang),
-                ..Default::default()
+                speaker_id,
+                speaker_name,
             };
             p.sink.append(p.pool, &segment).await?;
             let line = Line {
@@ -986,7 +1063,7 @@ async fn run_loop(
                 end_ms: segment.end_ms,
                 said: segment.text,
                 translation: None,
-                speaker,
+                speaker: line_speaker,
                 clarity,
                 lang,
                 score: heard.confidence,
@@ -2375,7 +2452,11 @@ mod tests {
             let turn = queue
                 .try_acquire(Lane::Interactive, Task::new("test"))
                 .unwrap();
-            let translator = translator(turn, &pool, Some("live"), None).await;
+            // `NEWDAWN_LIVE_TRANSLATE=0`: Whisper only (Ollama left alone).
+            let translator = match std::env::var("NEWDAWN_LIVE_TRANSLATE").as_deref() {
+                Ok("0") => Err((turn, "off for this test".to_owned())),
+                _ => translator(turn, &pool, Some("live"), None).await,
+            };
             let prompts = Prompts::new(&setup, Some("Tiến"), &[], &[], Agent::Live.default_guide());
 
             let (tx, rx) = std::sync::mpsc::sync_channel(WINDOW_CAP);
@@ -2404,7 +2485,18 @@ mod tests {
                 status: &status,
                 cancel: &Arc::new(AtomicBool::new(false)),
             };
-            let (lines, complete) = run(pipeline, rx).await.unwrap();
+            // `NEWDAWN_LIVE_VOICES=1`: who spoke too (D-094); each line's voice is printed.
+            let (voices_tx, voices) = tokio::sync::oneshot::channel();
+            let _ = voices_tx.send(match std::env::var("NEWDAWN_LIVE_VOICES").as_deref() {
+                Ok("1") => {
+                    let models = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("resources")
+                        .join(crate::kernel::ai::speakers::BUNDLED_MODELS);
+                    speakers::LiveVoices::start_with(&models, &pool, Some("live")).await
+                }
+                _ => None,
+            });
+            let (lines, complete) = run(pipeline, rx, voices).await.unwrap();
             feeder.join().unwrap();
             assert!(complete, "Whisper wrote every utterance");
             let status = lock(&status).clone().expect("live didn't fail");
@@ -2451,6 +2543,13 @@ mod tests {
             // Read in speaking order; `lines` are in the order they arrived.
             let mut saved = meetings::transcript(&pool, "live").await.unwrap();
             saved.sort_by_key(|row| row.seq);
+            if let Ok(out) = std::env::var("NEWDAWN_LIVE_VOICES_OUT") {
+                let rows: Vec<_> = saved
+                    .iter()
+                    .map(|r| serde_json::json!([r.start_ms, r.end_ms, r.speaker_name, r.speaker]))
+                    .collect();
+                std::fs::write(out, serde_json::to_string(&rows).unwrap()).unwrap();
+            }
             assert_eq!(
                 saved.len(),
                 lines.len(),

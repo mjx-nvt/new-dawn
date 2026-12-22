@@ -41,7 +41,7 @@ export default function ModelCheckSection() {
   const meetingsChoice = choices?.find((c) => c.job === "meetings");
   const speechInUse = meetingsChoice?.chosen ?? meetingsChoice?.automatic ?? null;
   const textInUse = agents.data?.find((a) => a.agent === "summary")?.model ?? ollama.data?.model ?? null;
-  const speechOptions = (models ?? []).filter((m) => m.kind === "speech" && m.status.state === "ready" && m.id !== speechInUse).map((m) => m.id);
+  const speechOptions = (models ?? []).filter((m) => m.status.state === "ready" && m.id !== speechInUse).map((m) => m.id);
   const textOptions = (ollama.data?.installed ?? []).map((m) => m.name).filter((name) => name !== textInUse);
 
   return (

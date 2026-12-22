@@ -144,9 +144,15 @@ export function useTranscriptionSync() {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.workspace_slug, payload.meeting_id) });
       void queryClient.invalidateQueries({ queryKey: ["speakers", payload.workspace_slug, payload.meeting_id] });
     });
+    // An older meeting's voices, found in the background (D-094): its lines and voices only.
+    const onVoices = events.voicesFound.listen(({ payload }) => {
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.workspace_slug, payload.meeting_id) });
+      void queryClient.invalidateQueries({ queryKey: ["speakers", payload.workspace_slug, payload.meeting_id] });
+    });
     return () => {
       void onProgress.then((stop) => stop());
       void onFinished.then((stop) => stop());
+      void onVoices.then((stop) => stop());
     };
   }, [queryClient]);
 }

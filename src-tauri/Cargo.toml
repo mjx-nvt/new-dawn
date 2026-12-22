@@ -1,6 +1,6 @@
 [package]
 name = "new-dawn"
-version = "0.12.7"
+version = "0.12.8"
 description = "New Dawn — a local-first personal workspace for people who work across several companies."
 authors = ["Tien Nguyen"]
 edition = "2024"
@@ -55,8 +55,6 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "h
 futures-util = "0.3"
 sha2 = "0.11"
 whisper-rs = { version = "0.16", features = ["metal", "tracing_backend"] }
-# Who spoke (D-093): sherpa-onnx, statically linked from its prebuilt release (fetched by its build script).
-sherpa-onnx = "2.0.4"
 symphonia = { version = "0.6", features = ["aac", "isomp4", "mp3", "aiff", "alac", "caf"] }
 rubato = "5"
 cpal = "0.18"

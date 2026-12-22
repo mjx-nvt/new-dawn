@@ -139,6 +139,11 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 ### 0.12.7 — Who spoke (the owner's ask, 2026-12-22; plan v3 §4) — ✔ 2026-12-22
 - Speaker 1, 2… on every transcript line (sherpa-onnx: pyannote segmentation bundled, TitaNet voices downloaded), found alongside Whisper; "N voices to name" above the transcript jumps to a voice's line and plays it; a card under the line names it (People's names, a new person, It's me, Not a person) or gives one line to another voice; naming remembers the voice, and the next meetings recognise it (auto at 0.70, asked at 0.50, one voice per person); Find who spoke for older meetings; Workspace → People shows and forgets voices; the summary reads the names. D-093.
 
+### 0.12.8 — Who spoke on the Neural Engine, in Live, and in every older meeting (the owner's ask, 2026-12-22) — ✔ 2026-12-22
+- FluidAudio measured against sherpa-onnx on the owner's meetings and three AMI meetings, and chosen: about 34× faster (88 minutes in 25 s), people kept apart far better on the owner's recordings, models bundled (no download), a helper process (`newdawn-voices`) a failure can't crash the app from. sherpa-onnx and TitaNet removed.
+- Live: each line of the call (or of the room) gets a voice as it arrives — the name when recognised, else Speaker n; after Stop the whole recording's voices replace them.
+- Older meetings: a background pass after launch finds who spoke in every meeting with a transcript and a recording and no voices of this model, named ones first; names carry over to the new voices by their turns. D-094.
+
 Each release follows the usual steps: `cargo check`, `tsc`, dev screenshots light + dark, `LAST_BUILD.md`, a D-0xx entry, architect-reviewer, build-check, publish (never install).
 
 ---
@@ -150,6 +155,7 @@ Each release follows the usual steps: `cargo check`, `tsc`, dev screenshots ligh
 - **D-091** Same thing, same name, one place: Workspace settings leave the sidebar; one Tasks; Plane's Home is Projects' Overview; Inbox is Projects'. _(Recorded inside D-088 as built.)_
 - **D-092** The toolbar search is scoped to the module; ⌘K stays the one command menu.
 - **D-093** Who spoke: voices found on this Mac, named once, recognised in the next meetings (0.12.7, outside the UX refinement — the owner asked for it).
+- **D-094** Who spoke on the Neural Engine (FluidAudio), in Live, and in every older meeting (0.12.8).
 
 ## 7. Open choices (defaults taken unless you say otherwise)
 - **Workspace settings entry**: badge menu + Settings + ⌘K (default), or keep a small "Workspace" row in the footer next to Settings.

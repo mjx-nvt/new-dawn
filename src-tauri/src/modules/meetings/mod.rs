@@ -764,7 +764,7 @@ pub async fn append_segment(
     meeting_id: &str,
     line: &TranscriptSegment,
 ) -> Result<()> {
-    sqlx::query("INSERT INTO transcript_segment (id, meeting_id, seq, start_ms, end_ms, text, raw_text, translation, speaker, clarity, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO transcript_segment (id, meeting_id, seq, start_ms, end_ms, text, raw_text, translation, speaker, clarity, lang, speaker_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(new_id())
         .bind(meeting_id)
         .bind(line.seq)
@@ -776,17 +776,19 @@ pub async fn append_segment(
         .bind(line.speaker)
         .bind(line.clarity)
         .bind(line.lang)
+        .bind(&line.speaker_id)
         .execute(pool)
         .await?;
     Ok(())
 }
 
-/// A live session's first call line: the microphone lines written before it were the owner's.
+/// A live session's first call line: the microphone lines written before it were the owner's (and
+/// no other voice's, D-094).
 /// Runs during the session, before any summary, so the `updated_at` it bumps changes nothing.
 pub async fn label_owner_lines(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
     sqlx::query(
-        "UPDATE transcript_segment SET speaker = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
-         WHERE meeting_id = ? AND speaker IS NULL",
+        "UPDATE transcript_segment SET speaker = ?, speaker_id = NULL, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE meeting_id = ? AND speaker IS NOT 'them'",
     )
     .bind(Speaker::You)
     .bind(meeting_id)

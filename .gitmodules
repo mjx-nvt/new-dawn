@@ -1,0 +1,4 @@
+[submodule "FluidAudio"]
+	path = src-tauri/helpers/voices/FluidAudio
+	url = https://github.com/FluidInference/FluidAudio
+	shallow = true

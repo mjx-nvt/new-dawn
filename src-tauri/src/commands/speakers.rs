@@ -9,15 +9,14 @@ use crate::modules::meetings::speakers::{self, MeetingSpeakers, VoiceMemory, Who
 #[tauri::command]
 #[specta::specta]
 pub async fn list_meeting_speakers(
-    app: AppHandle,
     hub: State<'_, WorkspaceHub>,
     slug: String,
     meeting_id: String,
 ) -> Result<MeetingSpeakers, AppError> {
-    Ok(speakers::list(&app, &hub.pool(&slug)?, &meeting_id).await?)
+    Ok(speakers::list(&hub.pool(&slug)?, &meeting_id).await?)
 }
 
-/// Finds who spoke in a meeting that has a transcript; returns when done (minutes for an hour).
+/// Finds who spoke in a meeting that has a transcript; returns when done (about 20 s for an hour).
 #[tauri::command]
 #[specta::specta]
 pub async fn find_meeting_speakers(

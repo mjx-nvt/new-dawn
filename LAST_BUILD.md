@@ -1,3 +1,20 @@
+# Last Build — Who spoke on the Neural Engine, in Live, and in every older meeting · release 0.12.8
+_2026-12-22_
+
+## What changed
+- **FluidAudio replaces sherpa-onnx** (D-094, the owner's ask: "try FluidAudio, compare, switch if better"). Measured on the owner's meetings and three AMI test meetings: an 88-minute meeting in **25 s** (sherpa 855 s), 30 minutes in 8 s (276 s) — about 34× faster, on the Neural Engine; the people of a room kept far better apart (8 voices for 88 minutes where sherpa split them into 14; another person at most 0.49 alike to a known voice where sherpa reached 0.70); AMI DER 22.5 % against sherpa's 20.8 % (more overlapped speech missed). It runs in a helper, `newdawn-voices` (`src-tauri/helpers/voices`, FluidAudio a git submodule pinned at v0.18.8, compiled from source by `build.rs` — nothing is downloaded), with its models **bundled** (22 MB, `resources/models/voices`, CC-BY-4.0 with a NOTICE): no more voice-model download, and a crash in it can't take the app down. Stop while "Finding who spoke" now stops it. sherpa-onnx, the bundled pyannote 3.0 and TitaNet are gone; a downloaded TitaNet file (101 MB) is deleted at launch. Settings → Models → Who spoke shows the built-in model.
+- **Live** gets voices: each line of the call (or of the room) is labelled as it arrives — the person's name once the voice is recognised, else Speaker 1, 2…; your microphone in a call stays "You". A saved session keeps them as the meeting's voices as it goes; after Stop the whole recording's voices replace them (names carried over) before the summary. A quick translation shows the names on its lines too. Checked through the real live pipeline on the first 10 minutes of the 88-minute meeting (Whisper on, 105 lines): 96 % of the speech labelled, 98 % of it to the same voice the whole recording gives it, lines still on screen ~1 s after the pause.
+- **Every older meeting**: 20 s after launch a background pass finds who spoke in each meeting that has a transcript and a recording but no voices yet (or only 0.12.7's) — meetings with named voices first, then the newest; one at a time, under the catch-up rules of Settings → Models → While you work (not while recording, on low battery or hot, and — unless "Also while I work" is on — when you're away from the Mac). 0.12.7's names carry over to the new voices (by the turns they spoke in), and their voices are learned again with the new model.
+- **Names carry over** whenever a meeting's voices are found again (Find who spoke again, a re-transcription, the pass after Live): a voice you named or set aside keeps it.
+- The architecture review's points taken: a voice guessed to be yours in a room never stores "You" in the line itself (a changed guess takes it back); the voice helper loads beside the session's start instead of before it; a helper that fails or hangs ends voices for that session (5 s per line); the microphone's voices from before a call starts go with the first call line; a recognised voice renames its earlier lines in a quick translation; finding no voice keeps a meeting's names; one old name goes to one new voice; the background pass follows the catch-up rules and refreshes only the meeting's voices (`VoicesFound`); after Live it waits for a meeting the pass holds; Stop and failed transcriptions stop the helper; prints stay paired with their spans.
+- No migration. Dependencies: `sherpa-onnx` removed; FluidAudio added as a source submodule (Apache-2.0).
+
+## Manual steps
+- After pulling: `git submodule update --init` (FluidAudio, `src-tauri/helpers/voices/FluidAudio`); the first build compiles it with SwiftPM (~75 s).
+- In the app: nothing — the voice models ship with it. Older meetings get their voices by themselves a minute after launch.
+
+---
+
 # Last Build — Who spoke: Speaker 1, 2… on every line, named once, recognised next time · release 0.12.7
 _2026-12-22_
 

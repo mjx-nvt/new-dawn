@@ -550,7 +550,7 @@ export const commands = {
 	webhookDeliveries: (slug: string, webhookId: string) => typedError<Delivery_Serialize[], AppError>(__TAURI_INVOKE("webhook_deliveries", { slug, webhookId })),
 	listPeople: (slug: string) => typedError<Person[], AppError>(__TAURI_INVOKE("list_people", { slug })),
 	listMeetingSpeakers: (slug: string, meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("list_meeting_speakers", { slug, meetingId })),
-	/**  Finds who spoke in a meeting that has a transcript; returns when done (minutes for an hour). */
+	/**  Finds who spoke in a meeting that has a transcript; returns when done (about 20 s for an hour). */
 	findMeetingSpeakers: (slug: string, meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("find_meeting_speakers", { slug, meetingId })),
 	nameMeetingSpeaker: (slug: string, meetingId: string, speakerId: string, who: Who) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("name_meeting_speaker", { slug, meetingId, speakerId, who })),
 	/**  One line said by another of the meeting's voices (None: no one known). */
@@ -670,6 +670,7 @@ export const events = {
 	summaryProgress: makeEvent<SummaryProgress, SummaryProgress>("summary-progress"),
 	transcriptionFinished: makeEvent<TranscriptionFinished_Serialize, TranscriptionFinished_Deserialize>("transcription-finished"),
 	transcriptionProgress: makeEvent<TranscriptionProgress, TranscriptionProgress>("transcription-progress"),
+	voicesFound: makeEvent<VoicesFound, VoicesFound>("voices-found"),
 	workspacesChanged: makeEvent<WorkspacesChanged, WorkspacesChanged>("workspaces-changed"),
 };
 
@@ -2836,16 +2837,12 @@ export type MeetingSpeakers = MeetingSpeakers_Serialize | MeetingSpeakers_Deseri
 export type MeetingSpeakers_Deserialize = {
 	voices: MeetingSpeaker_Deserialize[],
 	running: boolean,
-	/**  The voice model is downloaded (Settings → Models → Who spoke). */
-	model_ready: boolean,
 };
 
 /**  A meeting's voices, and whether they are being found now. */
 export type MeetingSpeakers_Serialize = {
 	voices: MeetingSpeaker_Serialize[],
 	running: boolean,
-	/**  The voice model is downloaded (Settings → Models → Who spoke). */
-	model_ready: boolean,
 };
 
 export type MeetingStatus = "recording" | "recorded" | "transcribing" | "transcribed" | "summarising" | "summarised" | "failed";
@@ -3030,15 +3027,11 @@ export type ModelDownloadProgress = {
 
 export type ModelInfo = {
 	id: string,
-	kind: ModelKind,
 	label: string,
 	description: string,
 	size_bytes: number,
 	status: ModelState,
 };
-
-/**  What a model file is for: Whisper (speech to text) or voice prints (who spoke). */
-export type ModelKind = "speech" | "voices";
 
 export type ModelState = { state: "missing" } | 
 /**  A `.part` file from an interrupted or cancelled download; Download resumes it. */
@@ -6045,6 +6038,12 @@ export type VoiceMemory_Serialize = {
 };
 
 export type VoiceState = "unknown" | "proposed" | "auto" | "named" | "ignored";
+
+/**  A meeting's voices were found (D-094): by the background pass over older meetings. */
+export type VoicesFound = {
+	workspace_slug: string,
+	meeting_id: string,
+};
 
 export type Waiting = {
 	/**  Project updates. */

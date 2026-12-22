@@ -18,11 +18,10 @@ for f in "$app_tgz" "$sig" "$dmg"; do
   [ -f "$f" ] || { echo "missing $f — run: TAURI_SIGNING_PRIVATE_KEY=\"\$(cat ~/.tauri/newdawn.key)\" pnpm tauri build"; exit 1; }
 done
 
-# The sherpa-onnx library linked into the app (D-093) is the one pinned: its crate's build script
-# downloads it from GitHub without checking it.
-sherpa="src-tauri/target/sherpa-onnx-prebuilt/sherpa-onnx-v2.0.4-osx-arm64-static-lib.tar.bz2"
-sherpa_sha="9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e"
-[ "$(shasum -a 256 "$sherpa" | cut -d' ' -f1)" = "$sherpa_sha" ] || { echo "$sherpa is not the pinned sherpa-onnx library — not publishing"; exit 1; }
+# Who spoke (D-094): the FluidAudio source built into newdawn-voices is the pinned submodule
+# commit (v0.18.8), unmodified.
+fluid="src-tauri/helpers/voices/FluidAudio"
+[ "$(git -C "$fluid" rev-parse HEAD)" = "7e73ea3099706a21cf06e478c4440d1e9cdd0830" ] && [ -z "$(git -C "$fluid" status --porcelain)" ] || { echo "$fluid is not the pinned FluidAudio 0.18.8 — not publishing"; exit 1; }
 
 out=$(mktemp -d)
 cp "$app_tgz" "$out/New-Dawn-${version}-aarch64.app.tar.gz"

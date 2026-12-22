@@ -7,6 +7,9 @@
 # (//, #, *, /*, <!--) are ignored so documentation links are allowed, and
 # XML/SVG/OOXML namespace URLs inside xmlns="…" are ignored because they are identifiers, not requests.
 # One exception (CLAUDE.md rule 3, D-014): huggingface.co model downloads in kernel/ai/models.rs.
+# Not scanned: FluidAudio's own source (src-tauri/helpers/voices/FluidAudio, a pinned submodule,
+# D-094) — its model downloader is switched off (ModelHub.offlineMode) and never called by
+# helpers/voices/Sources/main.swift, which is scanned like the rest.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,6 +17,7 @@ cd "$(dirname "$0")/.."
 allowed='https?://(localhost|127\.0\.0\.1)([:/]|$)|https?://(ipc|asset)\.localhost|https?://schema\.tauri\.app|xmlns(:[a-z0-9]+)?="http://(www\.w3\.org|schemas\.openxmlformats\.org)/'
 
 violations=$(grep -rnE 'https?://' --include='*.rs' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' --include='*.html' --include='*.css' --include='*.swift' src-tauri/src src-tauri/helpers src 2>/dev/null \
+  | grep -vE '^src-tauri/helpers/voices/FluidAudio/' \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|#|\*|/\*|<!--)' \
   | grep -vE "$allowed" \
   | grep -vE '^src-tauri/src/kernel/ai/models\.rs:[0-9]+:.*https://huggingface\.co/' \

@@ -38,7 +38,6 @@ const CANCEL_POLL: Duration = Duration::from_secs(1);
 
 pub struct ModelSpec {
     pub id: &'static str,
-    pub kind: ModelKind,
     pub label: &'static str,
     pub description: &'static str,
     pub file: &'static str,
@@ -64,7 +63,6 @@ pub const CATALOGUE: &[ModelSpec] = &[
         label: "Whisper large-v3-turbo",
         description: "Twice as fast as large-v3; Live uses it first.",
         file: "ggml-large-v3-turbo.bin",
-        kind: ModelKind::Speech,
         repo: WHISPER_REPO,
         commit: WHISPER_COMMIT,
         size: 1_624_555_275,
@@ -75,7 +73,6 @@ pub const CATALOGUE: &[ModelSpec] = &[
         label: "Whisper large-v3-turbo (q5_0)",
         description: "Quantised turbo: a third of the size, slightly less accurate.",
         file: "ggml-large-v3-turbo-q5_0.bin",
-        kind: ModelKind::Speech,
         repo: WHISPER_REPO,
         commit: WHISPER_COMMIT,
         size: 574_041_195,
@@ -86,36 +83,12 @@ pub const CATALOGUE: &[ModelSpec] = &[
         label: "Whisper large-v3",
         description: "Most accurate; meetings use it first. About twice as slow as turbo.",
         file: "ggml-large-v3.bin",
-        kind: ModelKind::Speech,
         repo: WHISPER_REPO,
         commit: WHISPER_COMMIT,
         size: 3_095_033_483,
         sha256: "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
     },
-    // Who spoke (D-093): voice prints. Size and hash measured from the pinned file (2026-12-22).
-    ModelSpec {
-        id: VOICE_MODEL,
-        kind: ModelKind::Voices,
-        label: "TitaNet-large voices",
-        description: "Tells people apart by voice and remembers them for the next meeting.",
-        file: "nemo_en_titanet_large.onnx",
-        repo: "csukuangfj/speaker-embedding-models",
-        commit: "0743f301363dec56491a490f6d6cbc9d67f9a3bf",
-        size: 101_405_493,
-        sha256: "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77",
-    },
 ];
-
-/// The voice-print model's id (D-093): prints from another model can't be compared with its.
-pub const VOICE_MODEL: &str = "titanet-large";
-
-/// What a model file is for: Whisper (speech to text) or voice prints (who spoke).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "snake_case")]
-pub enum ModelKind {
-    Speech,
-    Voices,
-}
 
 pub fn spec(id: &str) -> Result<&'static ModelSpec> {
     Ok(CATALOGUE
@@ -203,9 +176,7 @@ pub async fn choose_speech_model(
     id: Option<&str>,
 ) -> Result<()> {
     if let Some(id) = id {
-        if spec(id)?.kind != ModelKind::Speech {
-            bail!(AppError::invalid("Choose a Whisper model"));
-        }
+        spec(id)?;
     }
     hub.set_app_setting(job.setting(), id.unwrap_or_default())
         .await
@@ -226,7 +197,6 @@ pub enum ModelState {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ModelInfo {
     pub id: String,
-    pub kind: ModelKind,
     pub label: String,
     pub description: String,
     // ponytail: u32 byte counts (max 4 GiB) keep the TS type a plain number; widen if a model outgrows it.
@@ -249,6 +219,10 @@ pub struct ModelStore {
 impl ModelStore {
     pub fn new(dir: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+        // 0.12.7's voice model (TitaNet, 101 MB): 0.12.8 bundles its own (D-094).
+        for retired in ["nemo_en_titanet_large.onnx", "nemo_en_titanet_large.onnx.part"] {
+            let _ = std::fs::remove_file(dir.join(retired));
+        }
         Ok(Self {
             dir,
             active: Mutex::default(),
@@ -280,18 +254,6 @@ impl ModelStore {
             })
     }
 
-    /// The voice-print model's file, when it is downloaded (D-093).
-    pub fn voice_model(&self) -> Result<PathBuf> {
-        let path = self.dir.join(spec(VOICE_MODEL)?.file);
-        if !path.exists() {
-            bail!(AppError::new(
-                "model_missing",
-                "The voice model isn't downloaded yet (Settings → Models → Who spoke)",
-            ));
-        }
-        Ok(path)
-    }
-
     pub fn list(&self) -> Vec<ModelInfo> {
         let active = self.active.lock().expect("model lock poisoned");
         CATALOGUE
@@ -311,7 +273,6 @@ impl ModelStore {
                 };
                 ModelInfo {
                     id: spec.id.to_owned(),
-                    kind: spec.kind,
                     label: spec.label.to_owned(),
                     description: spec.description.to_owned(),
                     size_bytes: spec.size as u32,
@@ -633,7 +594,6 @@ mod tests {
         use std::sync::atomic::AtomicBool;
 
         static VAD: ModelSpec = ModelSpec {
-            kind: super::ModelKind::Speech,
             id: "test-vad",
             label: "Silero VAD (test)",
             description: "",

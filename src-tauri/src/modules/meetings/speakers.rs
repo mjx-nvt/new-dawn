@@ -3,10 +3,13 @@
 //! voice that spoke longest during it, and every voice is compared with the voices the workspace
 //! remembers (`voice_print`): one that sounds like a person is recognised, one close to a person
 //! is asked about, the rest wait for the owner to name them. Naming a voice remembers it.
+//! Since 0.12.8 (D-094): voices during a live session (`LiveVoices`), and older meetings found in
+//! the background (`rescan`), names carried over when a meeting's voices are found again.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -14,17 +17,19 @@ use specta::Type;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
-use super::{MeetingFormat, Speaker, TranscriptSegment, audio};
+use super::{MeetingFormat, Speaker, TranscriptSegment};
 use crate::error::AppError;
-use crate::kernel::ai::models::{ModelStore, VOICE_MODEL};
-use crate::kernel::ai::speakers::{self as gateway, Voice};
+use crate::kernel::ai::speakers::{self as gateway, LivePrints, MODEL, Voice};
 use crate::kernel::hub::WorkspaceHub;
+use crate::events::VoicesFound;
+use crate::kernel::ai::resources;
+use tauri_specta::Event;
 use crate::modules::feedback::{self, Feedback, Kind, Source};
 use crate::modules::people::{self, PersonInput};
 
-/// Recognised by voice: at least this alike to one of a person's prints (TitaNet: the same
-/// person 0.7–0.8 across meetings, different people ≤ 0.21 — but two alike voices in one meeting
-/// measured 0.75, hence one voice per person and a margin over the next, D-093).
+/// Recognised by voice: at least this alike to one of a person's prints (community-1: the same
+/// person 0.87–0.91 across meetings, different people ≤ 0.41 — but two voices of one meeting up
+/// to 0.70, hence one voice per person and a margin over the next, D-093, D-094).
 const AUTO: f32 = 0.70;
 /// Asked about ("Speaker 2 — Ryan?"): at least this alike.
 const PROPOSE: f32 = 0.50;
@@ -75,8 +80,6 @@ pub struct MeetingSpeaker {
 pub struct MeetingSpeakers {
     pub voices: Vec<MeetingSpeaker>,
     pub running: bool,
-    /// The voice model is downloaded (Settings → Models → Who spoke).
-    pub model_ready: bool,
 }
 
 /// Who a voice is, as the owner says.
@@ -140,7 +143,7 @@ impl Drop for Busy {
     }
 }
 
-pub async fn list(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> Result<MeetingSpeakers> {
+pub async fn list(pool: &SqlitePool, meeting_id: &str) -> Result<MeetingSpeakers> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT v.id, v.n, v.person_id, p.name AS person_name, v.owner, v.state, v.score, v.talk_ms, v.turns_json, \
          (SELECT count(*) FROM transcript_segment t WHERE t.speaker_id = v.id) AS lines \
@@ -175,7 +178,6 @@ pub async fn list(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> Resul
     Ok(MeetingSpeakers {
         voices,
         running: running(meeting_id),
-        model_ready: app.state::<ModelStore>().voice_model().is_ok(),
     })
 }
 
@@ -210,35 +212,36 @@ pub fn source(
     }
 }
 
-pub async fn load(path: PathBuf) -> Result<Vec<f32>> {
-    tokio::task::spawn_blocking(move || audio::load_16k_mono(&path)).await?
-}
-
 /// "Find who spoke" on a meeting that has a transcript (older meetings, a live session): finds
-/// the voices, recognises them, labels the lines. Replaces the meeting's voices and names.
+/// the voices, recognises them, labels the lines. Replaces the meeting's voices; the names the
+/// owner gave carry over to the new voices that spoke in their turns.
 pub async fn find(app: &AppHandle, slug: &str, meeting_id: &str) -> Result<MeetingSpeakers> {
     let pool = app.state::<WorkspaceHub>().pool(slug)?;
-    let meeting = super::get(&pool, meeting_id).await?;
+    let _busy = Busy::take(meeting_id)
+        .ok_or_else(|| AppError::invalid("Already finding who spoke in this meeting"))?;
+    find_now(app, &pool, meeting_id).await?;
+    list(&pool, meeting_id).await
+}
+
+/// `find`'s work; the caller holds the meeting's `Busy`.
+async fn find_now(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> Result<()> {
+    let meeting = super::get(pool, meeting_id).await?;
     let audio_path = PathBuf::from(meeting.audio_path.clone().ok_or_else(|| {
         AppError::invalid("This meeting has no recording left to listen to")
     })?);
-    let lines = super::transcript(&pool, meeting_id).await?;
+    let lines = super::transcript(pool, meeting_id).await?;
     if lines.is_empty() {
         bail!(AppError::invalid("Transcribe the meeting first"));
     }
-    app.state::<ModelStore>().voice_model()?;
-    let _busy = Busy::take(meeting_id)
-        .ok_or_else(|| AppError::invalid("Already finding who spoke in this meeting"))?;
     let from = source(&audio_path, meeting.format, Some(&lines));
-    let samples = load(from.path).await?;
-    let voices = gateway::diarize(app, &pool, meeting_id, samples, |_| {}).await?;
+    let voices = gateway::diarize(app, pool, meeting_id, &from.path).await?;
     // Deleted meanwhile (Delete waits for this, but a quit-and-reopen doesn't): nothing to save.
-    super::get(&pool, meeting_id).await?;
-    save(&pool, meeting_id, &voices, from.call).await?;
+    super::get(pool, meeting_id).await?;
+    save(pool, meeting_id, &voices, from.call).await?;
     if from.call {
-        learn_owner(app, &pool, meeting_id, &audio_path).await;
+        learn_owner(app, pool, meeting_id, &audio_path).await;
     }
-    list(app, &pool, meeting_id).await
+    Ok(())
 }
 
 /// The transcription's part (D-093): voices found alongside Whisper are saved and recognised
@@ -261,8 +264,7 @@ pub async fn after_transcript(
         let (voices, call) = if from.call && !source(audio_path, format, Some(&lines)).call {
             // A meeting in a room after all (next to no call speech): the whole recording it is.
             let from = source(audio_path, format, Some(&lines));
-            let samples = load(from.path).await?;
-            (gateway::diarize(app, pool, meeting_id, samples, |_| {}).await?, false)
+            (gateway::diarize(app, pool, meeting_id, &from.path).await?, false)
         } else {
             (voices?, from.call)
         };
@@ -278,65 +280,123 @@ pub async fn after_transcript(
     }
 }
 
-/// Whether this meeting's voices should be found along with its transcript: the model is there
-/// and the meeting has none yet (a re-transcription keeps the voices it has, and their names).
-pub async fn wanted(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> bool {
-    if running(meeting_id) || app.state::<ModelStore>().voice_model().is_err() {
+/// Whether this meeting's voices should be found along with its transcript: it has none of this
+/// model yet (a re-transcription keeps the voices it has, and their names).
+pub async fn wanted(pool: &SqlitePool, meeting_id: &str) -> bool {
+    if running(meeting_id) {
         return false;
     }
-    let (has,): (bool,) =
-        sqlx::query_as("SELECT EXISTS (SELECT 1 FROM meeting_speaker WHERE meeting_id = ?)")
-            .bind(meeting_id)
-            .fetch_one(pool)
-            .await
-            .unwrap_or((true,));
+    let (has,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM meeting_speaker WHERE meeting_id = ? AND model = ?)",
+    )
+    .bind(meeting_id)
+    .bind(MODEL)
+    .fetch_one(pool)
+    .await
+    .unwrap_or((true,));
     !has
+}
+
+/// Voices being found beside Whisper: dropped (a stopped or failed transcription), the work and
+/// its helper stop.
+pub struct VoicesJob(pub tauri::async_runtime::JoinHandle<Result<Vec<Voice>>>);
+
+impl Drop for VoicesJob {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 /// Starts finding the voices of `from` while Whisper works; the result is collected after.
 /// None when the meeting's voices are being found already. The caller keeps the `Busy` until
-/// `after_transcript` is done (a stopped transcription drops it; the work then ends unused).
+/// `after_transcript` is done.
 pub fn start_alongside(
     app: &AppHandle,
     pool: &SqlitePool,
     meeting_id: &str,
     from: PathBuf,
-) -> Option<(Busy, tauri::async_runtime::JoinHandle<Result<Vec<Voice>>>)> {
+) -> Option<(Busy, VoicesJob)> {
     let busy = Busy::take(meeting_id)?;
     let (app, pool, id) = (app.clone(), pool.clone(), meeting_id.to_owned());
     let job = tauri::async_runtime::spawn(async move {
-        let samples = load(from).await?;
-        gateway::diarize(&app, &pool, &id, samples, |_| {}).await
+        gateway::diarize(&app, &pool, &id, &from).await
     });
-    Some((busy, job))
+    Some((busy, VoicesJob(job)))
 }
 
 /// The voices become the meeting's Speaker 1, 2…, each recognised when it can be, then every
 /// line gets its voice. `call`: the voices are the call's (the owner is on the microphone).
+/// Found again (another model, "Find who spoke again", the pass after a live session), a new voice
+/// that spoke mostly in the turns of an old one keeps what the owner said of it (named, set aside)
+/// — and its print is remembered anew — or, failing a recognition now, what was recognised then.
 async fn save(
     pool: &SqlitePool,
     meeting_id: &str,
     voices: &[Voice],
     call: bool,
 ) -> Result<()> {
-    let known = remembered(pool, !call).await?;
-    let prints: Vec<&[f32]> = voices.iter().map(|v| v.print.as_slice()).collect();
-    let who = recognise(&prints, &known);
+    if voices.is_empty() {
+        // Nothing heard (a silent call channel): what the meeting had stays, names and all.
+        return Ok(());
+    }
+    let old: Vec<OldVoice> = sqlx::query_as(
+        "SELECT turns_json, person_id, owner, state, score FROM meeting_speaker \
+         WHERE meeting_id = ? AND state IN ('named', 'ignored', 'auto')",
+    )
+    .bind(meeting_id)
+    .fetch_all(pool)
+    .await?;
+    let old_turns: Vec<Vec<(u32, u32)>> = old.iter().map(|o| turns_of(&o.0)).collect();
+    let carried: Vec<Option<&OldVoice>> = carry(voices, &old_turns)
+        .into_iter()
+        .map(|k| k.map(|k| &old[k]))
+        .collect();
+    let said = |c: &Option<&OldVoice>| {
+        c.is_some_and(|o| matches!(o.3, VoiceState::Named | VoiceState::Ignored))
+    };
+    // Who the owner named is no one else's here.
+    let named: Vec<Option<String>> = carried
+        .iter()
+        .flatten()
+        .filter(|o| o.3 == VoiceState::Named)
+        .map(|o| if o.2 { None } else { o.1.clone() })
+        .collect();
+    let known: Vec<(Option<String>, Vec<f32>)> = remembered(pool, !call)
+        .await?
+        .into_iter()
+        .filter(|(p, _)| !named.contains(p))
+        .collect();
+    let open: Vec<usize> = (0..voices.len()).filter(|k| !said(&carried[*k])).collect();
+    let prints: Vec<&[f32]> = open.iter().map(|k| voices[*k].print.as_slice()).collect();
+    let mut who = vec![None; voices.len()];
+    for (k, w) in open.iter().zip(recognise(&prints, &known)) {
+        who[*k] = w;
+    }
+    // Who is someone's here already: what was recognised then can't give them a second voice.
+    let mut taken: Vec<Option<String>> = named;
+    for w in who.iter().flatten() {
+        taken.push(w.0.clone());
+    }
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM meeting_speaker WHERE meeting_id = ?")
         .bind(meeting_id)
         .execute(&mut *tx)
         .await?;
     for (k, (voice, who)) in voices.iter().zip(who).enumerate() {
-        let (person, owner, state, score) = match who {
-            Some((Some(person), score, auto)) => (
+        let then = carried[k].filter(|o| {
+            o.3 != VoiceState::Auto || !taken.contains(&if o.2 { None } else { o.1.clone() })
+        });
+        let (person, owner, state, score) = match (who, then) {
+            (_, Some(o)) if said(&carried[k]) => (o.1.clone(), o.2, o.3, None),
+            (Some((Some(person), score, auto)), _) => (
                 Some(person),
                 false,
                 if auto { VoiceState::Auto } else { VoiceState::Proposed },
                 Some(score),
             ),
             // The owner only when sure: a guess at the owner would make others' words theirs.
-            Some((None, score, true)) => (None, true, VoiceState::Auto, Some(score)),
+            (Some((None, score, true)), _) => (None, true, VoiceState::Auto, Some(score)),
+            (_, Some(o)) => (o.1.clone(), o.2, VoiceState::Auto, o.4.map(|s| s as f32)),
             _ => (None, false, VoiceState::Unknown, None),
         };
         sqlx::query(
@@ -346,19 +406,57 @@ async fn save(
         .bind(super::new_id())
         .bind(meeting_id)
         .bind(k as u32 + 1)
-        .bind(person)
+        .bind(&person)
         .bind(owner)
         .bind(state)
         .bind(score)
         .bind(gateway::to_blob(&voice.print))
-        .bind(VOICE_MODEL)
+        .bind(MODEL)
         .bind(serde_json::to_string(&voice.turns)?)
         .bind(voice.talk_ms)
         .execute(&mut *tx)
         .await?;
+        if state == VoiceState::Named && (owner || person.is_some()) {
+            remember(&mut tx, person.as_deref(), meeting_id, &voice.print, voice.talk_ms).await?;
+        }
     }
     tx.commit().await?;
     assign(pool, meeting_id).await
+}
+
+/// A voice as it was before its meeting's voices were found again: turns, person, owner, state,
+/// score.
+type OldVoice = (String, Option<String>, bool, VoiceState, Option<f64>);
+
+/// For each voice, the old voice its turns mostly fall in (at least half its talk): the largest
+/// shares first, each old voice to one new voice (one name, one voice).
+fn carry(voices: &[Voice], old: &[Vec<(u32, u32)>]) -> Vec<Option<usize>> {
+    let mut pairs: Vec<(usize, usize, u32)> = voices
+        .iter()
+        .enumerate()
+        .flat_map(|(k, v)| {
+            old.iter().enumerate().filter_map(move |(j, o)| {
+                let ms = overlap(&v.turns, o);
+                (ms > 0 && u64::from(ms) * 2 >= u64::from(v.talk_ms)).then_some((k, j, ms))
+            })
+        })
+        .collect();
+    pairs.sort_by_key(|p| std::cmp::Reverse(p.2));
+    let mut out = vec![None; voices.len()];
+    let mut given = vec![false; old.len()];
+    for (k, j, _) in pairs {
+        if out[k].is_none() && !given[j] {
+            out[k] = Some(j);
+            given[j] = true;
+        }
+    }
+    out
+}
+
+fn overlap(a: &[(u32, u32)], b: &[(u32, u32)]) -> u32 {
+    a.iter()
+        .flat_map(|&(s, e)| b.iter().map(move |&(t, u)| e.min(u).saturating_sub(s.max(t))))
+        .sum()
 }
 
 /// Every remembered voice: (person, print); person None = the owner (left out when `owner` is
@@ -368,7 +466,7 @@ async fn remembered(pool: &SqlitePool, owner: bool) -> Result<Vec<(Option<String
         "SELECT person_id, print FROM voice_print \
          WHERE model = ? AND (person_id IS NULL AND ? OR person_id IN (SELECT id FROM person WHERE deleted_at IS NULL))",
     )
-    .bind(VOICE_MODEL)
+    .bind(MODEL)
     .bind(owner)
     .fetch_all(pool)
     .await?;
@@ -498,7 +596,7 @@ async fn learn_owner(app: &AppHandle, pool: &SqlitePool, meeting_id: &str, audio
             return Ok(());
         }
         let talk: u32 = ranges.iter().map(|(s, e)| e - s).sum();
-        if let Some(print) = gateway::print_of(app, pool, meeting_id, load(mic).await?, ranges).await? {
+        if let Some(print) = gateway::print_of(app, pool, meeting_id, &mic, ranges).await? {
             let mut tx = pool.begin().await?;
             remember(&mut tx, None, meeting_id, &print, talk).await?;
             tx.commit().await?;
@@ -552,7 +650,7 @@ async fn remember(
     .bind(super::new_id())
     .bind(person)
     .bind(meeting_id)
-    .bind(VOICE_MODEL)
+    .bind(MODEL)
     .bind(gateway::to_blob(print))
     .bind(talk_ms)
     .execute(&mut *tx)
@@ -562,7 +660,7 @@ async fn remember(
          (SELECT id FROM voice_print WHERE person_id IS ?1 AND model = ?2 ORDER BY created_at DESC, id DESC LIMIT ?3)",
     )
     .bind(person)
-    .bind(VOICE_MODEL)
+    .bind(MODEL)
     .bind(PRINTS_KEPT)
     .execute(&mut *tx)
     .await?;
@@ -697,7 +795,7 @@ pub async fn name(
         },
     )
     .await;
-    list(app, &pool, meeting_id).await
+    list(&pool, meeting_id).await
 }
 
 /// One line said by another of the meeting's voices (None: by no one known). A new transcription
@@ -745,7 +843,7 @@ pub async fn memory(pool: &SqlitePool) -> Result<Vec<VoiceMemory>> {
     Ok(sqlx::query_as(
         "SELECT person_id, count(*) AS prints FROM voice_print WHERE model = ? GROUP BY person_id",
     )
-    .bind(VOICE_MODEL)
+    .bind(MODEL)
     .fetch_all(pool)
     .await?)
 }
@@ -757,6 +855,354 @@ pub async fn forget(pool: &SqlitePool, person_id: Option<&str>) -> Result<()> {
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// After a live session (D-094): the whole recording's voices replace the ones found line by
+/// line, the names carrying over. Never fails the meeting: a problem is logged.
+pub async fn after_live(app: &AppHandle, slug: &str, meeting_id: &str) {
+    let Ok(pool) = app.state::<WorkspaceHub>().pool(slug) else {
+        return;
+    };
+    // The background pass may be on it: its voices are found in seconds.
+    let mut busy = Busy::take(meeting_id);
+    for _ in 0..AFTER_LIVE_WAITS {
+        if busy.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        busy = Busy::take(meeting_id);
+    }
+    let Some(_busy) = busy else {
+        tracing::warn!("who spoke after the live session of {meeting_id}: still busy");
+        return;
+    };
+    if let Err(err) = find_now(app, &pool, meeting_id).await {
+        tracing::warn!("who spoke after the live session of {meeting_id}: {err:#}");
+    }
+}
+
+/// After a live session, how many seconds to wait for a meeting another pass holds.
+const AFTER_LIVE_WAITS: u32 = 120;
+/// The background pass starts this long after launch.
+const RESCAN_DELAY: Duration = Duration::from_secs(20);
+/// While catch-up work should wait (a recording, low battery, heat, the owner at work — D-050),
+/// it looks again this often.
+const RESCAN_WAIT: Duration = Duration::from_secs(30);
+
+/// Meetings the background pass tried since launch: one that fails waits for the next launch.
+static TRIED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Finds who spoke, in the background, in every meeting that has a transcript and a recording but
+/// no voices of this model: the meetings from before 0.12.7, and those an earlier model found
+/// (their names carry over). Meetings with named voices first, oldest first (their prints teach
+/// the rest, and the newest prints are the ones kept), then the newest; one at a time, under the
+/// rules of catch-up work (D-050, D-094). Started once at launch.
+pub fn spawn_rescan(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(RESCAN_DELAY).await;
+        loop {
+            while resources::background_blocker(&app).await.is_some() {
+                tokio::time::sleep(RESCAN_WAIT).await;
+            }
+            let Some((slug, meeting_id)) = next_unscanned(&app).await else {
+                break;
+            };
+            TRIED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(meeting_id.clone());
+            let (Ok(pool), Some(busy)) = (
+                app.state::<WorkspaceHub>().pool(&slug),
+                Busy::take(&meeting_id),
+            ) else {
+                continue;
+            };
+            match find_now(&app, &pool, &meeting_id).await {
+                // The meeting's page, if open, shows its voices.
+                Ok(()) => {
+                    drop(busy);
+                    let _ = VoicesFound {
+                        workspace_slug: slug,
+                        meeting_id,
+                    }
+                    .emit(&app);
+                }
+                Err(err) => tracing::warn!("who spoke in {meeting_id} (background): {err:#}"),
+            }
+        }
+    });
+}
+
+async fn next_unscanned(app: &AppHandle) -> Option<(String, String)> {
+    let hub = app.state::<WorkspaceHub>();
+    let workspaces = hub.list().await.ok()?;
+    for workspace in workspaces.iter().filter(|w| !w.archived) {
+        let Ok(pool) = hub.pool(&workspace.slug) else {
+            continue;
+        };
+        let ids: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT m.id, EXISTS (SELECT 1 FROM meeting_speaker v WHERE v.meeting_id = m.id AND v.state = 'named') AS named \
+             FROM meeting m \
+             WHERE m.audio_path IS NOT NULL AND m.status IN ('transcribed', 'summarised') \
+             AND EXISTS (SELECT 1 FROM transcript_segment t WHERE t.meeting_id = m.id) \
+             AND NOT EXISTS (SELECT 1 FROM meeting_speaker v WHERE v.meeting_id = m.id AND v.model = ?) \
+             ORDER BY named DESC, CASE WHEN named THEN m.held_on END, m.held_on DESC",
+        )
+        .bind(MODEL)
+        .fetch_all(&pool)
+        .await
+        .unwrap_or_default();
+        let tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((id, _)) = ids.into_iter().find(|(id, _)| !tried.contains(id)) {
+            return Some((workspace.slug.clone(), id));
+        }
+    }
+    None
+}
+
+/// Live (D-094): a line joins the voice its print is at least this alike to (a print of a few
+/// seconds is rough: the right voice's median 0.61–0.76, another voice's 0.36–0.43)…
+const LIVE_JOIN: f32 = 0.5;
+/// …else a line this long starts a new voice; a shorter one that sounds like no one has none.
+const LIVE_NEW_MS: u32 = 4_000;
+/// A line shorter than this isn't printed: too little to tell.
+const LIVE_MIN_MS: u32 = 1_000;
+/// A voice is compared with the people the workspace knows once it has said this much.
+const LIVE_RECOGNISE_MS: u32 = 8_000;
+
+/// A live session's voices: each line's print joins the voice it sounds like or starts a new one
+/// (Speaker 1, 2…), and a voice that has said enough is recognised as the workspace's people are.
+/// A saved session keeps them as the meeting's voices as it goes (`meeting_speaker`); after Stop
+/// the whole recording's voices replace them (`after_live`). Measured on an 88-minute meeting:
+/// the eight voices found whole, 98 % of the speech labelled, 97 % of it to the right voice.
+pub struct LiveVoices {
+    /// None once the helper failed: the rest of the session has no voices.
+    prints: Option<LivePrints>,
+    meeting_id: Option<String>,
+    /// Every remembered voice (person None = the owner) and the people's names.
+    known: Vec<(Option<String>, Vec<f32>)>,
+    names: HashMap<String, String>,
+    voices: Vec<LiveVoice>,
+}
+
+struct LiveVoice {
+    id: String,
+    /// The talk-weighted sum of its lines' prints.
+    sum: Vec<f32>,
+    talk_ms: u32,
+    turns: Vec<(u32, u32)>,
+    /// Recognised: Some(person), Some(None) the owner.
+    who: Option<Option<String>>,
+    score: Option<f32>,
+}
+
+/// A line's voice: its id (the meeting's voice, or an id of the session's) and its label — None
+/// for the owner ("You"). `relabelled`: other voices whose label changed with it.
+pub struct Heard {
+    pub id: String,
+    pub label: Option<String>,
+    pub relabelled: Vec<(String, Option<String>)>,
+}
+
+impl LiveVoices {
+    /// None (logged) when the voice helper can't start: the session goes on without voices.
+    pub async fn start(app: &AppHandle, pool: &SqlitePool, meeting_id: Option<&str>) -> Option<Self> {
+        match gateway::models(app) {
+            Ok(models) => Self::start_with(&models, pool, meeting_id).await,
+            Err(err) => {
+                tracing::warn!("live session without voices: {err:#}");
+                None
+            }
+        }
+    }
+
+    /// `start` with the models' folder (the ignored live tests run without an app).
+    pub async fn start_with(models: &Path, pool: &SqlitePool, meeting_id: Option<&str>) -> Option<Self> {
+        let prints = match LivePrints::start(models).await {
+            Ok(prints) => prints,
+            Err(err) => {
+                tracing::warn!("live session without voices: {err:#}");
+                return None;
+            }
+        };
+        let known = remembered(pool, true).await.unwrap_or_default();
+        let names: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, name FROM person WHERE deleted_at IS NULL")
+                .fetch_all(pool)
+                .await
+                .unwrap_or_default();
+        Some(Self {
+            prints: Some(prints),
+            meeting_id: meeting_id.map(str::to_owned),
+            known,
+            names: names.into_iter().collect(),
+            voices: Vec::new(),
+        })
+    }
+
+    /// The voice of a line between `start_ms` and `end_ms`: from the room's mix (`room`: the owner
+    /// may be any voice) or from the call. None when it can't tell.
+    pub async fn hear(
+        &mut self,
+        pool: &SqlitePool,
+        samples: &[f32],
+        start_ms: u32,
+        end_ms: u32,
+        room: bool,
+    ) -> Option<Heard> {
+        let ms = end_ms.saturating_sub(start_ms);
+        if ms < LIVE_MIN_MS {
+            return None;
+        }
+        let print = match self.prints.as_mut()?.print(samples).await {
+            Ok(print) => print,
+            Err(err) => {
+                tracing::warn!("live: voices stop for this session: {err:#}");
+                self.prints = None;
+                return None;
+            }
+        };
+        let k = match grouped(&print, self.voices.iter().map(|v| v.sum.as_slice())) {
+            Some(k) => k,
+            None if ms >= LIVE_NEW_MS => {
+                self.voices.push(LiveVoice {
+                    id: super::new_id(),
+                    sum: vec![0.0; print.len()],
+                    talk_ms: 0,
+                    turns: Vec::new(),
+                    who: None,
+                    score: None,
+                });
+                self.voices.len() - 1
+            }
+            None => return None,
+        };
+        let voice = &mut self.voices[k];
+        voice.sum.iter_mut().zip(&print).for_each(|(s, x)| *s += x * ms as f32);
+        voice.talk_ms += ms;
+        voice.turns.push((start_ms, end_ms));
+        let before: Vec<Option<Option<String>>> = self.voices.iter().map(|v| v.who.clone()).collect();
+        self.recognise(room);
+        // Recognised now (this voice too): their earlier lines take the name.
+        let changed: Vec<usize> = (0..self.voices.len())
+            .filter(|j| self.voices[*j].who != before[*j])
+            .collect();
+        if let Some(meeting_id) = self.meeting_id.clone() {
+            let k_too = (!changed.contains(&k)).then_some(k);
+            for j in changed.iter().copied().chain(k_too) {
+                if let Err(err) = self.save(pool, &meeting_id, j).await {
+                    tracing::warn!("live: could not keep a voice: {err:#}");
+                    return None;
+                }
+            }
+        }
+        Some(Heard {
+            id: self.voices[k].id.clone(),
+            label: self.label(k),
+            relabelled: changed
+                .into_iter()
+                .map(|j| (self.voices[j].id.clone(), self.label(j)))
+                .collect(),
+        })
+    }
+
+    /// The call has begun: the voices heard on the microphone before it were the owner's room — they
+    /// go (their lines are the owner's, `label_owner_lines`), and the call's voices start afresh.
+    pub async fn forget_room(&mut self, pool: &SqlitePool) {
+        if let Some(meeting_id) = &self.meeting_id {
+            for v in &self.voices {
+                let gone = sqlx::query("DELETE FROM meeting_speaker WHERE id = ? AND meeting_id = ?")
+                    .bind(&v.id)
+                    .bind(meeting_id)
+                    .execute(pool)
+                    .await;
+                if let Err(err) = gone {
+                    tracing::warn!("live: could not drop a room voice: {err:#}");
+                }
+            }
+        }
+        self.voices.clear();
+    }
+
+    /// The voices that have said enough, recognised together (each person once); the owner only
+    /// in a room.
+    fn recognise(&mut self, room: bool) {
+        let ready: Vec<usize> = (0..self.voices.len())
+            .filter(|k| self.voices[*k].talk_ms >= LIVE_RECOGNISE_MS)
+            .collect();
+        let known: Vec<(Option<String>, Vec<f32>)> = self
+            .known
+            .iter()
+            .filter(|(p, _)| room || p.is_some())
+            .cloned()
+            .collect();
+        let prints: Vec<&[f32]> = ready.iter().map(|k| self.voices[*k].sum.as_slice()).collect();
+        let found = recognise(&prints, &known);
+        for (k, w) in ready.into_iter().zip(found) {
+            let (who, score) = match w {
+                Some((p, score, true)) => (Some(p), Some(score)),
+                _ => (None, None),
+            };
+            self.voices[k].who = who;
+            self.voices[k].score = score;
+        }
+    }
+
+    fn label(&self, k: usize) -> Option<String> {
+        match &self.voices[k].who {
+            Some(None) => None,
+            Some(Some(person)) => Some(self.names.get(person).cloned().unwrap_or_else(|| format!("Speaker {}", k + 1))),
+            None => Some(format!("Speaker {}", k + 1)),
+        }
+    }
+
+    /// Voice `k` as the meeting's Speaker k + 1 (recognised, or still unknown).
+    async fn save(&self, pool: &SqlitePool, meeting_id: &str, k: usize) -> Result<()> {
+        let v = &self.voices[k];
+        let (person, owner) = match &v.who {
+            Some(Some(p)) => (Some(p.as_str()), false),
+            Some(None) => (None, true),
+            None => (None, false),
+        };
+        let state = if v.who.is_some() { VoiceState::Auto } else { VoiceState::Unknown };
+        let print: Vec<f32> = {
+            let norm = v.sum.iter().map(|x| x * x).sum::<f32>().sqrt().max(f32::MIN_POSITIVE);
+            v.sum.iter().map(|x| x / norm).collect()
+        };
+        sqlx::query(
+            "INSERT INTO meeting_speaker (id, meeting_id, n, person_id, owner, state, score, print, model, turns_json, talk_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT (id) DO UPDATE SET person_id = excluded.person_id, owner = excluded.owner, \
+             state = excluded.state, score = excluded.score, print = excluded.print, \
+             turns_json = excluded.turns_json, talk_ms = excluded.talk_ms, \
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+        )
+        .bind(&v.id)
+        .bind(meeting_id)
+        .bind(k as u32 + 1)
+        .bind(person)
+        .bind(owner)
+        .bind(state)
+        .bind(v.score)
+        .bind(gateway::to_blob(&print))
+        .bind(MODEL)
+        .bind(serde_json::to_string(&v.turns)?)
+        .bind(v.talk_ms)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+}
+
+/// The voice a line's print joins: the one it sounds most like, when at least `LIVE_JOIN` alike
+/// (`sums`: each voice's talk-weighted sum of prints).
+fn grouped<'a>(print: &[f32], sums: impl Iterator<Item = &'a [f32]>) -> Option<usize> {
+    sums.map(|sum| gateway::cosine(print, sum))
+        .enumerate()
+        .filter(|(_, c)| *c >= LIVE_JOIN)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
 }
 
 #[cfg(test)]
@@ -792,6 +1238,41 @@ mod tests {
         assert!(out[1].is_none());
         assert_eq!(out[2].as_ref().map(|w| (w.0.clone(), w.2)), Some((tom, false)));
         assert_eq!(out[3].as_ref().map(|w| (w.0.clone(), w.2)), Some((None, true)));
+    }
+
+    #[test]
+    fn names_carry_to_the_voice_that_spoke_in_their_turns() {
+        let v = |turns: &[(u32, u32)]| Voice {
+            talk_ms: turns.iter().map(|(s, e)| e - s).sum(),
+            turns: turns.to_vec(),
+            print: Vec::new(),
+        };
+        let old = vec![vec![(0, 10_000), (30_000, 40_000)], vec![(10_000, 30_000)]];
+        let voices = [
+            // Mostly in the first old voice's turns.
+            v(&[(2_000, 12_000), (31_000, 39_000)]),
+            // A quarter in each: neither.
+            v(&[(5_000, 25_000), (60_000, 80_000)]),
+            // Spoke elsewhere.
+            v(&[(50_000, 60_000)]),
+            // All in the second old voice.
+            v(&[(12_000, 28_000)]),
+        ];
+        assert_eq!(carry(&voices, &old), vec![Some(0), None, None, Some(1)]);
+        // Two new voices in one old voice's turns: only the larger share takes it.
+        let split = [v(&[(0, 9_000)]), v(&[(30_000, 40_000)])];
+        assert_eq!(carry(&split, &old), vec![None, Some(0)]);
+    }
+
+    #[test]
+    fn a_live_line_joins_the_voice_it_sounds_like() {
+        let sums = [vec![3.0f32, 0.0], vec![0.0, 2.0]];
+        let of = |p: &[f32]| grouped(p, sums.iter().map(Vec::as_slice));
+        assert_eq!(of(&[0.9, 0.1]), Some(0));
+        assert_eq!(of(&[0.3, 0.95]), Some(1));
+        // Like neither: a new voice, or none.
+        assert_eq!(of(&[-0.6, -0.8]), None);
+        assert_eq!(grouped(&[1.0, 0.0], std::iter::empty()), None);
     }
 
     #[test]

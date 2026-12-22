@@ -273,9 +273,9 @@ async fn run(
         } else {
             sources.push((None, None, checkpoint.clone()));
         }
-        // Who spoke is found alongside Whisper (CPU beside its GPU, D-093), from the call when
-        // the channels are apart; a meeting that has voices already keeps them.
-        let voices = if super::speakers::wanted(app, &pool, &meeting.id).await {
+        // Who spoke is found alongside Whisper (the Neural Engine beside its GPU, D-093, D-094),
+        // from the call when the channels are apart; a meeting that has voices already keeps them.
+        let voices = if super::speakers::wanted(&pool, &meeting.id).await {
             let from = super::speakers::source(&audio_path, meeting.format, None);
             super::speakers::start_alongside(app, &pool, &meeting.id, from.path.clone())
                 .map(|(busy, job)| (from, busy, job))
@@ -335,8 +335,9 @@ async fn run(
                 progress(Stage::Speakers, 98);
                 let result = loop {
                     tokio::select! {
-                        done = &mut job => break Some(done.map_err(anyhow::Error::from).and_then(|r| r)),
+                        done = &mut job.0 => break Some(done.map_err(anyhow::Error::from).and_then(|r| r)),
                         () = tokio::time::sleep(std::time::Duration::from_millis(500)) => {
+                            // Stopped: the job goes with this arm, and its helper with it.
                             if cancel.load(Ordering::Relaxed) {
                                 break None;
                             }

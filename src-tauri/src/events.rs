@@ -71,6 +71,13 @@ pub struct TranscriptionFinished {
     pub error: Option<AppError>,
 }
 
+/// A meeting's voices were found (D-094): by the background pass over older meetings.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct VoicesFound {
+    pub workspace_slug: String,
+    pub meeting_id: String,
+}
+
 /// Recorder phase / system-audio state changed.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct RecorderStatusChanged(pub crate::recorder::session::RecorderStatus);

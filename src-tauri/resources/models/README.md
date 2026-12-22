@@ -5,9 +5,9 @@
 - Size: 885 098 bytes · SHA-256: 29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf (checked by a unit test in `kernel/ai/models.rs`)
 - Licence: MIT (Silero VAD, https://github.com/snakers4/silero-vad)
 
-`pyannote-segmentation-3.0.onnx` — pyannote segmentation 3.0 as exported for sherpa-onnx: finds who speaks when (0.12.7, D-093).
-- Source: https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx
-- Size: 5 992 913 bytes · SHA-256: 220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079 (checked by a unit test in `kernel/ai/speakers.rs`)
-- Licence: MIT (pyannote.audio, https://github.com/pyannote/pyannote-audio)
+`voices/` — who spoke (0.12.8, D-094): pyannote speaker-diarization-community-1 as converted to Core ML by Fluid Inference for FluidAudio — `Segmentation.mlmodelc`, `FBank.mlmodelc`, `Embedding.mlmodelc`, `PldaRho.mlmodelc` and `plda-parameters.json`, run by the `newdawn-voices` helper (`helpers/voices`).
+- Source: https://huggingface.co/FluidInference/speaker-diarization-coreml at commit df2625ac79a7ac6b65ad868fee6d80f320da4232 (the commit FluidAudio 0.18.8 pins), those files only
+- 21 files, 21 599 417 bytes · folder digest 6731f5994d15627573a32616a3955726a04b9eeaecec5324b6495a30078f9862 (SHA-256 of the sorted "path sha256" lines; checked by a unit test in `kernel/ai/speakers.rs`)
+- Licence: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Modified (Core ML) conversions by Fluid Inference of pyannote's speaker-diarization-community-1 (pyannote; WeSpeaker voice prints), with PLDA parameters from Brno University of Technology / BUT Speech@FIT. `voices/NOTICE.md` ships with them.
 
-Shipped inside the app as `Contents/Resources/models/` (see `tauri.conf.json` → `bundle.resources`), so users never download it. Whisper models and the speaker-voice model (TitaNet, 101 MB) are too large to bundle and are downloaded in Settings → Models (D-014).
+Shipped inside the app as `Contents/Resources/models/` (see `tauri.conf.json` → `bundle.resources`), so users never download it. Whisper models are too large to bundle and are downloaded in Settings → Models (D-014).

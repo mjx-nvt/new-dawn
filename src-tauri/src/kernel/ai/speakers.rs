@@ -1,35 +1,36 @@
-//! Who spoke (D-093): the fourth AI capability beside `transcribe()`, `complete()` and
-//! `translate()`. sherpa-onnx on the CPU: pyannote segmentation 3.0 (bundled, 6 MB) finds who
-//! speaks when, TitaNet-large (downloaded, Settings → Models) turns each voice into a print, and
-//! prints are compared by cosine. Small models: they run beside Whisper or Qwen and hold no
-//! AI-queue turn; one diarization runs at a time.
+//! Who spoke (D-093, D-094): the fourth AI capability beside `transcribe()`, `complete()` and
+//! `translate()`. FluidAudio on the Neural Engine, in the bundled `newdawn-voices` helper
+//! (`helpers/voices`): pyannote community-1 finds who speaks when, turns each voice into a print
+//! and groups them (PLDA + VBx); prints are compared by cosine. The models ship with the app
+//! (`resources/models/voices`). Small and fast — an hour of audio in about 20 s —, so it runs beside
+//! Whisper or Qwen and holds no AI-queue turn; one diarization runs at a time. A separate process:
+//! a Core ML failure can't take the app down, and dropping a job stops it.
 
-use std::collections::BTreeMap;
-use std::path::Path;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
-use sherpa_onnx::{
-    OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, SpeakerEmbeddingExtractor,
-    SpeakerEmbeddingExtractorConfig,
-};
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
 use sqlx::SqlitePool;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use crate::kernel::ai::log::{self as ai_log, AiLogEntry};
-use crate::kernel::ai::models::ModelStore;
 
-/// Ships inside the app beside the VAD (`resources/models/README.md`).
-pub const BUNDLED_SEGMENTATION: &str = "models/pyannote-segmentation-3.0.onnx";
+/// What a print is made by: stored with every print (`meeting_speaker.model`, `voice_print.model`);
+/// prints of another model are never compared (0.12.7's were "titanet-large").
+pub const MODEL: &str = "fluidaudio-community-1";
+/// Ships inside the app (`resources/models/README.md`).
+pub const BUNDLED_MODELS: &str = "models/voices";
+const HELPER: &str = "newdawn-voices";
+/// What `ai_log` calls this engine.
+const ENGINE: &str = "fluidaudio community-1";
 
-const SAMPLE_RATE: i32 = 16_000;
-/// 4 threads diarized 30 minutes in 264 s on an M1 Pro; 8 took 434 s (D-093).
-const THREADS: i32 = 4;
-/// sherpa's clustering threshold: 0.8 splits a voice rather than joining two (D-051, D-093).
-const CLUSTER_THRESHOLD: f32 = 0.8;
-/// Two clusters this alike are one voice split in two (measured: 0.87–0.92 within a voice;
-/// two different people at 0.75 in one meeting, so lower would join them).
+/// Two voices this alike are one voice split in two (community-1 prints: the same person 0.87–0.91
+/// across meetings; two people in one meeting up to 0.70).
 const SAME_VOICE: f32 = 0.85;
 /// A voice with less speech than this is a fragment: it joins the voice it sounds most like…
 const FRAGMENT_MS: u32 = 20_000;
@@ -39,9 +40,14 @@ const FRAGMENT_JOIN: f32 = 0.5;
 const PRINT_MS: u32 = 30_000;
 /// …each at least this long (a shorter one only when there is nothing else)…
 const MIN_TURN_MS: u32 = 1_000;
-/// …and at most this long: TitaNet takes ~123 s at a time, and an ONNX error is a C++ exception
-/// that aborts the app (a 125 s turn did, in an 88-minute meeting).
-const MAX_PIECE_MS: u32 = 20_000;
+/// …and at most this long: the voice model hears 10 s at a time.
+const MAX_PIECE_MS: u32 = 10_000;
+/// A whole recording: an hour takes ~20 s on an M1 Pro; this only stops a helper that hangs.
+const DIARIZE_LIMIT: Duration = Duration::from_secs(30 * 60);
+/// Loading the models (a first run compiles them for this Mac) and one request.
+const REQUEST_LIMIT: Duration = Duration::from_secs(60);
+/// One live line's print (tens of ms): longer means the helper is stuck.
+const LIVE_LIMIT: Duration = Duration::from_secs(5);
 
 /// One voice found in a recording: when it spoke and its print (unit length).
 #[derive(Debug, Clone)]
@@ -51,57 +57,216 @@ pub struct Voice {
     pub talk_ms: u32,
 }
 
+/// The helper's lines.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Reply {
+    Voices { voices: Vec<Found> },
+    Prints { prints: Vec<Vec<f32>> },
+    Print { print: Vec<f32> },
+    Error { error: String },
+    Ready {
+        #[serde(rename = "ready")]
+        _ready: bool,
+    },
+}
+
+#[derive(Deserialize)]
+struct Found {
+    turns: Vec<(u32, u32)>,
+    print: Vec<f32>,
+}
+
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Who speaks when in `samples` (16 kHz mono), one `Voice` per person, in order of first word.
-/// `progress` gets 0–100. Can't be stopped once started (sherpa's callback can't cancel):
-/// ≈ 9 minutes for an hour of audio.
+/// The helper: in the app bundle beside the binary; a test runs from `target/<profile>/deps`.
+fn helper() -> Result<PathBuf> {
+    let exe = std::env::current_exe().context("finding the app")?;
+    exe.ancestors()
+        .skip(1)
+        .take(2)
+        .map(|dir| dir.join(HELPER))
+        .find(|path| path.exists())
+        .context("Who spoke isn't part of this build")
+}
+
+pub fn models(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app.path().resolve(BUNDLED_MODELS, BaseDirectory::Resource)?)
+}
+
+fn spawn(args: &[&Path]) -> Result<Child> {
+    Command::new(helper()?)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .context("starting who spoke")
+}
+
+/// The next reply; Err for an error or a helper that ended.
+async fn next(lines: &mut Lines<BufReader<ChildStdout>>) -> Result<Reply> {
+    while let Some(line) = lines.next_line().await? {
+        match serde_json::from_str::<Reply>(&line) {
+            Ok(Reply::Error { error }) => bail!("{error}"),
+            Ok(reply) => return Ok(reply),
+            Err(_) => tracing::warn!("who spoke: an unreadable line from the helper"),
+        }
+    }
+    bail!("the voice helper stopped")
+}
+
+/// Who speaks when in the recording at `audio`, one `Voice` per person, in order of first word.
+/// Dropping the future stops the helper.
 pub async fn diarize(
     app: &AppHandle,
     pool: &SqlitePool,
     meeting_id: &str,
-    samples: Vec<f32>,
-    progress: impl Fn(u32) + Send + 'static,
+    audio: &Path,
 ) -> Result<Vec<Voice>> {
-    let voices = app.state::<ModelStore>().voice_model()?;
-    let segmentation = app
-        .path()
-        .resolve(BUNDLED_SEGMENTATION, BaseDirectory::Resource)?;
+    let models = models(app)?;
     let _turn = ONE_AT_A_TIME.lock().await;
     let started = Instant::now();
-    let result =
-        tokio::task::spawn_blocking(move || run(&segmentation, &voices, &samples, progress))
+    let result = async {
+        let mut child = spawn(&[Path::new("diarize"), &models, audio])?;
+        let out = child.stdout.take().context("the helper's output")?;
+        let mut lines = BufReader::new(out).lines();
+        let reply = tokio::time::timeout(DIARIZE_LIMIT, next(&mut lines))
             .await
-            .map_err(anyhow::Error::from)
-            .and_then(|r| r);
+            .context("finding who spoke took too long")??;
+        let Reply::Voices { voices } = reply else {
+            bail!("the voice helper answered something else");
+        };
+        let found = voices
+            .into_iter()
+            .map(|f| Voice {
+                talk_ms: talk(&f.turns),
+                turns: f.turns,
+                print: unit(f.print),
+            })
+            .filter(|v| v.talk_ms > 0)
+            .collect();
+        Ok(merge(found))
+    }
+    .await;
     log(pool, meeting_id, started, &result).await;
     result
 }
 
-/// One print of the audio in `ranges` (ms) of `samples` (16 kHz mono): the owner's microphone.
+/// One print of the audio in `ranges` (ms) of the recording at `audio`: the talk-weighted mean of
+/// its longest pieces (the owner's microphone, a voice named under another model).
 pub async fn print_of(
     app: &AppHandle,
     pool: &SqlitePool,
     meeting_id: &str,
-    samples: Vec<f32>,
+    audio: &Path,
     ranges: Vec<(u32, u32)>,
 ) -> Result<Option<Vec<f32>>> {
-    let model = app.state::<ModelStore>().voice_model()?;
+    let spans = pieces(&ranges);
+    if spans.is_empty() {
+        return Ok(None);
+    }
+    let models = models(app)?;
     let started = Instant::now();
-    let result = tokio::task::spawn_blocking(move || Ok(print(&extractor(&model)?, &samples, &ranges)))
-        .await
-        .map_err(anyhow::Error::from)
-        .and_then(|r| r);
+    let result = async {
+        let mut child = spawn(&[Path::new("prints"), &models, audio])?;
+        let mut stdin = child.stdin.take().context("the helper's input")?;
+        let request = serde_json::to_vec(&serde_json::json!({ "spans": spans }))?;
+        stdin.write_all(&request).await?;
+        drop(stdin);
+        let out = child.stdout.take().context("the helper's output")?;
+        let mut lines = BufReader::new(out).lines();
+        let reply = tokio::time::timeout(REQUEST_LIMIT, next(&mut lines))
+            .await
+            .context("printing the voice took too long")??;
+        let Reply::Prints { prints } = reply else {
+            bail!("the voice helper answered something else");
+        };
+        Ok(mean(&spans, &prints))
+    }
+    .await;
     log(pool, meeting_id, started, &result).await;
     result
 }
 
-/// What `ai_log` calls this engine (`kind` stays `complete`, as translation's: the table allows two
-/// kinds, and `transcribe` rows say which Whisper model wrote a transcript).
-const ENGINE: &str = "sherpa-onnx titanet-large";
+/// The pieces a print is made of: the longest of `ranges`, up to `PRINT_MS` in all.
+fn pieces(ranges: &[(u32, u32)]) -> Vec<(u32, u32)> {
+    let mut longest: Vec<(u32, u32)> = ranges.iter().copied().filter(|(s, e)| e > s).collect();
+    longest.sort_by_key(|(s, e)| std::cmp::Reverse(e - s));
+    let mut used = 0;
+    let mut out = Vec::new();
+    for (start, end) in longest {
+        if used >= PRINT_MS || (end - start < MIN_TURN_MS && used > 0) {
+            break;
+        }
+        let end = end.min(start + MAX_PIECE_MS);
+        used += end - start;
+        out.push((start, end));
+    }
+    out
+}
+
+/// The talk-weighted mean of prints (unit length); None without any.
+fn mean(spans: &[(u32, u32)], prints: &[Vec<f32>]) -> Option<Vec<f32>> {
+    let dim = prints.iter().map(Vec::len).max().filter(|d| *d > 0)?;
+    let mut sum = vec![0f32; dim];
+    for ((start, end), print) in spans.iter().zip(prints).filter(|(_, p)| p.len() == dim) {
+        let weight = (end - start) as f32;
+        sum.iter_mut().zip(print).for_each(|(s, x)| *s += x * weight);
+    }
+    sum.iter().any(|x| *x != 0.0).then(|| unit(sum))
+}
+
+/// A live session's voice prints (D-094): one helper, its models loaded once, a print per line.
+pub struct LivePrints {
+    _child: Child,
+    stdin: ChildStdin,
+    lines: Lines<BufReader<ChildStdout>>,
+}
+
+impl LivePrints {
+    /// `models`: the bundled models' folder (`models(app)`).
+    pub async fn start(models: &Path) -> Result<Self> {
+        let mut child = spawn(&[Path::new("live"), models])?;
+        let stdin = child.stdin.take().context("the helper's input")?;
+        let out = child.stdout.take().context("the helper's output")?;
+        let mut lines = BufReader::new(out).lines();
+        match tokio::time::timeout(REQUEST_LIMIT, next(&mut lines)).await {
+            Ok(Ok(Reply::Ready { .. })) => Ok(Self {
+                _child: child,
+                stdin,
+                lines,
+            }),
+            Ok(Ok(_)) => bail!("the voice helper answered something else"),
+            Ok(Err(err)) => Err(err),
+            Err(_) => bail!("the voice models took too long to load"),
+        }
+    }
+
+    /// The print of `samples` (16 kHz mono; an utterance). After an error the helper can't be
+    /// trusted to answer in step: drop it.
+    pub async fn print(&mut self, samples: &[f32]) -> Result<Vec<f32>> {
+        let mut request = Vec::with_capacity(4 + samples.len() * 4);
+        request.extend_from_slice(&u32::try_from(samples.len())?.to_le_bytes());
+        samples
+            .iter()
+            .for_each(|x| request.extend_from_slice(&x.to_le_bytes()));
+        self.stdin.write_all(&request).await?;
+        self.stdin.flush().await?;
+        match tokio::time::timeout(LIVE_LIMIT, next(&mut self.lines)).await {
+            Ok(Ok(Reply::Print { print })) => Ok(unit(print)),
+            Ok(Ok(_)) => bail!("the voice helper answered something else"),
+            Ok(Err(err)) => Err(err),
+            Err(_) => bail!("printing the voice took too long"),
+        }
+    }
+}
 
 async fn log<T>(pool: &SqlitePool, meeting_id: &str, started: Instant, result: &Result<T>) {
     let entry = AiLogEntry {
+        // `kind` stays `complete`, as translation's: the table allows two kinds, and `transcribe`
+        // rows say which Whisper model wrote a transcript.
         kind: "complete",
         agent: Some("speakers"),
         model: ENGINE,
@@ -115,92 +280,6 @@ async fn log<T>(pool: &SqlitePool, meeting_id: &str, started: Instant, result: &
     if let Err(err) = ai_log::record(pool, entry).await {
         tracing::warn!("couldn't log who spoke: {err:#}");
     }
-}
-
-fn run(
-    segmentation: &Path,
-    voices: &Path,
-    samples: &[f32],
-    progress: impl Fn(u32),
-) -> Result<Vec<Voice>> {
-    let mut config = OfflineSpeakerDiarizationConfig::default();
-    config.segmentation.pyannote.model = Some(path_text(segmentation));
-    config.segmentation.num_threads = THREADS;
-    config.embedding.model = Some(path_text(voices));
-    config.embedding.num_threads = THREADS;
-    config.clustering.num_clusters = -1;
-    config.clustering.threshold = CLUSTER_THRESHOLD;
-    let diarizer =
-        OfflineSpeakerDiarization::create(&config).context("loading the speaker models")?;
-    let result = diarizer
-        .process_with_callback(samples, |done, total| {
-            progress((done.max(0) as u32 * 100) / total.max(1) as u32)
-        })
-        .context("finding who spoke")?;
-    let mut clusters: BTreeMap<i32, Vec<(u32, u32)>> = BTreeMap::new();
-    for s in result.sort_by_start_time() {
-        let (start, end) = ((s.start * 1000.0) as u32, (s.end * 1000.0) as u32);
-        if end > start {
-            clusters.entry(s.speaker).or_default().push((start, end));
-        }
-    }
-    drop(diarizer);
-    let extractor = extractor(voices)?;
-    let found = clusters
-        .into_values()
-        .filter_map(|turns| {
-            let print = print(&extractor, samples, &turns)?;
-            Some(Voice {
-                talk_ms: talk(&turns),
-                turns,
-                print,
-            })
-        })
-        .collect();
-    Ok(merge(found))
-}
-
-fn path_text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
-fn extractor(model: &Path) -> Result<SpeakerEmbeddingExtractor> {
-    SpeakerEmbeddingExtractor::create(&SpeakerEmbeddingExtractorConfig {
-        model: Some(path_text(model)),
-        num_threads: THREADS,
-        debug: false,
-        provider: None,
-    })
-    .context("loading the voice model")
-}
-
-/// The talk-weighted mean of the prints of a voice's longest turns (up to `PRINT_MS`).
-fn print(extractor: &SpeakerEmbeddingExtractor, samples: &[f32], turns: &[(u32, u32)]) -> Option<Vec<f32>> {
-    let mut longest = turns.to_vec();
-    longest.sort_by_key(|(s, e)| std::cmp::Reverse(e.saturating_sub(*s)));
-    let mut sum = vec![0f32; extractor.dim().max(0) as usize];
-    let mut used = 0u32;
-    for (start, end) in longest {
-        if end <= start {
-            continue;
-        }
-        if used >= PRINT_MS || (end - start < MIN_TURN_MS && used > 0) {
-            break;
-        }
-        let end = end.min(start + MAX_PIECE_MS);
-        let at = |ms: u32| ((ms as usize) * SAMPLE_RATE as usize / 1000).min(samples.len());
-        let stream = extractor.create_stream()?;
-        stream.accept_waveform(SAMPLE_RATE, &samples[at(start)..at(end)]);
-        stream.input_finished();
-        if !extractor.is_ready(&stream) {
-            continue;
-        }
-        let one = unit(extractor.compute(&stream)?);
-        let weight = (end - start) as f32;
-        sum.iter_mut().zip(&one).for_each(|(s, x)| *s += x * weight);
-        used += end - start;
-    }
-    (used > 0).then(|| unit(sum))
 }
 
 fn talk(turns: &[(u32, u32)]) -> u32 {
@@ -241,9 +320,8 @@ pub fn from_blob(bytes: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-/// sherpa splits a voice rather than join two: the parts that sound the same join (their print
-/// the talk-weighted mean); then fragments join the voice they sound most like, or go. Voices come
-/// out in order of first word.
+/// Voices that sound the same join (their print the talk-weighted mean); then fragments join the
+/// voice they sound most like, or go. Voices come out in order of first word.
 fn merge(mut voices: Vec<Voice>) -> Vec<Voice> {
     loop {
         let mut best: Option<(usize, usize, f32)> = None;
@@ -339,38 +417,55 @@ mod tests {
         assert_eq!(cosine(&p, &[1.0]), 0.0);
     }
 
-    fn sha256(path: &Path) -> String {
-        use sha2::Digest;
-        sha2::Sha256::digest(std::fs::read(path).unwrap())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
-    }
-
-    /// The bundled segmentation model is the pinned file, byte for byte.
     #[test]
-    fn bundled_segmentation_matches_pin() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("resources")
-            .join(BUNDLED_SEGMENTATION);
-        assert_eq!(std::fs::metadata(&path).unwrap().len(), 5_992_913);
+    fn a_print_is_made_of_the_longest_pieces() {
+        // 40 s, 12 s, 9 s, 1 s, 0.5 s: 10 s of the 40 s turn, 10 s of the 12 s one, the 9 s one,
+        // the 1 s one (30 s), then nothing more.
+        let ranges = [
+            (0, 500),
+            (1_000, 41_000),
+            (50_000, 62_000),
+            (70_000, 79_000),
+            (90_000, 91_000),
+        ];
         assert_eq!(
-            sha256(&path),
-            "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+            pieces(&ranges),
+            vec![(1_000, 11_000), (50_000, 60_000), (70_000, 79_000), (90_000, 91_000)]
         );
+        // Nothing but a short one: that one.
+        assert_eq!(pieces(&[(0, 400)]), vec![(0, 400)]);
+        assert!(pieces(&[(5, 5)]).is_empty());
+        let m = mean(&[(0, 3_000), (0, 1_000)], &[vec![1.0, 0.0], vec![0.0, 1.0]]).unwrap();
+        assert!((m[0] - 0.948_683_3).abs() < 1e-5 && (m[1] - 0.316_227_8).abs() < 1e-5);
     }
 
-    /// The sherpa-onnx library linked in is the pinned release archive: the crate's build script
-    /// downloads it unchecked (`scripts/release-local.sh` also refuses to publish otherwise).
+    /// The bundled models are the pinned files, byte for byte (`resources/models/README.md`).
     #[test]
-    fn sherpa_library_matches_pin() {
-        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target/sherpa-onnx-prebuilt/sherpa-onnx-v2.0.4-osx-arm64-static-lib.tar.bz2");
-        if archive.exists() {
-            assert_eq!(
-                sha256(&archive),
-                "9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e"
-            );
+    fn bundled_models_match_pin() {
+        use sha2::Digest;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join(BUNDLED_MODELS);
+        let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let mut lines = Vec::new();
+        let mut folders = vec![root.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.file_name().is_some_and(|n| n != "NOTICE.md") {
+                    let digest = sha2::Sha256::digest(std::fs::read(&path).unwrap());
+                    let name = path.strip_prefix(&root).unwrap().to_string_lossy().into_owned();
+                    lines.push(format!("{name} {}", hex(&digest)));
+                }
+            }
         }
+        lines.sort();
+        assert_eq!(lines.len(), 21);
+        assert_eq!(
+            hex(&sha2::Sha256::digest(lines.join("\n"))),
+            "6731f5994d15627573a32616a3955726a04b9eeaecec5324b6495a30078f9862"
+        );
     }
 }

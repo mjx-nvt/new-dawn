@@ -88,15 +88,7 @@ pub async fn acquire(app: &AppHandle, lane: Lane, task: Task) -> Turn<'_> {
             }
             if read_at.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(30)) {
                 read_at = Some(std::time::Instant::now());
-                let reason = if queue.recording() {
-                    Some("Waiting until the recording ends")
-                } else {
-                    let while_working = policy(&app.state::<WorkspaceHub>())
-                        .await
-                        .is_ok_and(|p| p.background_while_working);
-                    Snapshot::now().await.background_blocker(while_working)
-                };
-                let Some(reason) = reason else {
+                let Some(reason) = background_blocker(app).await else {
                     break;
                 };
                 match &held {
@@ -108,6 +100,18 @@ pub async fn acquire(app: &AppHandle, lane: Lane, task: Task) -> Turn<'_> {
         }
     }
     queue.acquire(lane, task).await
+}
+
+/// Why catch-up work should wait now, if it should (D-050): a recording, low battery, heat, little
+/// memory, or the owner at work (unless allowed). Also for work that takes no queue turn (D-094).
+pub async fn background_blocker(app: &AppHandle) -> Option<&'static str> {
+    if app.state::<AiQueue>().recording() {
+        return Some("Waiting until the recording ends");
+    }
+    let while_working = policy(&app.state::<WorkspaceHub>())
+        .await
+        .is_ok_and(|p| p.background_while_working);
+    Snapshot::now().await.background_blocker(while_working)
 }
 
 /// A held-back entry in the activity list, gone when the wait ends or is dropped.

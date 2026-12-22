@@ -41,35 +41,18 @@ export function VoicesBar({
   onPick: (voice: MeetingSpeaker) => void;
 }) {
   const find = useFindSpeakers(slug, meeting.id);
-  const [startedAt] = useState(Date.now);
   if (!speakers || !hasLines) return null;
-  // ≈ 9 minutes for an hour of audio on an M1 Pro (D-093).
-  const eta = (meeting.duration_ms ?? 0) * 0.15;
-  if (speakers.running || find.isPending) {
-    return (
-      <div className={styles.bar}>
-        <div className={styles.grow}>
-          <AiProgress label="Finding who spoke" fraction={null} startedAt={startedAt} etaMs={eta > 0 ? Math.max(0, eta - (Date.now() - startedAt)) : null} name="Finding who spoke" />
-        </div>
-      </div>
-    );
-  }
+  if (speakers.running || find.isPending) return <Finding durationMs={meeting.duration_ms ?? 0} />;
   const error = find.error && <p className={styles.error} role="alert">{find.error.message}</p>;
   const voices = speakers.voices.filter((v) => v.state !== "ignored");
   if (!speakers.voices.length) {
     if (locked || !meeting.audio_path) return error || null;
     return (
       <div className={styles.bar}>
-        {speakers.model_ready ? (
-          <>
-            <button type="button" className="btn btnSecondary btnCompact btnAi" onClick={() => find.mutate()}>
-              <SparkleIcon /> Find who spoke
-            </button>
-            <span className="fieldHint">Speaker 1, 2… on every line; voices you name are recognised next time{eta >= 60_000 ? ` · about ${Math.round(eta / 60_000)} min` : ""}</span>
-          </>
-        ) : (
-          <span className="fieldHint">To see who spoke, download the voice model in Settings → Models → Who spoke.</span>
-        )}
+        <button type="button" className="btn btnSecondary btnCompact btnAi" onClick={() => find.mutate()}>
+          <SparkleIcon /> Find who spoke
+        </button>
+        <span className="fieldHint">Speaker 1, 2… on every line; voices you name are recognised next time</span>
         {error}
       </div>
     );
@@ -97,6 +80,20 @@ export function VoicesBar({
         <MenuButton items={[{ label: "Find who spoke again", onSelect: () => find.mutate() }]} label="Who spoke — more" />
       )}
       {error}
+    </div>
+  );
+}
+
+/** While a meeting's voices are found: mounted when the finding starts, so the clock does too. */
+function Finding({ durationMs }: { durationMs: number }) {
+  const [startedAt] = useState(Date.now);
+  // ≈ 20 s for an hour of audio on an M1 Pro, after a few seconds to load (D-094).
+  const eta = durationMs * 0.006 + 3_000;
+  return (
+    <div className={styles.bar}>
+      <div className={styles.grow}>
+        <AiProgress label="Finding who spoke" fraction={null} startedAt={startedAt} etaMs={Math.max(0, eta - (Date.now() - startedAt))} name="Finding who spoke" />
+      </div>
     </div>
   );
 }

@@ -566,6 +566,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             events::ModelDownloadFinished,
             events::TranscriptionProgress,
             events::TranscriptionFinished,
+            events::VoicesFound,
             events::RecorderStatusChanged,
             events::RecorderLevel,
             events::SummaryProgress,
@@ -749,6 +750,8 @@ pub fn run() {
             kernel::storage::spawn_scheduler(app.handle());
             modules::lessons::spawn(app.handle());
             modules::memory::spawn(app.handle());
+            // Who spoke in the meetings that don't say yet (D-094).
+            modules::meetings::speakers::spawn_rescan(app.handle());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 for (slug, jobs) in interrupted {
