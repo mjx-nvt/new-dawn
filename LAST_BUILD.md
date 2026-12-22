@@ -8,6 +8,7 @@ _2026-12-22_
 - **Names carry over** whenever a meeting's voices are found again (Find who spoke again, a re-transcription, the pass after Live): a voice you named or set aside keeps it.
 - The architecture review's points taken: a voice guessed to be yours in a room never stores "You" in the line itself (a changed guess takes it back); the voice helper loads beside the session's start instead of before it; a helper that fails or hangs ends voices for that session (5 s per line); the microphone's voices from before a call starts go with the first call line; a recognised voice renames its earlier lines in a quick translation; finding no voice keeps a meeting's names; one old name goes to one new voice; the background pass follows the catch-up rules and refreshes only the meeting's voices (`VoicesFound`); after Live it waits for a meeting the pass holds; Stop and failed transcriptions stop the helper; prints stay paired with their spans.
 - No migration. Dependencies: `sherpa-onnx` removed; FluidAudio added as a source submodule (Apache-2.0).
+- Size (signed build): the app 62 MB (0.12.7: 55 MB), the update 37.6 MB (28.7 MB), the dmg 37 MB — the bundled voice models; in exchange nothing more is downloaded (0.12.7 needed 101 MB).
 
 ## Manual steps
 - After pulling: `git submodule update --init` (FluidAudio, `src-tauri/helpers/voices/FluidAudio`); the first build compiles it with SwiftPM (~75 s).
