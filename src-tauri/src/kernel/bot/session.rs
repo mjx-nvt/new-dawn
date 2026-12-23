@@ -164,7 +164,7 @@ impl Notetaker {
         let (show_tx, show_rx) = mpsc::channel(2);
         let config = format!(
             "window.__ndConfig = {};",
-            json!({ "name": name, "message": message })
+            json!({ "name": name, "message": message, "platform": platform })
         );
         let run = Run {
             profile: super::cdp::profile(data_dir),
@@ -657,15 +657,18 @@ async function talk() {
   const r = await b.createAnswer(); await b.setLocalDescription(r); await a.setRemoteDescription(r);
 }
 </script>"#;
-        let (report, bytes) = pretend(page, Platform::Meet, MEET.replace("!location.host.endsWith(\"meet.google.com\")", "false"));
+        let (report, bytes, level) = pretend(page, Platform::Meet, MEET.replace("!location.host.endsWith(\"meet.google.com\")", "false"));
+        // The page plays the call in an element too (the Meet routes are heard): once, not twice.
+        assert!((0.6..0.8).contains(&level), "a full-scale tone heard once: rms {level}");
         assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
         assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee") && report.spoken.iter().any(|s| s.name == "Mai Tran"));
         assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
     }
 
     /// Runs the notetaker on a pretend meeting `page` with `script` as the platform's steps for
-    /// 16 s, then Stop; what it brought back and the size of its audio file.
-    fn pretend(page: &str, platform: Platform, script: String) -> (Report, u64) {
+    /// 16 s, then Stop; what it brought back, the size of its audio file and the level of its last
+    /// second.
+    fn pretend(page: &str, platform: Platform, script: String) -> (Report, u64, f32) {
         let dir = std::env::temp_dir().join(format!("newdawn-pretend-{platform:?}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("meeting.html");
@@ -682,7 +685,7 @@ async function talk() {
             profile: dir.join("profile"),
             url: format!("file://{}", file.display()),
             scripts: [
-                format!("window.__ndConfig = {};", json!({ "name": name, "message": message })),
+                format!("window.__ndConfig = {};", json!({ "name": name, "message": message, "platform": platform })),
                 CAPTURE.to_owned(),
                 script,
             ],
@@ -702,13 +705,16 @@ async function talk() {
             going.await.unwrap()
         });
         let bytes = std::fs::metadata(dir.join("audio.wav")).map(|m| m.len()).unwrap_or(0);
+        let samples = crate::modules::meetings::audio::load_16k_mono(&dir.join("audio.wav")).unwrap_or_default();
+        let last = &samples[samples.len().saturating_sub(16_000)..];
+        let level = rms(last);
         let recorded = shared.recorded_ms.load(Ordering::Relaxed);
         eprintln!("report: {}", serde_json::to_string(&report).unwrap());
         eprintln!("audio.wav: {:.1} s; recorded {:.1} s", (bytes.saturating_sub(44)) as f32 / 32_000.0, recorded as f32 / 1000.0);
         // Only the time it was in the meeting (the pretend lobby takes 2 s of the 16).
         assert!(recorded > 3_000 && recorded < 14_500, "recorded {recorded} ms");
         let _ = std::fs::remove_dir_all(dir);
-        (report, bytes)
+        (report, bytes, level)
     }
 
     /// The same for Teams: the "use the app" page, the name, camera and microphone, the lobby,
@@ -747,7 +753,7 @@ async function talk() {
   const r = await b.createAnswer(); await b.setLocalDescription(r); await a.setRemoteDescription(r);
 }
 </script>"#;
-        let (report, bytes) = pretend(page, Platform::Teams, TEAMS.to_owned());
+        let (report, bytes, _) = pretend(page, Platform::Teams, TEAMS.to_owned());
         assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
         assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee" && s.text.starts_with("line")), "captions with their author");
         assert!(report.spoken.iter().any(|s| s.name == "Mai Tran"), "both authors");
@@ -775,7 +781,7 @@ async function talk() {
             let _ = std::fs::write(wav.with_file_name("probe.out"), answer);
         }
         let now = wall_ms() as u64;
-        if now - LAST.load(Ordering::Relaxed) < 10_000 {
+        if now.saturating_sub(LAST.load(Ordering::Relaxed)) < 10_000 {
             return;
         }
         LAST.store(now, Ordering::Relaxed);
@@ -805,7 +811,10 @@ async function talk() {
             profile: out.join("profile"),
             url,
             scripts: [
-                format!("window.__ndConfig = {};", json!({ "name": name, "message": message })),
+                format!(
+                    "window.__ndConfig = {};",
+                    json!({ "name": name, "message": message, "platform": platform, "debug": true })
+                ),
                 CAPTURE.to_owned(),
                 platform.script().to_owned(),
             ],

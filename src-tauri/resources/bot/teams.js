@@ -135,11 +135,6 @@
     click(labelled(/continue without audio or video/i));
     const name = document.querySelector('input[data-tid="prejoin-display-name-input"]') || document.querySelector('input[placeholder*="name" i]');
     if (name && !name.value) type(name, guestName);
-    if (!window.__ndSwitches && document.querySelector('[role="switch"], input[type="checkbox"]')) {
-      window.__ndSwitches = true;
-      log("switches " + [...document.querySelectorAll('[role="switch"], input[type="checkbox"]')]
-        .map((e) => [e.tagName, e.dataset.tid, e.getAttribute("aria-label"), e.getAttribute("aria-checked") ?? e.checked].join(":")).join(" | "));
-    }
     const camera = document.querySelector('input[data-tid="toggle-video"]');
     if (camera && camera.checked) click(camera);
     // Checked = on (as the camera's).
