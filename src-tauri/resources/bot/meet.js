@@ -57,18 +57,19 @@
   const SPEAKING = ["Oaajhc", "HX2H7", "wEsLMd", "OgVli"];
   const speaking = (tile) => SPEAKING.some((c) => tile.querySelector("." + c) || tile.classList.contains(c));
 
+  // The consent message: the chat opened once, the message written when its box shows (Meet no
+  // longer says on the button whether the panel is open), the panel closed after.
+  let chatAsked = 0;
+  const chatButton = () => document.querySelector('button[data-panel-id="2"]') || labelled(/^chat with everyone/i);
   const greet = () => {
     if (greeted || !config.message) return;
-    const chat = document.querySelector('button[data-panel-id="2"]');
-    if (!chat) return;
-    if (chat.getAttribute("aria-pressed") !== "true") {
-      chat.click();
-      return; // the panel opens; next tick writes
-    }
     const box = [...document.querySelectorAll('textarea, [contenteditable="true"][role="textbox"]')].find(
       (el) => el.name !== "g-recaptcha-response" && el.offsetParent !== null,
     );
-    if (!box) return;
+    if (!box) {
+      if (Date.now() - chatAsked > 5000 && click(chatButton())) chatAsked = Date.now();
+      return;
+    }
     if (box.tagName === "TEXTAREA") type(box, config.message);
     else {
       box.focus();
@@ -78,13 +79,14 @@
     if (!click(sendButton)) box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
     greeted = true;
     log("consent message posted");
-    setTimeout(() => chat.getAttribute("aria-pressed") === "true" && chat.click(), 1500);
+    setTimeout(() => box.offsetParent !== null && click(chatButton()), 1500);
   };
 
   const inCall = () => {
     // Who is in, and who speaks (names only; the notetaker's own tile left out).
     const all = tiles();
-    const others = all.filter((t) => !t.querySelector("[data-self-name]"));
+    // Its own tile left out (Meet's mark for it, or its name).
+    const others = all.filter((t) => !t.querySelector("[data-self-name]") && tileName(t) !== config.name);
     const names = [...new Set(others.map(tileName).filter(Boolean))];
     const count = document.querySelector("[data-avatar-count]");
     const n = count ? Number(count.getAttribute("data-avatar-count")) || names.length + 1 : names.length + 1;
@@ -121,7 +123,9 @@
       report("in");
       return inCall();
     }
-    // Before joining: no devices, the name, camera and microphone off, then ask.
+    // Before joining: as a guest (not signed in), no devices, the name, camera and microphone
+    // off, then ask.
+    click(labelled(/continue as guest/i));
     click(labelled(/continue without microphone and camera/i));
     const name = document.querySelector('input[type="text"][aria-label="Your name"]') ||
       [...document.querySelectorAll('input[type="text"]')].find((i) => i.offsetParent !== null && i.getAttribute("aria-hidden") !== "true");

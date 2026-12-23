@@ -428,7 +428,11 @@ impl Run {
                     }
                 }
                 Some("log") => tracing::info!("notetaker: {}", said(&m["m"], 300).unwrap_or_default()),
-                Some("track") => tracing::info!("notetaker: hears {} audio tracks", m["n"].as_u64().unwrap_or(0)),
+                Some("track") => tracing::info!(
+                    "notetaker: hears {} audio tracks (the last from a {})",
+                    m["n"].as_u64().unwrap_or(0),
+                    said(&m["how"], 20).unwrap_or_default()
+                ),
                 _ => {}
             }
         }
@@ -759,6 +763,16 @@ async function talk() {
         static LAST: AtomicU64 = AtomicU64::new(0);
         if std::env::var_os("NEWDAWN_SHOTS").is_none() {
             return;
+        }
+        // `probe.js` beside the recording: evaluated in the page, its answer in `probe.out`.
+        let probe = wav.with_file_name("probe.js");
+        if let Ok(expression) = std::fs::read_to_string(&probe) {
+            let _ = std::fs::remove_file(&probe);
+            let answer = match page.eval(browser, &expression).await {
+                Ok(value) => value.to_string(),
+                Err(err) => format!("error: {err:#}"),
+            };
+            let _ = std::fs::write(wav.with_file_name("probe.out"), answer);
         }
         let now = wall_ms() as u64;
         if now - LAST.load(Ordering::Relaxed) < 10_000 {
