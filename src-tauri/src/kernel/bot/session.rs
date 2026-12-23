@@ -1,11 +1,14 @@
 //! A notetaker in one meeting (D-096): Chrome opened on the link with the capture script and the
-//! platform's own script; the page's messages become the notetaker's state, its audio
-//! (`notetaker.wav`, on the recording's clock) and what the platform says about who speaks
-//! (`notetaker.json`). Stop makes it leave; Chrome closes with it.
+//! platform's own script. When one is sent it is the recording — this Mac's microphone and sound
+//! play no part: the page's messages become its state, the meeting's audio (the recording's WAV,
+//! on a clock that runs only while it is in the meeting and the recording isn't paused) and what
+//! the platform says about who speaks (`notetaker.json`). Stop makes it leave; Chrome closes with
+//! it.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -22,10 +25,12 @@ use crate::recorder::saver::{RATE, WavWriter};
 const MEET: &str = include_str!("../../../resources/bot/meet.js");
 const TEAMS: &str = include_str!("../../../resources/bot/teams.js");
 
-/// Alone in the meeting this long (the owner left it): the notetaker leaves.
+/// Alone and hearing nothing this long, once others were there (everyone left): it leaves.
 const ALONE: Duration = Duration::from_secs(60);
-/// Waiting to be let in this long: the notetaker gives up (the recording goes on).
-const LOBBY: Duration = Duration::from_secs(10 * 60);
+/// Waiting this long — to be let in, or in with nobody else yet: it gives up.
+const WAIT: Duration = Duration::from_secs(10 * 60);
+/// Its page's leave steps.
+const LEAVE: &str = "window.__ndLeave && window.__ndLeave()";
 /// A caption row is shown a moment after the words: its start is moved back by this much…
 const CAPTION_LAG_MS: f64 = 1_000.0;
 /// …and a speaking mark a little after the voice.
@@ -110,8 +115,6 @@ pub struct Spoken {
 pub struct Report {
     pub platform: Option<Platform>,
     pub link: String,
-    /// When it was in the meeting (recording ms).
-    pub joined: Vec<(u32, u32)>,
     pub participants: Vec<String>,
     pub spoken: Vec<Spoken>,
     pub reason: Option<String>,
@@ -124,7 +127,6 @@ impl Report {
 }
 
 pub const REPORT: &str = "notetaker.json";
-pub const AUDIO: &str = "notetaker.wav";
 
 pub struct Notetaker {
     status: Arc<Mutex<NotetakerStatus>>,
@@ -135,16 +137,18 @@ pub struct Notetaker {
 
 impl Notetaker {
     /// Sends a notetaker into the meeting at `link`, named `name`, posting `message` once in.
-    /// Its audio goes to `folder/notetaker.wav` on `shared`'s clock.
+    /// What it hears is the recording, written to `wav` (`notetaker.json` beside it); `shared`
+    /// carries the recording's pause, its length and level.
     pub fn start(
         data_dir: &Path,
         link: &str,
         name: &str,
         message: &str,
-        folder: &Path,
+        wav: &Path,
         shared: Arc<Shared>,
     ) -> Result<Self> {
         let (platform, url) = Platform::of(link)?;
+        super::cdp::installed()?;
         if RUNNING.swap(true, std::sync::atomic::Ordering::AcqRel) {
             anyhow::bail!(crate::error::AppError::invalid(
                 "The last notetaker is still leaving its meeting — try again in a few seconds"
@@ -166,8 +170,8 @@ impl Notetaker {
             profile: super::cdp::profile(data_dir),
             url,
             scripts: [config, CAPTURE.to_owned(), platform.script().to_owned()],
-            wav: folder.join(AUDIO),
-            report: folder.join(REPORT),
+            wav: wav.to_owned(),
+            report: wav.with_file_name(REPORT),
             shared,
             status: status.clone(),
             platform,
@@ -216,6 +220,14 @@ impl Run {
     }
 
     async fn go(self, mut leave: oneshot::Receiver<()>, mut show: mpsc::Receiver<()>) -> Report {
+        // The next notetaker may start once this one is gone, however it ends.
+        struct Gone;
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                RUNNING.store(false, Ordering::Release);
+            }
+        }
+        let _gone = Gone;
         let mut report = Report {
             platform: Some(self.platform),
             ..Report::default()
@@ -223,11 +235,6 @@ impl Run {
         if let Err(err) = self.meet(&mut report, &mut leave, &mut show).await {
             tracing::warn!("the notetaker stopped: {err:#}");
             report.reason.get_or_insert_with(|| format!("{err:#}"));
-        }
-        if let Some((start, end)) = report.joined.last_mut() {
-            if *end <= *start {
-                *end = self.now_ms().unwrap_or(*start as f64) as u32;
-            }
         }
         report.link = self.url.clone();
         self.set(|s| {
@@ -239,12 +246,7 @@ impl Run {
                 tracing::warn!("couldn't keep what the notetaker heard: {err:#}");
             }
         }
-        RUNNING.store(false, std::sync::atomic::Ordering::Release);
         report
-    }
-
-    fn now_ms(&self) -> Option<f64> {
-        self.shared.recording_ms(crate::recorder::mixer::wall_ms())
     }
 
     async fn meet(
@@ -259,8 +261,13 @@ impl Run {
         self.set(|s| s.state = NotetakerState::Joining);
         page.go(&browser, &self.url).await?;
         let wav = PlacedWriter::new(&self.wav)?;
-        let mut tick = tokio::time::interval(Duration::from_secs(1));
-        let mut lobby_since: Option<Instant> = None;
+        let mut tick = tokio::time::interval(Duration::from_millis(250));
+        let mut clock = Clock::default();
+        let mut inside = false;
+        // Others were there (seen, or heard); since when it has waited — to be let in, or for
+        // someone else — and since when it has been alone.
+        let mut others = false;
+        let mut waiting_since: Option<Instant> = None;
         let mut alone_since: Option<Instant> = None;
         let mut leaving: Option<Instant> = None;
         let mut rows: Vec<(String, Spoken)> = Vec::new();
@@ -271,55 +278,74 @@ impl Run {
             }
             let event = tokio::select! {
                 event = events.recv() => match event {
-                    Some(event) => event,
+                    Some(event) => Some(event),
                     None => break, // Chrome closed
                 },
                 _ = &mut *leave, if leaving.is_none() => {
                     leaving = Some(Instant::now());
-                    let _ = page.eval(&browser, "window.__ndLeave && window.__ndLeave()").await;
-                    continue;
+                    let _ = page.eval(&browser, LEAVE).await;
+                    None
                 }
                 Some(()) = show.recv() => {
                     let _ = show_window(&browser, &page).await;
-                    continue;
+                    None
                 }
-                _ = tick.tick() => {
-                    if lobby_since.is_some_and(|at| at.elapsed() > LOBBY) && leaving.is_none() {
-                        report.reason = Some("Nobody let it in".into());
-                        leaving = Some(Instant::now());
-                        let _ = page.eval(&browser, "window.__ndLeave && window.__ndLeave()").await;
-                    }
-                    if alone_since.is_some_and(|at| at.elapsed() > ALONE) && leaving.is_none() {
-                        report.reason = Some("Everyone else left".into());
-                        leaving = Some(Instant::now());
-                        let _ = page.eval(&browser, "window.__ndLeave && window.__ndLeave()").await;
-                    }
-                    continue;
-                }
+                _ = tick.tick() => None,
             };
+            // The recording runs while it is in the meeting, not leaving, not paused.
+            let wall = wall_ms();
+            clock.run(inside && leaving.is_none() && !self.shared.paused.load(Ordering::Relaxed), wall);
+            let now = clock.now(wall);
+            self.shared.recorded_ms.store(now as u64, Ordering::Relaxed);
+            let Some(event) = event else {
+                if !clock.running() {
+                    self.shared.heard(0.0);
+                }
+                let why = if waiting_since.is_some_and(|at| at.elapsed() > WAIT) {
+                    Some(if inside { "Nobody else came" } else { "Nobody let it in" })
+                } else if alone_since.is_some_and(|at| at.elapsed() > ALONE) {
+                    Some("Everyone else left")
+                } else {
+                    None
+                };
+                if let (Some(why), None) = (why, leaving) {
+                    report.reason = Some(why.into());
+                    leaving = Some(Instant::now());
+                    let _ = page.eval(&browser, LEAVE).await;
+                }
+                continue;
+            };
+            if event.method == "Target.detachedFromTarget" {
+                if event.params["sessionId"].as_str() == Some(page.session.as_str()) {
+                    report.reason.get_or_insert_with(|| "Its window was closed".into());
+                    break;
+                }
+                continue;
+            }
             let Some(m) = message(&event) else {
                 continue;
             };
             if let Some((at, samples)) = audio(&m) {
-                // Only while recording (not paused, not leaving, the clock moving), a burst of at
-                // most a second, landing no later than a second from now.
-                let wall = crate::recorder::mixer::wall_ms();
-                let fresh = wall
-                    - self.shared.clock_wall_ms.load(std::sync::atomic::Ordering::Relaxed) as f64
-                    <= 1_500.0;
-                let recording = leaving.is_none()
-                    && fresh
-                    && !self.shared.paused.load(std::sync::atomic::Ordering::Relaxed);
-                if let (true, Some(position), Some(now)) =
-                    (recording, self.shared.recording_ms(at), self.now_ms())
-                {
+                // A burst of at most a second, landing on the recording no later than a second
+                // from now; someone heard is someone there.
+                if let Some(position) = clock.at(at) {
                     if samples.len() <= RATE as usize && (0.0..=now + 1_000.0).contains(&position) {
-                        wav.put(position, samples);
+                        let level = rms(&samples);
+                        self.shared.heard(level);
+                        if level > HEARD {
+                            others = true;
+                            waiting_since = None;
+                            alone_since = None;
+                        }
+                        if !wav.put(position, samples) && leaving.is_none() {
+                            report.reason = Some("Its recording couldn't be written".into());
+                            leaving = Some(Instant::now());
+                            let _ = page.eval(&browser, LEAVE).await;
+                        }
                     }
                 }
                 continue;
             }
-            let now = self.now_ms().unwrap_or(0.0).max(0.0);
             match m["t"].as_str() {
                 Some("state") => {
                     let state = match m["s"].as_str() {
@@ -328,18 +354,9 @@ impl Run {
                         Some("left") => NotetakerState::Left,
                         _ => NotetakerState::Joining,
                     };
-                    lobby_since = (state == NotetakerState::Lobby).then(|| lobby_since.unwrap_or_else(Instant::now));
-                    let was_in = report.joined.last().is_some_and(|(s, e)| e <= s);
-                    match state {
-                        NotetakerState::In if !was_in => report.joined.push((now as u32, 0)),
-                        NotetakerState::In => {}
-                        _ if was_in => {
-                            if let Some(last) = report.joined.last_mut() {
-                                last.1 = now as u32;
-                            }
-                        }
-                        _ => {}
-                    }
+                    inside = state == NotetakerState::In;
+                    waiting_since = (state == NotetakerState::Lobby || inside && !others)
+                        .then(|| waiting_since.unwrap_or_else(Instant::now));
                     if let Some(why) = said(&m["why"], 200) {
                         report.reason = Some(why);
                     }
@@ -355,7 +372,11 @@ impl Run {
                             report.participants.push(name);
                         }
                     }
-                    alone_since = (count == 1).then(|| alone_since.unwrap_or_else(Instant::now));
+                    if count > 1 {
+                        others = true;
+                        waiting_since = None;
+                    }
+                    alone_since = (count == 1 && others).then(|| alone_since.unwrap_or_else(Instant::now));
                     self.set(|s| s.people = count);
                 }
                 Some("caption") => {
@@ -409,7 +430,7 @@ impl Run {
             }
         }
         wav.finish().await?;
-        let end = self.now_ms().unwrap_or(0.0).max(0.0) as u32;
+        let end = clock.now(wall_ms()) as u32;
         report.spoken.extend(marked.into_iter().map(|(name, since)| Spoken {
             name,
             start_ms: since as u32,
@@ -420,6 +441,56 @@ impl Run {
         report.spoken.sort_by_key(|s| s.start_ms);
         Ok(())
     }
+}
+
+/// The recording's clock, ms: it runs only while the notetaker is in the meeting and the recording
+/// isn't paused, so the file holds the meeting and nothing else (not the lobby, not a pause).
+#[derive(Default)]
+struct Clock {
+    /// Recorded before the current run.
+    ms: f64,
+    /// The wall-clock ms the current run began at.
+    since: Option<f64>,
+}
+
+impl Clock {
+    fn run(&mut self, running: bool, wall: f64) {
+        match (running, self.since) {
+            (true, None) => self.since = Some(wall),
+            (false, Some(since)) => {
+                self.ms += (wall - since).max(0.0);
+                self.since = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn running(&self) -> bool {
+        self.since.is_some()
+    }
+
+    fn now(&self, wall: f64) -> f64 {
+        self.ms + self.since.map_or(0.0, |since| (wall - since).max(0.0))
+    }
+
+    /// Where the wall-clock moment `at` falls on the recording; None while it doesn't run.
+    fn at(&self, at: f64) -> Option<f64> {
+        self.since.map(|since| self.ms + at - since)
+    }
+}
+
+/// Milliseconds since the Unix epoch: the clock the page stamps its audio with.
+fn wall_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+/// Louder than this, someone is there (a silent track sends zeros).
+const HEARD: f32 = 0.001;
+
+fn rms(samples: &[f32]) -> f32 {
+    (samples.iter().map(|x| x * x).sum::<f32>() / samples.len().max(1) as f32).sqrt()
 }
 
 async fn show_window(browser: &Browser, page: &Page) -> Result<()> {
@@ -433,7 +504,7 @@ async fn show_window(browser: &Browser, page: &Page) -> Result<()> {
     Ok(())
 }
 
-/// `notetaker.wav`, its samples placed on the recording's clock: silence where nothing was heard,
+/// The recording's WAV, its samples placed on the notetaker's clock: silence where nothing was heard,
 /// a burst that comes early or late by more than `JITTER_MS` set where it belongs, the small
 /// wobble of the page's own timing ignored (appended as it comes).
 struct Placed {
@@ -500,8 +571,13 @@ impl PlacedWriter {
         Ok(Self { tx, thread })
     }
 
-    fn put(&self, at_ms: f64, samples: Vec<f32>) {
-        let _ = self.tx.try_send((at_ms, samples));
+    /// False once the writer has stopped (it failed): nothing more can be recorded. A burst that
+    /// finds the queue full is dropped.
+    fn put(&self, at_ms: f64, samples: Vec<f32>) -> bool {
+        !matches!(
+            self.tx.try_send((at_ms, samples)),
+            Err(std::sync::mpsc::TrySendError::Disconnected(_))
+        )
     }
 
     async fn finish(self) -> Result<()> {
@@ -575,7 +651,6 @@ async function talk() {
 }
 </script>"#;
         let (report, bytes) = pretend(page, Platform::Meet, MEET.replace("!location.host.endsWith(\"meet.google.com\")", "false"));
-        assert_eq!(report.joined.len(), 1, "it got in once");
         assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
         assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee") && report.spoken.iter().any(|s| s.name == "Mai Tran"));
         assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
@@ -589,17 +664,6 @@ async function talk() {
         let file = dir.join("meeting.html");
         std::fs::write(&file, page).unwrap();
         let shared = Arc::new(Shared::default());
-        // The mixer's clock, as a recording moves it.
-        let ticking = {
-            let shared = shared.clone();
-            std::thread::spawn(move || {
-                let started = Instant::now();
-                while started.elapsed() < Duration::from_secs(13) {
-                    shared.tick(started.elapsed().as_millis() as u64 * 16);
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            })
-        };
         let status = Arc::new(Mutex::new(NotetakerStatus {
             platform,
             state: NotetakerState::Starting,
@@ -615,9 +679,9 @@ async function talk() {
                 CAPTURE.to_owned(),
                 script,
             ],
-            wav: dir.join(AUDIO),
+            wav: dir.join("audio.wav"),
             report: dir.join(REPORT),
-            shared,
+            shared: shared.clone(),
             status: status.clone(),
             platform,
         };
@@ -630,10 +694,12 @@ async function talk() {
             let _ = leave.send(());
             going.await.unwrap()
         });
-        let _ = ticking.join();
-        let bytes = std::fs::metadata(dir.join(AUDIO)).map(|m| m.len()).unwrap_or(0);
+        let bytes = std::fs::metadata(dir.join("audio.wav")).map(|m| m.len()).unwrap_or(0);
+        let recorded = shared.recorded_ms.load(Ordering::Relaxed);
         eprintln!("report: {}", serde_json::to_string(&report).unwrap());
-        eprintln!("notetaker.wav: {:.1} s", (bytes.saturating_sub(44)) as f32 / 32_000.0);
+        eprintln!("audio.wav: {:.1} s; recorded {:.1} s", (bytes.saturating_sub(44)) as f32 / 32_000.0, recorded as f32 / 1000.0);
+        // Only the time it was in the meeting (the pretend lobby takes 2 s of the 12).
+        assert!(recorded > 3_000 && recorded < 11_000, "recorded {recorded} ms");
         let _ = std::fs::remove_dir_all(dir);
         (report, bytes)
     }
@@ -675,11 +741,26 @@ async function talk() {
 }
 </script>"#;
         let (report, bytes) = pretend(page, Platform::Teams, TEAMS.to_owned());
-        assert_eq!(report.joined.len(), 1, "it got in once");
         assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
         assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee" && s.text.starts_with("line")), "captions with their author");
         assert!(report.spoken.iter().any(|s| s.name == "Mai Tran" && s.text.is_empty()), "the speaking outline");
         assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
+    }
+
+    #[test]
+    fn the_recording_runs_only_while_in_and_not_paused() {
+        let mut clock = Clock::default();
+        // In the lobby: nothing is recorded.
+        assert_eq!(clock.at(1_000.0), None);
+        clock.run(true, 10_000.0);
+        assert_eq!(clock.at(10_500.0), Some(500.0));
+        // Paused 2 s in, for 18 s.
+        clock.run(false, 12_000.0);
+        assert_eq!(clock.now(20_000.0), 2_000.0);
+        assert_eq!(clock.at(15_000.0), None);
+        clock.run(true, 30_000.0);
+        assert_eq!(clock.at(30_250.0), Some(2_250.0));
+        assert_eq!(clock.now(31_000.0), 3_000.0);
     }
 
     #[test]

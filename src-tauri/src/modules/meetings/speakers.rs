@@ -375,15 +375,18 @@ async fn save(
     // The owner's voice claimed from their turns (`claim`) is theirs and no other voice is —
     // unless the owner already said who it is, or named another voice theirs.
     let owner = owner.filter(|(k, _)| !said(&carried[*k]) && !named.contains(&None));
-    // A voice the meeting's platform showed speaking under a name is that person (D-096).
-    let shown = |k: usize| {
-        platform
-            .get(k)
-            .cloned()
-            .flatten()
-            .filter(|p| !said(&carried[k]) && owner.is_none_or(|(o, _)| o != k) && !named.contains(&Some(p.clone())))
+    // A voice the meeting's platform showed speaking under a name is that person — Some(None):
+    // the owner, unless their voice was claimed already (D-096).
+    let shown = |k: usize| -> Option<Option<String>> {
+        let person = platform.get(k).cloned().flatten()?;
+        let who = (person != OWNER).then_some(person);
+        (!said(&carried[k])
+            && owner.is_none_or(|(o, _)| o != k)
+            && !(who.is_none() && owner.is_some())
+            && !named.contains(&who))
+        .then_some(who)
     };
-    let shown_people: Vec<Option<String>> = (0..voices.len()).filter_map(shown).map(Some).collect();
+    let shown_people: Vec<Option<String>> = (0..voices.len()).filter_map(shown).collect();
     let known: Vec<(Option<String>, Vec<f32>)> = known
         .iter()
         .filter(|(p, _)| {
@@ -420,7 +423,11 @@ async fn save(
         let (person, owner, state, score) = match (who, then) {
             (_, Some(o)) if said(&carried[k]) => (o.1.clone(), o.2, o.3, None),
             // Named by the platform: recognised, with no voice score.
-            _ if shown(k).is_some() => (shown(k), false, VoiceState::Auto, None),
+            _ if shown(k).is_some() => {
+                let who = shown(k).flatten();
+                let owner = who.is_none();
+                (who, owner, VoiceState::Auto, None)
+            }
             (Some((Some(person), score, auto)), _) => (
                 Some(person),
                 false,
@@ -576,9 +583,12 @@ async fn settle(
     save(pool, meeting_id, &voices, known, claimed, &platform).await
 }
 
-/// Who the meeting's platform showed speaking in each voice's turns (D-096), as People: each name
-/// found in People (name or alias), or added there. The owner's own name and the owner's voice
-/// (`theirs`) are left out.
+/// People's id for the owner (`people::with_owner`): a voice the platform showed as them.
+const OWNER: &str = "owner";
+
+/// Who the meeting's platform showed speaking in each voice's turns (D-096), as People: the owner
+/// (`OWNER`) when it's their name, else each name found in People (name or alias), or added
+/// there. The voice already claimed as the owner's (`theirs`) is left out.
 async fn shown_people(
     app: &AppHandle,
     pool: &SqlitePool,
@@ -590,18 +600,25 @@ async fn shown_people(
         .await
         .map(|p| p.name)
         .unwrap_or_default();
-    let names = platform_names(voices, &report.spoken, &owner);
+    let names = platform_names(voices, &report.spoken);
     let Ok(mut everyone) = people::list(pool).await else {
         return Vec::new();
     };
     let mut out = Vec::with_capacity(voices.len());
+    let mut owner_given = false;
     for (k, name) in names.into_iter().enumerate() {
         let Some(name) = name.filter(|_| Some(k) != theirs) else {
             out.push(None);
             continue;
         };
+        // The owner, as the meeting shows them (the notetaker hears them as one of the call).
+        if !owner.is_empty() && people::fold(&name) == people::fold(&owner) {
+            // One voice is theirs (two spellings of their name are still them).
+            out.push((!owner_given).then(|| OWNER.into()));
+            owner_given = true;
+            continue;
+        }
         let id = match people::find(&everyone, &name) {
-            Some(p) if p.id == "owner" => None,
             Some(p) => Some(p.id.clone()),
             None => match people::save(
                 pool,
@@ -633,17 +650,15 @@ async fn shown_people(
 
 /// Each voice's name as the platform showed it speaking: the name whose turns cover most of the
 /// voice's — at least a third of its talk, and half again the next name's — each name to one
-/// voice, the largest shares first. `owner`'s name is never given (they are on the microphone).
-fn platform_names(voices: &[Voice], spoken: &[Spoken], owner: &str) -> Vec<Option<String>> {
+/// voice, the largest shares first.
+fn platform_names(voices: &[Voice], spoken: &[Spoken]) -> Vec<Option<String>> {
     let mut names: Vec<&str> = spoken.iter().map(|s| s.name.as_str()).collect();
     names.sort_unstable();
     names.dedup();
-    let is_owner = |name: &str| !owner.is_empty() && people::fold(name) == people::fold(owner);
     let mut pairs: Vec<(usize, &str, u32)> = Vec::new();
     for (k, voice) in voices.iter().enumerate() {
         let mut shares: Vec<(&str, u32)> = names
             .iter()
-            .filter(|n| !is_owner(n))
             .map(|n| {
                 // One stretch per moment: a caption and a speaking mark of the same words count once.
                 let mut theirs: Vec<(u32, u32)> = spoken
@@ -1708,15 +1723,15 @@ mod tests {
         let voices = [
             voice(&[1.0], &[(500, 8_500), (20_000, 21_000)]),
             voice(&[1.0], &[(10_500, 18_000)]),
-            // The owner's own stretch (on the microphone in truth): never named after them.
+            // The owner, one of the call as the notetaker hears it.
             voice(&[1.0], &[(30_500, 38_000)]),
             // Mostly when nobody was shown: no name.
             voice(&[1.0], &[(40_000, 50_000), (18_500, 19_500)]),
         ];
-        let names = platform_names(&voices, &marks, "Tien Nguyen");
+        let names = platform_names(&voices, &marks);
         assert_eq!(
             names,
-            vec![Some("Ryan Lee".into()), Some("Mai Tran".into()), None, None]
+            vec![Some("Ryan Lee".into()), Some("Mai Tran".into()), Some("Tien Nguyen".into()), None]
         );
     }
 

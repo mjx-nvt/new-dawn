@@ -38,8 +38,9 @@ export default function RecordPill({ onStart }: { onStart: () => void }) {
       <span className={styles.clock}>{phase === "stopping" ? (status?.meeting_id ? "Saving…" : "Finishing…") : formatClock(elapsed)}</span>
       {status?.notetaker && <Notetaker status={status.notetaker} />}
       <span className={styles.meters} aria-hidden>
-        <span title="You" style={{ height: `${Math.max(12, meterHeight(level?.you ?? 0) * 100)}%` }} />
-        <span title="Them" className={styles.them} style={{ height: `${Math.max(12, meterHeight(level?.them ?? 0) * 100)}%` }} />
+        {/* The notetaker hears the meeting, you included: one meter. */}
+        {!status?.notetaker && <span title="You" style={{ height: `${Math.max(12, meterHeight(level?.you ?? 0) * 100)}%` }} />}
+        <span title={status?.notetaker ? "The meeting" : "Them"} className={styles.them} style={{ height: `${Math.max(12, meterHeight(level?.them ?? 0) * 100)}%` }} />
       </span>
       <button
         type="button"
@@ -63,7 +64,7 @@ export default function RecordPill({ onStart }: { onStart: () => void }) {
   );
 }
 
-/** The notetaker beside the recording (D-096): where it is, in a word; a click shows its window. */
+/** The notetaker recording the meeting (D-096): where it is, in a word; a click shows its window. */
 function Notetaker({ status }: { status: NotetakerStatus }) {
   const where = status.platform === "meet" ? "Meet" : "Teams";
   const word =

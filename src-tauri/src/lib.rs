@@ -84,7 +84,6 @@ mod recorder {
     pub mod mixer;
     pub mod saver;
     pub mod session;
-    pub mod splice;
     pub mod system_tap;
     pub mod voice_sample;
 }

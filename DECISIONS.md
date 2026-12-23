@@ -91,47 +91,44 @@ _2026-11-02_
 
 ---
 
-## D-096 — The companion notetaker: a bot that goes with the owner into a Google Meet or Teams meeting
-_2026-12-22_
+## D-096 — The notetaker: a bot that records a Google Meet or Teams meeting for the owner, from this Mac
+_2026-12-22, revised 2026-12-23 before release_
 
-**Context** (the owner's ask, 2026-12-22, refined twice): an option, when starting a recording, to send a bot into the online meeting "like tl;dv" — for the case where the owner attends the online meeting on this open laptop and wants the speakers known better and a better recording. Teams and Google Meet first, for meetings attended in the web version or the desktop app; the experience: put the meeting link into New Dawn and the notetaker joins. `docs/plan-bot.md` holds the research and the plan.
+**Context** (the owner's ask, 2026-12-22, refined three times): an option, when starting a recording, to send a bot into the online meeting "like tl;dv" — for when the owner attends an online meeting on this open laptop and wants the speakers known better and a better recording. Teams and Google Meet first, attended in the web version or the desktop app; the experience: put the meeting link into New Dawn and the notetaker joins. Then (2026-12-23): "if I send the notetaker, it records on its own … if not, it's a normal recording on the Mac. Don't mix" — and no video for now. `docs/plan-bot.md` holds the research and the first plan.
 
 **Research** (2026-12-22): a tl;dv-style bot is a cloud service (it joins while the laptop is off), and so is every bot API (Recall.ai and others), so those are ruled out by "nothing leaves the Mac". Platforms now screen bots: Meet's suspected-bot lobby (2026) and Teams' "Suspected threats" both mean the host admits the notetaker. The Meet Media API shuts on 15 Jan 2027. Zoom needs a reviewed app and OBF/ZAK tokens since 2 Mar 2026, and guest web joins hit reCAPTCHA. The maintained open-source bots (Vexa, screenapp) use headful Chrome, an `RTCPeerConnection` hook, and captions or speaking marks for names.
 
-**Decision — what it is**: a **companion**. The Mac records exactly as before (microphone + call audio, D-051), and the notetaker adds to it: if it isn't admitted, is removed or a page changes, nothing is lost. The Start dialog takes an optional **Meeting link**:
-- a Google Meet or Teams link sends the notetaker, named "<owner>'s notetaker · New Dawn";
-- a Zoom link says it is recorded on this Mac;
-- anything else asks for a Meet or Teams link.
+**Decision — either the notetaker or the Mac, never both**: the Start dialog takes an optional **Meeting link**.
+- A Google Meet or Teams link sends the notetaker, named "<owner>'s notetaker · New Dawn", and **the notetaker is the recording**: New Dawn opens neither the microphone nor the call's audio (no permission asked) and writes the meeting's WAV from what the notetaker hears — everyone, the owner included, as the meeting sends them.
+- No link: the Mac records exactly as before (microphone + call audio, D-051). A Zoom link says it is recorded on this Mac; anything else asks for a Meet or Teams link. Live has no link (it listens on this Mac).
+- First built as a companion beside the Mac's recording (the call's channel spliced from the notetaker's audio around the owner's microphone); the owner chose the simpler model before release, and the splice is gone.
+- The cost, accepted: nothing is recorded until someone lets the notetaker in, or after it is removed; the owner's voice is recorded as the meeting carries it; "microphone = the owner" no longer separates them — their recorded voice (D-095) and the name the platform shows for them do.
 
-The notetaker always joins through its own browser, so the owner may attend in the Teams desktop app or in a browser. The record pill shows "Notetaker joining · waiting to be let in · in · N · left", and a click brings its window forward.
+The notetaker always joins through its own browser, so the owner may attend in the Teams desktop app or in a browser. The record pill shows "Notetaker joining · waiting to be let in · in · N · left", one level meter (the meeting), and the time recorded; a click brings its window forward.
 
 **Decision — how**:
-- `kernel/bot/cdp.rs` launches the **installed Google Chrome** with its own profile (`<data>/notetaker/profile`) and drives it over the DevTools protocol through a **pipe** (`--remote-debugging-pipe`: fds 3/4 — no port, nothing else on the Mac can talk to it).
-- The window is minimised and the sound muted. The fake camera and microphone are a black frame and a second of silence, so the notetaker never beeps or shows a test pattern even if a step fails.
+- `kernel/bot/cdp.rs` launches the **installed Google Chrome** with its own profile (`<data>/notetaker/profile`) and drives it over the DevTools protocol through a **pipe** (`--remote-debugging-pipe`: fds 3/4 — no port, nothing else on the Mac can talk to it). A missing Chrome is refused before the meeting is created.
+- The window is minimised and the sound muted. The fake camera and microphone are a black frame and a second of silence, so the notetaker never beeps or shows a test pattern even if a step fails. It never touches the Mac's microphone or speakers.
 - `resources/bot/capture.js` runs in every page first: an `RTCPeerConnection` subclass sends each remote audio track into one Web Audio graph at 16 kHz, and the frames reach New Dawn through a DevTools binding, stamped with wall-clock time.
 - `meet.js` / `teams.js` do the platform's steps: the "use the app" page, the name, camera and microphone off, Ask to join / Join now, the lobby, admitted, denied, ended. Teams captions are turned on from More. They report who is in (tiles, the roster) and who speaks: Meet's speaking marks on tiles, Teams' caption authors and speaking outline. Meet also gets the bilingual consent message in the chat. Each step fails soft and logs.
-- `kernel/bot/session.rs` turns the page's messages into the notetaker's state and `notetaker.wav`, placed on the **recording's clock**: the mixer now publishes it, and pauses are honoured.
-- It also writes `notetaker.json`: platform, link, when it was in, participants, and the speaking timeline.
-- It leaves after 60 s alone or 10 minutes unadmitted, and with Stop.
-
-**Decision — the recording** (`recorder/splice.rs`, at Stop):
-- The call's channel becomes the notetaker's audio while it was in, **except where the owner's microphone hears them speaking** (20 ms energy frames, 0.1 s before to 0.9 s after: the platform sends the owner's voice to the notetaker up to ~0.6 s late).
-- There, and wherever the notetaker wasn't in, it stays the Mac's own call audio, which never holds the owner's voice.
-- So "microphone = the owner, call = everyone else" holds, and everything downstream (transcription, Live, voices, summary) is unchanged. The notetaker's file goes once spliced.
+- `kernel/bot/session.rs` turns the page's messages into the notetaker's state and the recording's WAV, on **its own clock**: it runs only while the notetaker is in the meeting and the recording isn't paused, so the lobby and pauses aren't in the file and the pill counts what is recorded. It also writes `notetaker.json` beside it: platform, link, participants, and the speaking timeline.
+- It leaves with Stop; after 60 s alone and hearing nothing, once others were there; after 10 minutes not let in, or in with nobody else. **When it leaves, the recording stops** and is transcribed as usual. If it never got in, nothing was recorded: the meeting is discarded and a notification says why.
+- After Stop the WAV is transcribed like an imported recording (one channel), and the voices are found as in a room (D-094, D-095).
 
 **Decision — names**:
-- After the voices are found, each call voice takes the name the platform showed speaking for most of its talk: at least a third of it, and half again the next name. Each name goes to one voice; the owner's own name never goes to a call voice.
-- It is matched in People by name or alias, or added there, and saved as recognised with no voice score. The card shows "Named in the meeting".
-- The owner's naming and the owner's own voice win over it.
+- After the voices are found, each voice takes the name the platform showed speaking for most of its talk: at least a third of it, and half again the next name. Each name goes to one voice.
+- The owner's own name (Settings → Your name, as Meet or Teams shows it) makes that voice the owner's — unless their recorded voice already claimed one. Any other name is matched in People by name or alias, or added there. Both are saved as recognised with no voice score; the card shows "Named in the meeting".
+- The owner's naming wins over it.
 
-**Rules**: rule 3 gains its second exception (above), and `check-localhost-only.sh` allow-lists `kernel/bot/session.rs`. D-005 becomes "the Mac always records; a companion notetaker on this Mac when the owner sends one".
+**Rules**: rule 3 gains its second exception (above), and `check-localhost-only.sh` allow-lists `kernel/bot/session.rs`. D-005 becomes "the Mac records — or, when the owner sends one, a notetaker on this Mac records the meeting".
 
 **Verified so far**:
 - Chrome over the pipe captures a WebRTC call at 16 kHz, muted and minimised.
-- The notetaker goes through a pretend Meet page and a pretend Teams page shaped like the real ones: lobby, admitted, participants, speaking timeline, Teams caption authors, audio, leave.
+- The notetaker goes through a pretend Meet page and a pretend Teams page shaped like the real ones: lobby, admitted, participants, speaking timeline, Teams caption authors, the recording (only the time it was in), leave.
+- Killing New Dawn outright takes its Chrome with it.
 - Not yet verified: real Google Meet and Teams meetings.
 
-**Means for future work**: selectors drift; the scripts are one file per platform, and the live test calibrates them (Meet's speaking marks are obfuscated classes). Meet captions are a candidate for names if the tile marks prove weak. Zoom stays the Mac's recording until Zoom offers a local route.
+**Means for future work**: selectors drift; the scripts are one file per platform, and the live test calibrates them (Meet's speaking marks are obfuscated classes). Meet captions are a candidate for names if the tile marks prove weak. Video (the notetaker's view, e.g. shared slides) is possible from the same Chrome and was set aside by the owner. Zoom stays the Mac's recording until Zoom offers a local route.
 
 ---
 

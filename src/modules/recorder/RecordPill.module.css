@@ -76,7 +76,7 @@ button.pill:hover { background: var(--surface); }
 }
 
 
-/* The notetaker beside the recording (D-096). */
+/* The notetaker recording the meeting (D-096). */
 .notetaker {
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);

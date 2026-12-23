@@ -39,6 +39,8 @@ export function useRecorderSync() {
   useEffect(() => {
     const unlisten = events.recorderStatusChanged.listen(({ payload }) => {
       queryClient.setQueryData(STATUS_KEY, payload);
+      // A recording can end by itself (the notetaker left the meeting): its meeting changed.
+      if (payload.phase === "idle") for (const key of ["meetings", "meeting"]) void queryClient.invalidateQueries({ queryKey: [key] });
       if (payload.live?.quick && payload.workspace_slug) queryClient.setQueryData<QuickSession>(LAST_QUICK_KEY, { slug: payload.workspace_slug, live: payload.live, failed: false });
       else if (!payload.live && !payload.meeting_id) void queryClient.invalidateQueries({ queryKey: LAST_QUICK_KEY });
     });
@@ -79,7 +81,7 @@ export interface StartRecordingInput {
   save?: boolean;
   /** Live only: which way it translates (default Tiếng Việt → English). */
   direction?: LiveDirection;
-  /** A Google Meet or Teams link: a notetaker joins beside the recording (D-096). */
+  /** A Google Meet or Teams link: a notetaker joins that meeting and records it (D-096). */
   notetaker?: string | null;
 }
 

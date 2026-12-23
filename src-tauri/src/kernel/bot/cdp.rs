@@ -55,12 +55,7 @@ impl Browser {
     /// Starts Chrome with `profile` as its data folder and `args` added; its events come on the
     /// returned channel. Err when Chrome isn't installed.
     pub fn launch(profile: &Path, args: &[String]) -> Result<(Self, mpsc::Receiver<Event>)> {
-        if !Path::new(CHROME).exists() {
-            bail!(crate::error::AppError::new(
-                "chrome_missing",
-                "The notetaker uses Google Chrome, which isn't installed in Applications"
-            ));
-        }
+        installed()?;
         std::fs::create_dir_all(profile)?;
         let (to_chrome_read, to_chrome_write) = std::io::pipe()?;
         let (from_chrome_read, from_chrome_write) = std::io::pipe()?;
@@ -166,7 +161,13 @@ fn read(pipe: std::io::PipeReader, waiting: &Waiting, events: &mpsc::Sender<Even
             if let Some(tx) = waiting.lock().unwrap_or_else(PoisonError::into_inner).remove(&id) {
                 let _ = tx.send(answer);
             }
-        } else if let Some(method) = message.get("method").and_then(Value::as_str) {
+        } else if let Some(method) = message
+            .get("method")
+            .and_then(Value::as_str)
+            // Only what New Dawn reads: the page's messages, and its page going away. The rest
+            // (console, page and network events) would only fill the queue.
+            .filter(|m| matches!(*m, "Runtime.bindingCalled" | "Target.detachedFromTarget"))
+        {
             let event = Event {
                 method: method.to_owned(),
                 params: message.get("params").cloned().unwrap_or(Value::Null),
@@ -186,6 +187,17 @@ fn read(pipe: std::io::PipeReader, waiting: &Waiting, events: &mpsc::Sender<Even
     }
     // Chrome is gone: whoever waits hears so.
     waiting.lock().unwrap_or_else(PoisonError::into_inner).clear();
+}
+
+/// Err when Google Chrome isn't installed in Applications.
+pub fn installed() -> Result<()> {
+    if !Path::new(CHROME).exists() {
+        bail!(crate::error::AppError::new(
+            "chrome_missing",
+            "The notetaker uses Google Chrome, which isn't installed in Applications"
+        ));
+    }
+    Ok(())
 }
 
 /// The notetaker's Chrome profile folder.

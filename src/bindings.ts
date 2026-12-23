@@ -5203,7 +5203,10 @@ export type StartRequest_Deserialize = {
 	/**  A presentation by one main presenter (else a discussion), D-038. */
 	presenter?: string | null,
 	presentation: boolean,
-	/**  A Google Meet or Teams link: a notetaker joins that meeting beside the recording (D-096). */
+	/**
+	 *  A Google Meet or Teams link: a notetaker joins that meeting and records it — this Mac's
+	 *  microphone and sound play no part (D-096).
+	 */
 	notetaker?: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
@@ -5220,7 +5223,10 @@ export type StartRequest_Serialize = {
 	/**  A presentation by one main presenter (else a discussion), D-038. */
 	presenter: string | null,
 	presentation: boolean,
-	/**  A Google Meet or Teams link: a notetaker joins that meeting beside the recording (D-096). */
+	/**
+	 *  A Google Meet or Teams link: a notetaker joins that meeting and records it — this Mac's
+	 *  microphone and sound play no part (D-096).
+	 */
 	notetaker: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,

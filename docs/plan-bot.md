@@ -2,6 +2,8 @@
 
 _2026-12-22 · revised twice after the owner's notes · status: built in the dev app (0.13.0), verified on pretend Meet and Teams pages; waiting for a live test on real meetings before release · D-096 (and a change to D-005 and rule 3)_
 
+> **Superseded in part (2026-12-23, the owner: "if I send the notetaker, it records on its own … don't mix"; no video for now).** A link now means **the notetaker is the recording**: the Mac's microphone and call audio aren't opened, the meeting's WAV is what the notetaker hears (the owner included), and the recording stops when it leaves. The companion model below — the Mac recording beside it and the spliced call channel — was built, then removed before release. D-096 is the record of what shipped; the research and the platform steps below still hold.
+
 **Owner's direction (2026-12-22):** Teams and Google Meet first, for meetings you attend in the web version or the desktop app; the experience is "I put the meeting link into New Dawn and the notetaker joins". The notetaker always joins through its own browser (the web client), so how *you* attend — Teams desktop app, Teams or Meet in a browser — doesn't matter. Defaults taken for §7: yes; installed Chrome; Zoom stays today's recording; "<your first name>'s notetaker · New Dawn" with the bilingual message; optional sign-in later; the link is pasted (or found on the clipboard), no browser-tab reading.
 
 ## 1. The use case

@@ -39,9 +39,10 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
   const [presentation, setPresentation] = useState(() => live && remembered(FORMAT_KEY, FORMATS) === "presentation");
   const [presenter, setPresenter] = useState("");
   const [typeId, setTypeId] = useState("");
-  // A Meet or Teams link sends the notetaker beside the recording (D-096).
+  // A Meet or Teams link sends a notetaker that records the meeting itself (D-096); Live listens
+  // on this Mac, so it has no link.
   const [link, setLink] = useState("");
-  const platform = linkPlatform(link);
+  const platform = live ? null : linkPlatform(link);
   const notetaker = platform === "meet" || platform === "teams";
   // Nothing is saved: no meeting, so no title or meeting type either.
   const quick = live && keep === "quick";
@@ -73,7 +74,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
         live,
         save: !quick,
         direction,
-        notetaker: !quick && notetaker ? link.trim() : null,
+        notetaker: notetaker ? link.trim() : null,
       },
       {
         onSuccess: () => {
@@ -103,7 +104,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
           {live ? "Start live translation" : "New recording"}
         </h2>
 
-        {!quick && (
+        {!live && (
           <label className="field">
             <span className="fieldLabel">Meeting link (optional)</span>
             <input
@@ -115,13 +116,13 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
               onChange={(e) => setLink(e.target.value)}
             />
             <span className="fieldHint">
-              {platform === "meet" || platform === "teams"
-                ? `A notetaker joins this ${platform === "meet" ? "Google Meet" : "Teams"} meeting beside your recording — admit it when it asks. It hears everyone clearly and knows who speaks; nothing leaves this Mac.`
+              {notetaker
+                ? `A notetaker joins this ${platform === "meet" ? "Google Meet" : "Teams"} meeting and records it — admit it when it asks. It hears everyone, you included, as the meeting does, and knows who speaks.`
                 : platform === "zoom"
                   ? "Zoom: recorded on this Mac, without a notetaker."
                   : platform === "other"
                     ? "Paste a Google Meet or Teams meeting link."
-                    : "With a link, a notetaker joins the meeting beside your recording, to know who speaks."}
+                    : "With a link, a notetaker joins the meeting and records it for you. Without one, this Mac records."}
             </span>
           </label>
         )}
@@ -167,7 +168,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
 
         {!live && <LanguageField id="record-language" value={language} onChange={setLanguage} />}
 
-        {micBlocked ? (
+        {micBlocked && !notetaker ? (
           <div className={styles.notice}>
             <p>New Dawn can't use the microphone.</p>
             <button type="button" className="btn btnSecondary btnCompact" onClick={() => openPrivacySettings(false)}>
@@ -178,12 +179,12 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
           <p className="fieldHint">
             {!live
               ? notetaker
-                ? "Records your microphone and the call's audio from this Mac, and sends the notetaker in."
+                ? "Your microphone and speakers aren't used: the notetaker records from its own Chrome on this Mac, from when it's let in until it leaves or you stop."
                 : "Records your microphone and the call's audio from this Mac — no bot joins. Use headphones for a clean recording."
               : `Writes down what's said and translates each line as people speak — from your microphone and the call, all on this Mac. ${
                   quick ? "Nothing is recorded or saved." : "Saved as a meeting: the recording, its transcript and translation, and a summary."
                 }`}
-            {mic.data === "not_determined" && " macOS will ask for microphone access."}
+            {mic.data === "not_determined" && !notetaker && " macOS will ask for microphone access."}
           </p>
         )}
 
@@ -196,11 +197,11 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
           <button
             type="button"
             className="btn btnRecord"
-            disabled={!slug || (!quick && !title.trim()) || micBlocked || start.isPending || platform === "other"}
+            disabled={!slug || (!quick && !title.trim()) || (micBlocked && !notetaker) || start.isPending || platform === "other"}
             onClick={submit}
           >
             <span className="recordDot" />
-            {start.isPending ? "Starting…" : live ? "Start live translation" : "Start recording"}
+            {start.isPending ? "Starting…" : live ? "Start live translation" : notetaker ? "Send the notetaker" : "Start recording"}
           </button>
         </div>
       </div>

@@ -4,7 +4,9 @@
 //! queues transcription. A live session (D-041) also feeds the live worker, which writes the
 //! transcript as people speak; its Stop marks the meeting `transcribed` instead. A quick
 //! translation (a live session that isn't saved) has no meeting, no folder and no WAV: its lines
-//! stay in memory (`live::LiveLines`) and Stop only lets the worker finish.
+//! stay in memory (`live::LiveLines`) and Stop only lets the worker finish. A recording with a
+//! notetaker (D-096) is the notetaker's: no microphone, no tap — it writes the WAV from the
+//! meeting itself, and the recording ends when it leaves.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +30,7 @@ use crate::kernel::ai::live::{
     self, LiveDirection, LiveHandle, LiveLines, LiveMeeting, LiveStatus, Window,
 };
 use crate::kernel::ai::whisper::Language;
-use crate::kernel::bot::session::{Notetaker, NotetakerStatus, Platform};
+use crate::kernel::bot::session::{Notetaker, NotetakerState, NotetakerStatus, Platform};
 use crate::kernel::hub::WorkspaceHub;
 use crate::kernel::notify;
 use crate::kernel::permissions::{self, PermissionState};
@@ -87,7 +89,8 @@ pub struct StartRequest {
     /// A presentation by one main presenter (else a discussion), D-038.
     pub presenter: Option<String>,
     pub presentation: bool,
-    /// A Google Meet or Teams link: a notetaker joins that meeting beside the recording (D-096).
+    /// A Google Meet or Teams link: a notetaker joins that meeting and records it — this Mac's
+    /// microphone and sound play no part (D-096).
     pub notetaker: Option<String>,
     /// Transcribe and translate as people speak (D-041), the way `direction` says.
     pub live: bool,
@@ -110,10 +113,15 @@ struct Active {
     stopping: bool,
     live: Option<LiveHandle>,
     notetaker: Option<Notetaker>,
+    /// The notetaker as it was when Stop took it to leave: the pill keeps showing it.
+    parting: Option<NotetakerStatus>,
 }
 
 impl Active {
     fn elapsed(&self) -> Duration {
+        if self.notetaker.is_some() || self.parting.is_some() {
+            return Duration::from_millis(self.shared.recorded_ms.load(Ordering::Relaxed));
+        }
         let paused_now = self.paused_since.map(|t| t.elapsed()).unwrap_or_default();
         self.started
             .elapsed()
@@ -151,7 +159,11 @@ impl Active {
             elapsed_ms: self.elapsed().as_millis() as u32,
             system_audio,
             live,
-            notetaker: self.notetaker.as_ref().map(Notetaker::status),
+            notetaker: self
+                .notetaker
+                .as_ref()
+                .map(Notetaker::status)
+                .or_else(|| self.parting.clone()),
         }
     }
 
@@ -207,12 +219,19 @@ impl Recorder {
         self.lock().as_ref().is_some_and(Active::show_notetaker)
     }
 
-    /// App exit: stop capture and finalise the WAV; the meeting is settled at next launch.
+    /// App exit: stop capture (or let the notetaker leave) and finalise the WAV; the meeting is
+    /// settled at next launch.
     pub fn shutdown(&self) {
         let active = self.lock().take();
         if let Some(mut active) = active {
             if let Some(live) = &active.live {
                 live.cancel();
+            }
+            if let Some(notetaker) = active.notetaker.take() {
+                let _ = tauri::async_runtime::block_on(tokio::time::timeout(
+                    Duration::from_secs(8),
+                    notetaker.finish(),
+                ));
             }
             let _ = active.stop.send(());
             if let Some(handle) = active.capture.take() {
@@ -245,9 +264,9 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
         .filter(|l| !l.is_empty())
         .map(str::to_owned);
     if let Some(link) = &notetaker_link {
-        if !request.save {
+        if request.live {
             bail!(AppError::invalid(
-                "A quick translation keeps nothing — save the session to send the notetaker"
+                "Live translation listens on this Mac — start it without a meeting link"
             ));
         }
         Platform::of(link)?;
@@ -256,12 +275,15 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
     if title.is_empty() && request.save {
         bail!(AppError::invalid("Title is required"));
     }
-    match permissions::request_microphone().await? {
-        PermissionState::Granted => {}
-        _ => bail!(AppError::new(
-            "microphone_denied",
-            "New Dawn needs microphone access (System Settings → Privacy & Security → Microphone)"
-        )),
+    // The notetaker hears the meeting itself: no microphone.
+    if notetaker_link.is_none() {
+        match permissions::request_microphone().await? {
+            PermissionState::Granted => {}
+            _ => bail!(AppError::new(
+                "microphone_denied",
+                "New Dawn needs microphone access (System Settings → Privacy & Security → Microphone)"
+            )),
+        }
     }
 
     let hub = app.state::<WorkspaceHub>();
@@ -337,57 +359,54 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
 
     let shared = Arc::new(Shared::default());
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<bool>>();
     let wav = saved.as_ref().map(|(_, folder)| folder.join("audio.wav"));
-    let capture = spawn_capture(wav, shared.clone(), stop_rx, ready_tx, live_tx);
-    let ready = tokio::task::spawn_blocking(move || {
-        ready_rx
-            .recv()
-            .map_err(|_| anyhow!("capture thread exited"))
-    })
-    .await
-    .map_err(anyhow::Error::from)
-    .and_then(|r| r)
-    .and_then(|r| r);
-    let tap_available = match ready {
-        Ok(tap) => tap,
-        Err(err) => {
-            let _ = tokio::task::spawn_blocking(move || capture.join()).await;
-            if let Some((meeting, folder)) = &saved {
-                meetings::delete(&pool, &meeting.id).await.ok();
-                tokio::fs::remove_dir_all(folder).await.ok();
-            }
-            return Err(err);
-        }
-    };
-    // Started: only now do the last quick translation and its lines go.
-    app.state::<LiveLines>().start(quick);
-    // The notetaker joins beside the recording; the recording never waits for it (D-096).
-    let notetaker = match (&notetaker_link, &saved) {
-        (Some(link), Some((_, folder))) => {
+    let (capture, notetaker, tap_available) = match (&notetaker_link, wav) {
+        // The notetaker records the meeting from its own Chrome (D-096).
+        (Some(link), Some(wav)) => {
             let owner = crate::kernel::profile::get(&hub).await.map(|p| p.name).unwrap_or_default();
             let (name, message) = crate::kernel::bot::introduce(&owner);
             let sent = crate::kernel::storage::data_dir(app)
                 .map_err(anyhow::Error::from)
-                .and_then(|dir| Notetaker::start(&dir, link, &name, &message, folder, shared.clone()));
+                .and_then(|dir| Notetaker::start(&dir, link, &name, &message, &wav, shared.clone()));
             match sent {
-                Ok(notetaker) => Some(notetaker),
+                Ok(notetaker) => (None, Some(notetaker), true),
                 Err(err) => {
-                    tracing::warn!("the notetaker couldn't start: {err:#}");
-                    notify::show(app, "The notetaker couldn't start", &format!("{err:#} — recording on this Mac"));
-                    None
+                    discard(&pool, saved.as_ref().map(|(meeting, _)| meeting)).await;
+                    return Err(err);
                 }
             }
         }
-        _ => None,
+        (_, wav) => {
+            let (ready_tx, ready_rx) = mpsc::channel::<Result<bool>>();
+            let capture = spawn_capture(wav, shared.clone(), stop_rx, ready_tx, live_tx);
+            let ready = tokio::task::spawn_blocking(move || {
+                ready_rx
+                    .recv()
+                    .map_err(|_| anyhow!("capture thread exited"))
+            })
+            .await
+            .map_err(anyhow::Error::from)
+            .and_then(|r| r)
+            .and_then(|r| r);
+            match ready {
+                Ok(tap) => (Some(capture), None, tap),
+                Err(err) => {
+                    let _ = tokio::task::spawn_blocking(move || capture.join()).await;
+                    discard(&pool, saved.as_ref().map(|(meeting, _)| meeting)).await;
+                    return Err(err);
+                }
+            }
+        }
     };
+    // Started: only now do the last quick translation and its lines go.
+    app.state::<LiveLines>().start(quick);
 
     let active = Active {
         slug: request.slug,
         meeting_id: id,
         shared,
         stop: stop_tx,
-        capture: Some(capture),
+        capture,
         started: Instant::now(),
         paused_since: None,
         paused_total: Duration::ZERO,
@@ -395,6 +414,7 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
         stopping: false,
         live,
         notetaker,
+        parting: None,
     };
     let status = active.status();
     *app.state::<Recorder>().lock() = Some(active);
@@ -442,6 +462,7 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
             bail!(AppError::invalid("Already stopping"));
         }
         active.stopping = true;
+        active.parting = active.notetaker.as_ref().map(Notetaker::status);
         let _ = RecorderStatusChanged(active.status()).emit(app);
         (
             active.slug.clone(),
@@ -453,8 +474,11 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
             active.notetaker.take(),
         )
     };
-    // The notetaker leaves while the recording closes; what it heard is kept (D-096).
-    let notetaker = notetaker.map(|n| tauri::async_runtime::spawn(n.finish()));
+    // The notetaker leaves the meeting and closes its recording (D-096).
+    let notetaker = match notetaker {
+        Some(notetaker) => Some(notetaker.finish().await),
+        None => None,
+    };
     let _ = stop.send(());
     let joined: Result<u64> = match capture {
         Some(handle) => match tokio::time::timeout(
@@ -500,9 +524,33 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
         return Ok(None);
     };
     let pool = app.state::<WorkspaceHub>().pool(&slug)?;
-    let samples = match joined {
-        Ok(samples) => samples,
-        Err(err) => {
+    let samples = match (notetaker, joined) {
+        (Some(report), _) => {
+            let meeting = meetings::get(&pool, &meeting_id).await?;
+            let never_in = shared.recorded_ms.load(Ordering::Relaxed) == 0;
+            match repair_file(meeting.audio_path.clone()).await {
+                Ok(samples) if samples > 0 => samples,
+                // Never in the meeting: nothing could be recorded, so there's no meeting to keep.
+                _ if never_in => {
+                    discard(&pool, Some(&meeting)).await;
+                    let why = report.reason.unwrap_or_else(|| "It wasn't let into the meeting".into());
+                    notify::show(app, "The notetaker recorded nothing", &why);
+                    return Ok(None);
+                }
+                // In, yet its recording is empty or unreadable: kept (with what it saw) as failed.
+                other => {
+                    meetings::set_status(&pool, &meeting_id, MeetingStatus::Failed).await?;
+                    let why = match other {
+                        Err(err) => format!("{err:#}"),
+                        Ok(_) => report.reason.unwrap_or_else(|| "It heard no audio".into()),
+                    };
+                    notify::show(app, "The notetaker's recording failed", &why);
+                    return Ok(Some(meetings::get(&pool, &meeting_id).await?));
+                }
+            }
+        }
+        (None, Ok(samples)) => samples,
+        (None, Err(err)) => {
             // The WAV checkpoints every 2 s, so repair what is on disk rather than lose the call.
             tracing::warn!("recorder ended with an error: {err:#}");
             let meeting = meetings::get(&pool, &meeting_id).await?;
@@ -518,18 +566,6 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
         }
     };
     let duration_ms = saver::duration_ms(samples);
-    if let Some(notetaker) = notetaker {
-        let joined = notetaker.await.map(|r| r.joined).unwrap_or_default();
-        let audio = meetings::get(&pool, &meeting_id).await?.audio_path;
-        if let Some(folder) = audio.as_deref().map(Path::new).and_then(Path::parent) {
-            let folder = folder.to_owned();
-            match tokio::task::spawn_blocking(move || super::splice::splice(&folder, &joined)).await? {
-                Ok(true) => tracing::info!("the call's channel now has the notetaker's audio"),
-                Ok(false) => {}
-                Err(err) => tracing::warn!("couldn't use the notetaker's audio: {err:#}"),
-            }
-        }
-    }
     if let Some(complete) = live_done {
         meetings::finish_recording(&pool, &meeting_id, duration_ms, MeetingStatus::Transcribed)
             .await?;
@@ -625,13 +661,22 @@ pub async fn recover(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
+/// A meeting whose recording never was: the meeting and its folder go.
+async fn discard(pool: &SqlitePool, meeting: Option<&Meeting>) {
+    let Some(meeting) = meeting else {
+        return;
+    };
+    meetings::delete(pool, &meeting.id).await.ok();
+    if let Some(folder) = meeting.audio_path.as_deref().map(Path::new).and_then(Path::parent) {
+        tokio::fs::remove_dir_all(folder).await.ok();
+    }
+}
+
 async fn repair_file(path: Option<String>) -> Result<u64> {
     let path = path.context("meeting has no audio file")?;
     tokio::task::spawn_blocking(move || {
         // The microphone and call files beside it are cut at the same moment (best effort).
         if let Some(folder) = Path::new(&path).parent() {
-            // A notetaker's audio the quit didn't splice: the Mac's call audio stands (D-096).
-            let _ = std::fs::remove_file(folder.join(crate::kernel::bot::session::AUDIO));
             for (name, _) in meetings::CHANNELS {
                 let channel = folder.join(format!("{name}.wav"));
                 if channel.exists() {
@@ -747,6 +792,19 @@ fn spawn_meter(app: AppHandle) {
             let Some(((you, them), status)) = snapshot else {
                 break;
             };
+            // The notetaker left the meeting (it ended, everyone left, nobody let it in): so
+            // does the recording (D-096).
+            if status.notetaker.as_ref().is_some_and(|n| n.state == NotetakerState::Left)
+                && status.phase != RecorderPhase::Stopping
+            {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(err) = stop(&app).await {
+                        tracing::warn!("could not end the notetaker's recording: {err:#}");
+                    }
+                });
+                break;
+            }
             // A quick translation whose live worker failed records nothing (no WAV): end it rather
             // than keep the microphone open. Its lines stay in `live_lines`.
             if status.meeting_id.is_none()
