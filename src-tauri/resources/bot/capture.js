@@ -46,12 +46,20 @@
     tracks.add(track.id);
     start();
     if (ctx.state === "suspended") ctx.resume();
-    const source = ctx.createMediaStreamSource(new MediaStream([track]));
+    const stream = new MediaStream([track]);
+    // Chrome hands Web Audio silence for a remote call track unless the track also plays in a
+    // media element: a muted one, never attached to the page, is enough.
+    const element = new Audio();
+    element.muted = true;
+    element.srcObject = stream;
+    element.play().catch(() => {});
+    const source = ctx.createMediaStreamSource(stream);
     source.connect(sink);
     track.addEventListener("ended", () => {
       try {
         source.disconnect();
       } catch (e) {}
+      element.srcObject = null;
       tracks.delete(track.id);
     });
     send({ t: "track", n: tracks.size });

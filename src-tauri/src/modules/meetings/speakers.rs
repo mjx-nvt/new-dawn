@@ -612,13 +612,18 @@ async fn shown_people(
             continue;
         };
         // The owner, as the meeting shows them (the notetaker hears them as one of the call).
-        if !owner.is_empty() && people::fold(&name) == people::fold(&owner) {
+        if same_name(&name, &owner) {
             // One voice is theirs (two spellings of their name are still them).
             out.push((!owner_given).then(|| OWNER.into()));
             owner_given = true;
             continue;
         }
-        let id = match people::find(&everyone, &name) {
+        let found = people::find(&everyone, &name).or_else(|| {
+            everyone
+                .iter()
+                .find(|p| same_name(&p.name, &name) || p.aliases.iter().any(|a| same_name(a, &name)))
+        });
+        let id = match found {
             Some(p) => Some(p.id.clone()),
             None => match people::save(
                 pool,
@@ -646,6 +651,15 @@ async fn shown_people(
         out.push(id);
     }
     out
+}
+
+/// The same name however a meeting's app writes it — Teams shows Nguyễn Việt Tiến as
+/// "Tien, Nguyen Viet": the same words, in any order, accents and punctuation aside.
+fn same_name(a: &str, b: &str) -> bool {
+    let (mut a, mut b) = (people::words(a), people::words(b));
+    a.sort_unstable();
+    b.sort_unstable();
+    !a.is_empty() && a == b
 }
 
 /// Each voice's name as the platform showed it speaking: the name whose turns cover most of the
@@ -1704,6 +1718,14 @@ mod tests {
                 None => eprintln!("the owner isn't in this meeting"),
             }
         });
+    }
+
+    #[test]
+    fn a_name_is_the_same_in_any_order() {
+        assert!(same_name("Tien, Nguyen Viet", "Nguyễn Việt Tiến"));
+        assert!(same_name("Ryan Lee", "lee, ryan"));
+        assert!(!same_name("Nguyen Tien Dung", "Tien Nguyen"));
+        assert!(!same_name("", ""));
     }
 
     #[test]

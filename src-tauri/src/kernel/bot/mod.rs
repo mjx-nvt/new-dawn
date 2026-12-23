@@ -192,14 +192,15 @@ mod tests {
     #[test]
     #[ignore]
     fn notetaker_hears_a_webrtc_call() {
-        let page = r#"<!doctype html><audio id=a autoplay></audio><script>
+        // The page never plays the call itself (Teams doesn't either): the capture script must
+        // make Chrome hand Web Audio real sound anyway.
+        let page = r#"<!doctype html><script>
 (async () => {
   const ctx = new AudioContext(); const osc = ctx.createOscillator(); osc.frequency.value = 440;
   const dest = ctx.createMediaStreamDestination(); osc.connect(dest); osc.start();
   const a = new RTCPeerConnection(), b = new RTCPeerConnection();
   a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
   b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
-  b.ontrack = (e) => { document.getElementById('a').srcObject = e.streams[0]; };
   dest.stream.getTracks().forEach((t) => a.addTrack(t, dest.stream));
   const offer = await a.createOffer(); await a.setLocalDescription(offer); await b.setRemoteDescription(offer);
   const answer = await b.createAnswer(); await b.setLocalDescription(answer); await a.setRemoteDescription(answer);

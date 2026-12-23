@@ -301,6 +301,8 @@ impl Run {
                 if !clock.running() {
                     self.shared.heard(0.0);
                 }
+                #[cfg(test)]
+                tests::snapshot(&browser, &page, &self.wav).await;
                 let why = if waiting_since.is_some_and(|at| at.elapsed() > WAIT) {
                     Some(if inside { "Nobody else came" } else { "Nobody let it in" })
                 } else if alone_since.is_some_and(|at| at.elapsed() > ALONE) {
@@ -426,6 +428,7 @@ impl Run {
                     }
                 }
                 Some("log") => tracing::info!("notetaker: {}", said(&m["m"], 300).unwrap_or_default()),
+                Some("track") => tracing::info!("notetaker: hears {} audio tracks", m["n"].as_u64().unwrap_or(0)),
                 _ => {}
             }
         }
@@ -657,7 +660,7 @@ async function talk() {
     }
 
     /// Runs the notetaker on a pretend meeting `page` with `script` as the platform's steps for
-    /// 12 s, then Stop; what it brought back and the size of its audio file.
+    /// 16 s, then Stop; what it brought back and the size of its audio file.
     fn pretend(page: &str, platform: Platform, script: String) -> (Report, u64) {
         let dir = std::env::temp_dir().join(format!("newdawn-pretend-{platform:?}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -689,7 +692,7 @@ async function talk() {
             let (leave, leave_rx) = oneshot::channel();
             let (_show, show_rx) = mpsc::channel(1);
             let going = tauri::async_runtime::spawn(run.go(leave_rx, show_rx));
-            tokio::time::sleep(Duration::from_secs(12)).await;
+            tokio::time::sleep(Duration::from_secs(16)).await;
             eprintln!("status before Stop: {:?}", status.lock().unwrap());
             let _ = leave.send(());
             going.await.unwrap()
@@ -698,14 +701,14 @@ async function talk() {
         let recorded = shared.recorded_ms.load(Ordering::Relaxed);
         eprintln!("report: {}", serde_json::to_string(&report).unwrap());
         eprintln!("audio.wav: {:.1} s; recorded {:.1} s", (bytes.saturating_sub(44)) as f32 / 32_000.0, recorded as f32 / 1000.0);
-        // Only the time it was in the meeting (the pretend lobby takes 2 s of the 12).
-        assert!(recorded > 3_000 && recorded < 11_000, "recorded {recorded} ms");
+        // Only the time it was in the meeting (the pretend lobby takes 2 s of the 16).
+        assert!(recorded > 3_000 && recorded < 14_500, "recorded {recorded} ms");
         let _ = std::fs::remove_dir_all(dir);
         (report, bytes)
     }
 
     /// The same for Teams: the "use the app" page, the name, camera and microphone, the lobby,
-    /// captions turned on from More, caption rows with their authors, the speaking outline.
+    /// captions turned on from More, caption rows with their authors.
     #[test]
     #[ignore]
     fn notetaker_in_a_pretend_teams() {
@@ -743,8 +746,82 @@ async function talk() {
         let (report, bytes) = pretend(page, Platform::Teams, TEAMS.to_owned());
         assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
         assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee" && s.text.starts_with("line")), "captions with their author");
-        assert!(report.spoken.iter().any(|s| s.name == "Mai Tran" && s.text.is_empty()), "the speaking outline");
+        assert!(report.spoken.iter().any(|s| s.name == "Mai Tran"), "both authors");
+        // The tiles' speaking outline isn't read: on a real meeting it is drawn all the time.
+        assert!(report.spoken.iter().all(|s| !s.text.is_empty()), "captions only");
         assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
+    }
+
+    /// Test runs only: with `NEWDAWN_SHOTS` set, the notetaker's own page every 10 s, beside its
+    /// recording (to see what a real meeting's page showed it).
+    pub(super) async fn snapshot(browser: &Browser, page: &Page, wav: &Path) {
+        use std::sync::atomic::AtomicU64;
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        if std::env::var_os("NEWDAWN_SHOTS").is_none() {
+            return;
+        }
+        let now = wall_ms() as u64;
+        if now - LAST.load(Ordering::Relaxed) < 10_000 {
+            return;
+        }
+        LAST.store(now, Ordering::Relaxed);
+        if let Ok(shot) = browser.call(Some(&page.session), "Page.captureScreenshot", json!({ "format": "jpeg", "quality": 60 })).await {
+            use base64::Engine;
+            if let Some(bytes) = shot["data"].as_str().and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok()) {
+                let _ = std::fs::write(wav.with_file_name(format!("shot-{now}.jpg")), bytes);
+            }
+        }
+    }
+
+    /// A real meeting: `NEWDAWN_LINK=<link> NEWDAWN_OUT=<folder> cargo test live_notetaker --
+    /// --ignored --nocapture`. Runs until it leaves, `<folder>/stop` appears, or 20 minutes.
+    #[test]
+    #[ignore]
+    fn live_notetaker() {
+        let _ = tracing_subscriber::fmt().with_env_filter("info").with_test_writer().try_init();
+        let link = std::env::var("NEWDAWN_LINK").expect("NEWDAWN_LINK");
+        let out = PathBuf::from(std::env::var("NEWDAWN_OUT").expect("NEWDAWN_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
+        let (platform, url) = Platform::of(&link).unwrap();
+        let shared = Arc::new(Shared::default());
+        let status = Arc::new(Mutex::new(NotetakerStatus { platform, state: NotetakerState::Starting, people: 0, reason: None }));
+        let owner = std::env::var("NEWDAWN_OWNER").unwrap_or_else(|_| "Tien Nguyen".into());
+        let (name, message) = super::super::introduce(&owner);
+        let run = Run {
+            profile: out.join("profile"),
+            url,
+            scripts: [
+                format!("window.__ndConfig = {};", json!({ "name": name, "message": message })),
+                CAPTURE.to_owned(),
+                platform.script().to_owned(),
+            ],
+            wav: out.join("audio.wav"),
+            report: out.join(REPORT),
+            shared: shared.clone(),
+            status: status.clone(),
+            platform,
+        };
+        let report = tauri::async_runtime::block_on(async {
+            let (leave, leave_rx) = oneshot::channel();
+            let (_show, show_rx) = mpsc::channel(1);
+            let going = tauri::async_runtime::spawn(run.go(leave_rx, show_rx));
+            let started = Instant::now();
+            let mut last = String::new();
+            while !going.inner().is_finished() && !out.join("stop").exists() && started.elapsed() < Duration::from_secs(20 * 60) {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let s = status.lock().unwrap().clone();
+                let line = format!("{:?} people {} reason {:?}", s.state, s.people, s.reason);
+                if line != last {
+                    eprintln!("STATE {line}");
+                    last = line;
+                }
+                let (_, level) = shared.levels();
+                eprintln!("TICK recorded {:.1} s level {level:.4}", shared.recorded_ms.load(Ordering::Relaxed) as f32 / 1000.0);
+            }
+            let _ = leave.send(());
+            going.await.unwrap()
+        });
+        eprintln!("REPORT {}", serde_json::to_string(&report).unwrap());
     }
 
     #[test]

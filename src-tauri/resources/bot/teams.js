@@ -1,6 +1,6 @@
 // New Dawn's notetaker in Microsoft Teams (D-096): joins the meeting in the browser as a guest with
 // camera and microphone off, turns on live captions in its own view, and reports its state, who is
-// in, and who is speaking (captions' authors and the speaking outline). Selectors are the ones the
+// in, and who is speaking (the captions' authors). Selectors are the ones the
 // maintained open-source bots use (late 2026); each step fails soft and reports what it saw.
 (() => {
   if (window.top !== window || window.__ndTeams) return;
@@ -29,14 +29,16 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
   // Teams keeps Join disabled for names with other characters.
-  const guestName = (config.name || "New Dawn notetaker").replace(/[^\p{L}\p{N} \-'._@]/gu, "").trim();
+  const guestName = (config.name || "New Dawn notetaker")
+    .replace(/[^\p{L}\p{N} \-'._@]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   let state = "";
   let asked = false;
   let leaving = false;
   let captionTries = 0;
   let lastPeople = "";
-  let lastSpeaking = "";
   let rows = 0;
   const report = (s, why) => {
     if (s === state) return;
@@ -95,19 +97,8 @@
   const inCall = () => {
     captionsOn();
     captions();
-    // Who speaks: the outline around a video tile; the tile's data-tid is the person's name.
-    const now = [...document.querySelectorAll('[data-tid="voice-level-stream-outline"]')]
-      .filter((o) => {
-        const style = getComputedStyle(o);
-        return style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) > 0.1;
-      })
-      .map((o) => (o.closest("[data-stream-type][data-tid]") || {}).dataset?.tid || "")
-      .filter((n) => n && n !== guestName);
-    const speaking = [...new Set(now)].sort().join(",");
-    if (speaking !== lastSpeaking) {
-      lastSpeaking = speaking;
-      send({ t: "speaking", names: speaking ? speaking.split(",") : [] });
-    }
+    // Who speaks comes from the captions' authors: the tiles' speaking outline is drawn whether or
+    // not anyone speaks (measured on a real meeting, 2026-12-23).
     const roster = document.querySelector('button[data-tid*="roster" i]');
     const counted = roster ? Number(((roster.innerText || roster.getAttribute("aria-label") || "").match(/\d+/) || [])[0]) : 0;
     const alone = has("you're the only one here", "you’re the only one here", "waiting for others to join");
@@ -144,10 +135,16 @@
     click(labelled(/continue without audio or video/i));
     const name = document.querySelector('input[data-tid="prejoin-display-name-input"]') || document.querySelector('input[placeholder*="name" i]');
     if (name && !name.value) type(name, guestName);
+    if (!window.__ndSwitches && document.querySelector('[role="switch"], input[type="checkbox"]')) {
+      window.__ndSwitches = true;
+      log("switches " + [...document.querySelectorAll('[role="switch"], input[type="checkbox"]')]
+        .map((e) => [e.tagName, e.dataset.tid, e.getAttribute("aria-label"), e.getAttribute("aria-checked") ?? e.checked].join(":")).join(" | "));
+    }
     const camera = document.querySelector('input[data-tid="toggle-video"]');
     if (camera && camera.checked) click(camera);
+    // Checked = on (as the camera's).
     const mute = document.querySelector('input[data-tid="toggle-mute"]');
-    if (mute && !mute.checked) click(mute);
+    if (mute && mute.checked) click(mute);
     if (!asked) {
       const join = document.querySelector('[data-tid="prejoin-join-button"]') || labelled(/^join now$/i);
       if (join && (!name || name.value) && click(join)) {
