@@ -858,6 +858,10 @@ fn recognise(
 /// Each line's voice: the one that spoke longest during it. When the voices are the call's, the
 /// owner's microphone lines keep no voice (they are the owner's already).
 pub async fn assign(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
+    // The voices just saved name who was there (D-097).
+    if let Err(err) = crate::modules::meeting_people::refresh(pool, meeting_id).await {
+        tracing::warn!("couldn't note who is in meeting {meeting_id}: {err:#}");
+    }
     let voices: Vec<(String, String)> =
         sqlx::query_as("SELECT id, turns_json FROM meeting_speaker WHERE meeting_id = ?")
             .bind(meeting_id)
@@ -1124,6 +1128,10 @@ pub async fn name(
         },
     )
     .await;
+    // Who is in the meeting follows the names of its voices (D-097).
+    if let Err(err) = crate::modules::meeting_people::refresh(&pool, meeting_id).await {
+        tracing::warn!("couldn't note who is in meeting {meeting_id}: {err:#}");
+    }
     list(&pool, meeting_id).await
 }
 

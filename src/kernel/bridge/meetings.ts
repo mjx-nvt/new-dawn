@@ -166,13 +166,15 @@ export interface ImportAudioInput {
   /** One main presenter (else a discussion), and their name if the audio may not say it. */
   presentation: boolean;
   presenter: string | null;
+  /** What it is about (D-097). */
+  tagId: string | null;
 }
 
 export function useImportAudio() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ImportAudioInput) =>
-      unwrap(commands.importAudio(input.slug, input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter)),
+      unwrap(commands.importAudio(input.slug, input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.tagId)),
     onSuccess: (_, input) => queryClient.invalidateQueries({ queryKey: keys.meetings(input.slug) }),
   });
 }

@@ -26,6 +26,8 @@ import styles from "./MeetingPage.module.css";
 import MinutesTab from "./MinutesTab";
 import { TranscriptionBar } from "./AiProgress";
 import StatusChip from "./StatusChip";
+import { useSetMeetingTag, useTags } from "../../kernel/bridge/tags";
+import { TagPicker } from "../../kernel/shell/TagChip";
 import SummaryTab from "./SummaryTab";
 import TranscriptView from "./TranscriptView";
 import { usePageTitle } from "../../kernel/shell/pageTitle";
@@ -126,6 +128,7 @@ export default function MeetingPage() {
               {m.duration_ms != null && <span className={styles.fact}>{formatClock(m.duration_ms)}</span>}
               <span className={styles.fact}>{LANGUAGE_LABEL[m.language]}</span>
               <StatusChip status={m.status} />
+              <MeetingTag meeting={m} />
               {workspace && <TypePicker slug={slug} meeting={m} />}
               {workspace && <FormatPicker slug={slug} meeting={m} />}
               {m.reference && (
@@ -376,6 +379,27 @@ function FormatPicker({ slug, meeting }: { slug: string; meeting: Meeting }) {
 }
 
 /** The meeting's type: picks which Word template its minutes use. */
+/** The meeting's tag (D-097): its brand styles the minutes. */
+function MeetingTag({ meeting }: { meeting: Meeting }) {
+  const tags = useTags();
+  const setTag = useSetMeetingTag();
+  return (
+    <>
+      <TagPicker
+        tags={tags.data ?? []}
+        value={meeting.tag_id}
+        disabled={setTag.isPending}
+        onChange={(tagId) => setTag.mutate({ meetingId: meeting.id, tagId })}
+      />
+      {setTag.error && (
+        <span className={styles.error} role="alert">
+          {setTag.error.message}
+        </span>
+      )}
+    </>
+  );
+}
+
 function TypePicker({ slug, meeting }: { slug: string; meeting: Meeting }) {
   const types = useMeetingTypes(slug);
   const setType = useSetMeetingType(slug, meeting.id);

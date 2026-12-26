@@ -1,4 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useTags } from "../../kernel/bridge/tags";
+import { TagChip } from "../../kernel/shell/TagChip";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { useToday, type Day } from "../../kernel/bridge/cockpit";
 import { useCurrentWorkspace, useSetCurrentWorkspace } from "../../kernel/bridge/workspaces";
@@ -19,6 +21,8 @@ type In<T> = { day: Day; item: T };
  *  only reads; each row opens its page, in its workspace. */
 export default function TodayPage() {
   const today = useToday();
+  const tags = useTags();
+  const tagOf = (id: string | null) => tags.data?.find((t) => t.id === id);
   const days = today.data?.workspaces ?? [];
   const many = days.length > 1;
   const all = <T,>(pick: (d: Day) => T[]): In<T>[] => days.flatMap((day) => pick(day).map((item) => ({ day, item })));
@@ -177,7 +181,13 @@ export default function TodayPage() {
         {meetings.map(({ day, item: m }) => (
           <Link key={m.id} to="/meetings/$meetingId" params={{ meetingId: m.id }} search={{ tab: "summary" }} className={styles.row} onClick={via(day.slug)}>
             <Row day={day} many={many} title={m.title} meta={meetingWhen(m)}>
-              <span className={styles.side}>{m.status !== "summarised" && <StatusChip status={m.status} />}</span>
+              <span className={styles.side}>
+                {(() => {
+                  const tag = tagOf(m.tag_id);
+                  return tag && <TagChip tag={tag} />;
+                })()}
+                {m.status !== "summarised" && <StatusChip status={m.status} />}
+              </span>
             </Row>
           </Link>
         ))}

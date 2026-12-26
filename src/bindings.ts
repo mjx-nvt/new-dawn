@@ -575,6 +575,14 @@ export const commands = {
 	/**  `None` turns daily backups off. */
 	setBackupFolder: (folder: string | null) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("set_backup_folder", { folder })),
 	backupNow: () => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("backup_now")),
+	/**  The tags (D-097); archived ones too when asked. */
+	listTags: (archived: boolean) => typedError<Tag_Serialize[], AppError>(__TAURI_INVOKE("list_tags", { archived })),
+	createTag: (input: TagInput_Deserialize) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("create_tag", { input })),
+	updateTag: (id: string, patch: TagPatch_Deserialize) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("update_tag", { id, patch })),
+	/**  `from`'s meetings and projects become `into`'s; `from` is archived. */
+	mergeTags: (from: string, into: string) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("merge_tags", { from, into })),
+	setMeetingTag: (meetingId: string, tagId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_tag", { meetingId, tagId })),
+	setProjectTag: (projectId: string, tagId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_project_tag", { projectId, tagId })),
 	/**  Whether the library still has to be made from the workspaces (plan v6, D-100). */
 	upgradeStatus: () => typedError<UpgradeStatus, AppError>(__TAURI_INVOKE("upgrade_status")),
 	/**  Makes the library (`UpgradeProgress` tells each step), then opens it as a launch would. */
@@ -658,7 +666,7 @@ export const commands = {
 	/**  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary. */
 	setMeetingFormat: (slug: string, meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { slug, meetingId, format, presenter })),
 	/**  Copies the audio into the workspace, creates the meeting and starts transcription. */
-	importAudio: (slug: string, path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { slug, path, title, language, meetingTypeId, presentation, presenter })),
+	importAudio: (slug: string, path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, tagId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { slug, path, title, language, meetingTypeId, presentation, presenter, tagId })),
 	/**  Re-runs transcription (after a failure or cancel, or to retry with another model). */
 	transcribeMeeting: (slug: string, meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("transcribe_meeting", { slug, meetingId })),
 	cancelTranscription: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_transcription", { meetingId })),
@@ -1672,7 +1680,7 @@ export type Day_Deserialize = {
 	/**  How many there are in all. */
 	open_commitments: number,
 	/**  This week's meetings (from the week's first day, as Formats sets it), in order. */
-	meetings: WeekMeeting[],
+	meetings: WeekMeeting_Deserialize[],
 	/**
 	 *  Open opportunities to close within 30 days (soonest first), then those past their date in
 	 *  the last 90 (latest first) (D-072).
@@ -1697,7 +1705,7 @@ export type Day_Serialize = {
 	/**  How many there are in all. */
 	open_commitments: number,
 	/**  This week's meetings (from the week's first day, as Formats sets it), in order. */
-	meetings: WeekMeeting[],
+	meetings: WeekMeeting_Serialize[],
 	/**
 	 *  Open opportunities to close within 30 days (soonest first), then those past their date in
 	 *  the last 90 (latest first) (D-072).
@@ -2923,6 +2931,8 @@ export type Meeting_Deserialize = {
 	tasks_at?: string | null,
 	/**  A reference for the model check (D-050): its transcript and summary are the gold. */
 	reference: boolean,
+	/**  What it is about (plan v6, D-097): its tag's brand styles its minutes. */
+	tag_id?: string | null,
 };
 
 export type Meeting_Serialize = {
@@ -2948,6 +2958,8 @@ export type Meeting_Serialize = {
 	tasks_at: string | null,
 	/**  A reference for the model check (D-050): its transcript and summary are the gold. */
 	reference: boolean,
+	/**  What it is about (plan v6, D-097): its tag's brand styles its minutes. */
+	tag_id: string | null,
 };
 
 /**  A native menu item that the UI has to act on. */
@@ -5120,7 +5132,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "workspaces" | "models" | "converters" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "tags" | "workspaces" | "models" | "converters" | "backup" | "storage" | "about";
 
 export type Share = {
 	key: string,
@@ -5225,6 +5237,8 @@ export type StartRequest_Deserialize = {
 	 *  microphone and sound play no part (D-096).
 	 */
 	notetaker?: string | null,
+	/**  What it is about (D-097). */
+	tag_id?: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
 	/**  False (live only): a quick translation — no meeting, recording or summary. */
@@ -5245,6 +5259,8 @@ export type StartRequest_Serialize = {
 	 *  microphone and sound play no part (D-096).
 	 */
 	notetaker: string | null,
+	/**  What it is about (D-097). */
+	tag_id: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
 	/**  False (live only): a quick translation — no meeting, recording or summary. */
@@ -5482,6 +5498,72 @@ export type Table = {
 export type TableRows = {
 	table: string,
 	rows: number,
+};
+
+export type Tag = Tag_Serialize | Tag_Deserialize;
+
+export type TagInput = TagInput_Serialize | TagInput_Deserialize;
+
+export type TagInput_Deserialize = {
+	name: string,
+	/**  A palette token; the next unused one when empty. */
+	color: string,
+	/**  The default brand when None. */
+	brand_id?: string | null,
+	meeting_type_id?: string | null,
+};
+
+export type TagInput_Serialize = {
+	name: string,
+	/**  A palette token; the next unused one when empty. */
+	color: string,
+	/**  The default brand when None. */
+	brand_id: string | null,
+	meeting_type_id: string | null,
+};
+
+export type TagPatch = TagPatch_Serialize | TagPatch_Deserialize;
+
+export type TagPatch_Deserialize = {
+	name?: string | null,
+	color?: string | null,
+	brand_id?: string | null,
+	/**  Some("") clears it. */
+	meeting_type_id?: string | null,
+	archived?: boolean | null,
+};
+
+export type TagPatch_Serialize = {
+	name: string | null,
+	color: string | null,
+	brand_id: string | null,
+	/**  Some("") clears it. */
+	meeting_type_id: string | null,
+	archived: boolean | null,
+};
+
+export type Tag_Deserialize = {
+	id: string,
+	name: string,
+	color: string,
+	brand_id: string,
+	brand_name: string,
+	meeting_type_id?: string | null,
+	archived: boolean,
+	/**  Meetings with this tag. */
+	meetings: number,
+};
+
+export type Tag_Serialize = {
+	id: string,
+	name: string,
+	color: string,
+	brand_id: string,
+	brand_name: string,
+	meeting_type_id: string | null,
+	archived: boolean,
+	/**  Meetings with this tag. */
+	meetings: number,
 };
 
 export type Tally = {
@@ -6269,11 +6351,24 @@ export type WebhookInput_Serialize = {
 	is_active: boolean,
 };
 
-export type WeekMeeting = {
+export type WeekMeeting = WeekMeeting_Serialize | WeekMeeting_Deserialize;
+
+export type WeekMeeting_Deserialize = {
 	id: string,
 	title: string,
 	held_on: string,
 	status: MeetingStatus,
+	/**  Its tag (D-097). */
+	tag_id?: string | null,
+};
+
+export type WeekMeeting_Serialize = {
+	id: string,
+	title: string,
+	held_on: string,
+	status: MeetingStatus,
+	/**  Its tag (D-097). */
+	tag_id: string | null,
 };
 
 export type WeekStart = "monday" | "sunday" | "saturday";

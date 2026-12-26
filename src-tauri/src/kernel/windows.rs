@@ -14,6 +14,7 @@ const SETTINGS_LABEL: &str = "settings";
 pub enum SettingsTab {
     General,
     Accounts,
+    Tags,
     Workspaces,
     Models,
     Converters,
@@ -27,6 +28,7 @@ impl SettingsTab {
         match self {
             Self::General => "general",
             Self::Accounts => "accounts",
+            Self::Tags => "tags",
             Self::Workspaces => "workspaces",
             Self::Backup => "backup",
             Self::Storage => "storage",

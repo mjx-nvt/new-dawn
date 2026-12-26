@@ -8,6 +8,7 @@ import BackupPanel from "./BackupPanel";
 import ConvertersPanel from "./ConvertersPanel";
 import GeneralTab from "./GeneralTab";
 import StoragePanel from "./StoragePanel";
+import TagsPanel from "./TagsPanel";
 import styles from "./SettingsPage.module.css";
 import WorkspacesPanel from "./WorkspacesPanel";
 
@@ -18,6 +19,7 @@ const route = getRouteApi("/settings");
 export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] = [
   { id: "general", label: "General", group: "App" },
   { id: "accounts", label: "Accounts", group: "App" },
+  { id: "tags", label: "Tags", group: "App" },
   { id: "workspaces", label: "Workspaces", group: "App" },
   { id: "backup", label: "Backup", group: "App" },
   { id: "storage", label: "Storage", group: "App" },
@@ -32,6 +34,8 @@ function Pane({ tab }: { tab: SettingsTab }) {
       return <GeneralTab />;
     case "accounts":
       return <AccountsPanel />;
+    case "tags":
+      return <TagsPanel />;
     case "workspaces":
       return <WorkspacesPanel />;
     case "backup":

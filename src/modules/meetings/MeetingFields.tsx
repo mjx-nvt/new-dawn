@@ -1,73 +1,108 @@
 import { useEffect, useId, useRef } from "react";
 import { useMeetingTypes, type Language } from "../../kernel/bridge/meetings";
-import { useWorkspaces } from "../../kernel/bridge/workspaces";
+import { useTags } from "../../kernel/bridge/tags";
 import { LANGUAGE_LABEL } from "./format";
 
 const LANGUAGES: Language[] = ["en", "vi", "auto"];
+/** The tag a new meeting starts with on this Mac: the last one used (D-097). */
+const LAST_TAG = "newdawn.lastTag";
+
+export function rememberTag(tagId: string) {
+  try {
+    localStorage.setItem(LAST_TAG, tagId);
+  } catch {
+    // Storage may be unavailable; the next meeting just starts with no tag.
+  }
+}
+
+function lastTag(): string {
+  try {
+    return localStorage.getItem(LAST_TAG) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 interface Props {
+  /** The library's slug, for the meeting types (until the slug leaves, 0.13.0 N1). */
   slug: string;
-  onSlugChange: (slug: string) => void;
+  tagId: string;
+  onTagChange: (tagId: string) => void;
   typeId: string;
   onTypeChange: (typeId: string) => void;
   language: Language;
   onLanguageChange: (language: Language) => void;
-  /** False hides the meeting type: a quick translation makes no meeting. */
+  /** False hides the tag and the meeting type: a quick translation makes no meeting. */
   withType?: boolean;
 }
 
-/** Workspace · meeting type · language, shared by Import audio and New recording.
- *  Changing workspace clears the type (types belong to one tenant); picking a type adopts its language. */
+/** Tag · meeting type · language, shared by Import audio and New recording (D-097). The last tag is
+ *  preselected; a tag brings its meeting type, and a meeting type its language. */
 export default function MeetingFields(props: Props) {
-  const { data: workspaces } = useWorkspaces();
+  const tags = useTags();
   const types = useMeetingTypes(props.slug);
-  const { typeId, onTypeChange, onLanguageChange } = props;
+  const { typeId, onTypeChange, onLanguageChange, tagId, onTagChange } = props;
 
-  // A new meeting starts with the workspace's default type (once per workspace; "None" stays).
-  const preset = useRef("");
+  const pickType = (id: string) => {
+    onTypeChange(id);
+    const type = types.data?.find((t) => t.id === id);
+    if (type) onLanguageChange(type.language);
+  };
+
+  // Once: the last tag used on this Mac (if it still exists), else nothing.
+  const presetTag = useRef(false);
   useEffect(() => {
-    const fallback = types.data?.find((t) => t.is_default);
-    if (!fallback || preset.current === props.slug) return;
-    preset.current = props.slug;
-    if (!typeId) {
-      onTypeChange(fallback.id);
-      onLanguageChange(fallback.language);
+    if (presetTag.current || !tags.data) return;
+    presetTag.current = true;
+    const last = lastTag();
+    if (!tagId && tags.data.some((t) => t.id === last)) onTagChange(last);
+  }, [tags.data, tagId, onTagChange]);
+
+  // Once: the tag's meeting type, else the default type.
+  const presetType = useRef(false);
+  useEffect(() => {
+    if (presetType.current || !types.data || !tags.data || typeId) return;
+    const wanted = tags.data.find((t) => t.id === tagId)?.meeting_type_id ?? types.data.find((t) => t.is_default)?.id;
+    if (!wanted) return;
+    presetType.current = true;
+    const type = types.data.find((t) => t.id === wanted);
+    if (type) {
+      onTypeChange(type.id);
+      onLanguageChange(type.language);
     }
-  }, [types.data, props.slug, typeId, onTypeChange, onLanguageChange]);
+  }, [types.data, tags.data, tagId, typeId, onTypeChange, onLanguageChange]);
 
   return (
     <>
       <div className="fields">
-        <label className="field">
-          <span className="fieldLabel">Workspace</span>
-          <select
-            className="input"
-            value={props.slug}
-            onChange={(e) => {
-              props.onSlugChange(e.target.value);
-              props.onTypeChange("");
-            }}
-          >
-            {workspaces
-              ?.filter((w) => !w.archived)
-              .map((w) => (
-                <option key={w.slug} value={w.slug}>
-                  {w.name}
+        {props.withType !== false && (
+          <label className="field">
+            <span className="fieldLabel">Tag</span>
+            <select
+              className="input"
+              value={tagId}
+              onChange={(e) => {
+                onTagChange(e.target.value);
+                const type = tags.data?.find((t) => t.id === e.target.value)?.meeting_type_id;
+                if (type) pickType(type);
+              }}
+            >
+              <option value="">No tag</option>
+              {tags.data?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
                 </option>
               ))}
-          </select>
-        </label>
+            </select>
+          </label>
+        )}
         {props.withType !== false && (
           <label className="field">
             <span className="fieldLabel">Meeting type</span>
             <select
               className="input"
               value={props.typeId}
-              onChange={(e) => {
-                props.onTypeChange(e.target.value);
-                const type = types.data?.find((t) => t.id === e.target.value);
-                if (type) props.onLanguageChange(type.language);
-              }}
+              onChange={(e) => pickType(e.target.value)}
             >
               <option value="">None</option>
               {types.data?.map((t) => (

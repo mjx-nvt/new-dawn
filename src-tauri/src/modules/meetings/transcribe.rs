@@ -68,6 +68,8 @@ pub struct ImportRequest {
     /// A presentation by one main presenter (else a discussion), D-038.
     pub presenter: Option<String>,
     pub presentation: bool,
+    /// What it is about (D-097).
+    pub tag_id: Option<String>,
 }
 
 /// Copies the file into `recordings/<meeting-id>/`, creates the meeting and starts its job.
@@ -105,7 +107,7 @@ pub async fn import(app: &AppHandle, request: ImportRequest) -> Result<Meeting> 
         .await
         .context("copying the audio file")?;
 
-    let meeting = super::create(
+    super::create(
         &pool,
         NewMeeting {
             id: &id,
@@ -118,6 +120,9 @@ pub async fn import(app: &AppHandle, request: ImportRequest) -> Result<Meeting> 
         },
     )
     .await?;
+    if let Some(tag) = request.tag_id.as_deref().filter(|t| !t.is_empty()) {
+        crate::modules::tags::set_meeting(&pool, &id, Some(tag)).await?;
+    }
     let meeting = if request.presentation {
         super::set_format(
             &pool,
@@ -127,7 +132,7 @@ pub async fn import(app: &AppHandle, request: ImportRequest) -> Result<Meeting> 
         )
         .await?
     } else {
-        meeting
+        super::get(&pool, &id).await?
     };
     start(app, &request.slug, &id).await?;
     Ok(meeting)

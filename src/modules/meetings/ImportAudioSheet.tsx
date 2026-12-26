@@ -2,15 +2,15 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { pickAudioFile, useImportAudio, type Language } from "../../kernel/bridge/meetings";
 import { SparkleIcon } from "../../kernel/shell/icons";
-import { useCurrentWorkspace, useSetCurrentWorkspace } from "../../kernel/bridge/workspaces";
+import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import styles from "./ImportAudioSheet.module.css";
-import MeetingFields, { FormatField, LanguageField } from "./MeetingFields";
+import MeetingFields, { FormatField, LanguageField, rememberTag } from "./MeetingFields";
 
-/** File → Import Audio…: pick a file, tenant, type, title and language; creates the meeting. */
+/** File → Import Audio…: pick a file, its tag, type, title and language; creates the meeting. */
 export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
   const { data: current } = useCurrentWorkspace();
-  const [chosenSlug, setSlug] = useState("");
-  const slug = chosenSlug || current?.slug || ""; // current may load after the sheet opens
+  const slug = current?.slug ?? ""; // the library, once loaded
+  const [tagId, setTagId] = useState("");
   const [path, setPath] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState<Language>("en");
@@ -18,7 +18,6 @@ export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
   const [presenter, setPresenter] = useState("");
   const [typeId, setTypeId] = useState("");
   const importAudio = useImportAudio();
-  const switchWorkspace = useSetCurrentWorkspace();
   const navigate = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => !importAudio.isPending && onClose();
@@ -37,12 +36,11 @@ export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
 
   function submit() {
     if (!path) return;
+    rememberTag(tagId);
     importAudio.mutate(
-      { slug, path, title, language, meetingTypeId: typeId || null, presentation, presenter: presenter.trim() || null },
+      { slug, path, title, language, meetingTypeId: typeId || null, presentation, presenter: presenter.trim() || null, tagId: tagId || null },
       {
-        onSuccess: async (meeting) => {
-          // The meeting page reads the current workspace, so follow the import there.
-          if (slug !== current?.slug) await switchWorkspace.mutateAsync(slug).catch(() => undefined);
+        onSuccess: (meeting) => {
           void navigate({ to: "/meetings/$meetingId", params: { meetingId: meeting.id }, search: { tab: "transcript" } });
         },
       },
@@ -72,7 +70,8 @@ export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
 
         <MeetingFields
           slug={slug}
-          onSlugChange={setSlug}
+          tagId={tagId}
+          onTagChange={setTagId}
           typeId={typeId}
           onTypeChange={setTypeId}
           language={language}

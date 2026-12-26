@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { LiveDirection } from "../../bindings";
 import type { Language } from "../../kernel/bridge/meetings";
 import { openPrivacySettings, useMicrophonePermission, useStartRecording } from "../../kernel/bridge/recorder";
-import { useCurrentWorkspace, useSetCurrentWorkspace } from "../../kernel/bridge/workspaces";
+import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { DIRECTION_LABEL, remember, remembered } from "../live/lines";
-import MeetingFields, { FormatField, LanguageField } from "../meetings/MeetingFields";
+import MeetingFields, { FormatField, LanguageField, rememberTag } from "../meetings/MeetingFields";
 import { linkPlatform } from "./link";
 import styles from "./StartRecordingDialog.module.css";
 
@@ -30,8 +30,8 @@ const FORMATS = ["discussion", "presentation"] as const;
  *  meeting, or a quick translation that keeps nothing. */
 export default function StartRecordingDialog({ live = false, onClose }: { live?: boolean; onClose: () => void }) {
   const { data: current } = useCurrentWorkspace();
-  const [chosenSlug, setSlug] = useState("");
-  const slug = chosenSlug || current?.slug || "";
+  const slug = current?.slug ?? "";
+  const [tagId, setTagId] = useState("");
   const [title, setTitle] = useState(defaultTitle);
   const [language, setLanguage] = useState<Language>(live ? "vi" : "en");
   const [keep, setKeep] = useState(() => remembered(KEEP_KEY, KEEPS));
@@ -48,7 +48,6 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
   const quick = live && keep === "quick";
   const mic = useMicrophonePermission();
   const start = useStartRecording();
-  const switchWorkspace = useSetCurrentWorkspace();
   const dialog = useRef<HTMLDialogElement>(null);
   // While starting, the dialog can't be dismissed (the recording may already be running).
   const close = () => !start.isPending && onClose();
@@ -63,6 +62,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
       remember(DIRECTION_KEY, direction);
       remember(FORMAT_KEY, presentation ? "presentation" : "discussion");
     }
+    if (!quick) rememberTag(tagId);
     start.mutate(
       {
         slug,
@@ -75,14 +75,9 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
         save: !quick,
         direction,
         notetaker: notetaker ? link.trim() : null,
+        tagId: quick ? null : tagId || null,
       },
-      {
-        onSuccess: () => {
-          onClose();
-          // The meetings list follows the current workspace; Stop re-checks this too.
-          if (slug !== current?.slug) switchWorkspace.mutate(slug);
-        },
-      },
+      { onSuccess: onClose },
     );
   }
 
@@ -129,7 +124,8 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
 
         <MeetingFields
           slug={slug}
-          onSlugChange={setSlug}
+          tagId={tagId}
+          onTagChange={setTagId}
           typeId={typeId}
           onTypeChange={setTypeId}
           language={language}

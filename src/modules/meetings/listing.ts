@@ -29,12 +29,15 @@ export interface Listed {
   duration_ms: number | null;
   status: string;
   meeting_type_id: string | null;
+  tag_id: string | null;
 }
 
 export interface Filters {
   status: StatusFilter;
   /** "" = all, "none" = meetings without a type, else a type id. */
   type: string;
+  /** "" = all, "none" = meetings without a tag, else a tag id (D-097). */
+  tag: string;
   when: WhenFilter;
   sort: Sort;
 }
@@ -174,6 +177,7 @@ export function applyFilters<M extends Listed>(meetings: M[], filters: Filters, 
     (m) =>
       matchesStatus(m.status, filters.status) &&
       (filters.type === "" || (filters.type === "none" ? !m.meeting_type_id : m.meeting_type_id === filters.type)) &&
+      (filters.tag === "" || (filters.tag === "none" ? !m.tag_id : m.tag_id === filters.tag)) &&
       inRange(m, when) &&
       inRange(m, dateRange),
   );

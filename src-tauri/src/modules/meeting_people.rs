@@ -10,7 +10,6 @@ use crate::modules::meetings::summarise::Attendee;
 use crate::modules::people::{self, Person};
 
 /// Rebuilds one meeting's rows from its summary and its voices.
-#[allow(dead_code)] // ponytail: the summary and voice-naming hooks call it (0.13.0's E)
 pub async fn refresh(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
     let known = people::list(pool).await?;
     refresh_with(pool, meeting_id, &known).await

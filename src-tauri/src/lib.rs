@@ -76,6 +76,7 @@ mod modules {
     pub mod people;
     pub mod pm;
     pub mod projects;
+    pub mod tags;
     pub mod switches;
     pub mod tasks;
     pub mod vocabulary;
@@ -92,6 +93,7 @@ mod recorder {
 
 mod commands {
     pub mod agents;
+    pub mod tags;
     pub mod upgrade;
     pub mod backup;
     pub mod brand;
@@ -522,6 +524,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::backup::get_backup_status,
             commands::backup::set_backup_folder,
             commands::backup::backup_now,
+            commands::tags::list_tags,
+            commands::tags::create_tag,
+            commands::tags::update_tag,
+            commands::tags::merge_tags,
+            commands::tags::set_meeting_tag,
+            commands::tags::set_project_tag,
             commands::upgrade::upgrade_status,
             commands::upgrade::run_upgrade,
             commands::upgrade::upgrade_report,

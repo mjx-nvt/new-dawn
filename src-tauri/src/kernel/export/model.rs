@@ -153,6 +153,7 @@ pub fn sample_for(sender: &Sender) -> Value {
         presenter: None,
         tasks_at: None,
         reference: false,
+        tag_id: None,
     };
     let doc = SummaryDoc {
         sections: vec![Section {
@@ -330,6 +331,7 @@ mod tests {
             presenter: None,
             tasks_at: None,
             reference: false,
+            tag_id: None,
         }
     }
 

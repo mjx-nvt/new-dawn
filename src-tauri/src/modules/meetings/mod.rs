@@ -73,6 +73,8 @@ pub struct Meeting {
     pub tasks_at: Option<String>,
     /// A reference for the model check (D-050): its transcript and summary are the gold.
     pub reference: bool,
+    /// What it is about (plan v6, D-097): its tag's brand styles its minutes.
+    pub tag_id: Option<String>,
 }
 
 /// Who spoke a live line (0.7.5): `you` = this Mac's microphone in a call, `them` = the call's
@@ -504,6 +506,10 @@ pub async fn save_summary(
     .bind(ai_sections_json)
     .execute(pool)
     .await?;
+    // Who is in the meeting follows its summary (D-097); never worth failing a save over.
+    if let Err(err) = crate::modules::meeting_people::refresh(pool, meeting_id).await {
+        tracing::warn!("couldn't note who is in meeting {meeting_id}: {err:#}");
+    }
     Ok(())
 }
 

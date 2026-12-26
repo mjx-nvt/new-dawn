@@ -68,6 +68,7 @@ const meetingsRoute = createRoute({
     ...(typeof search.q === "string" && search.q ? { q: search.q } : {}),
     ...(STATUS_FILTERS.includes(search.status as never) && search.status !== "all" ? { status: search.status as MeetingsSearch["status"] } : {}),
     ...(typeof search.type === "string" && search.type ? { type: search.type } : {}),
+    ...(typeof search.tag === "string" && search.tag ? { tag: search.tag } : {}),
     ...(WHEN_FILTERS.includes(search.when as never) && search.when !== "all" ? { when: search.when as MeetingsSearch["when"] } : {}),
     ...(SORTS.includes(search.sort as never) && search.sort !== "newest" ? { sort: search.sort as MeetingsSearch["sort"] } : {}),
   }),
