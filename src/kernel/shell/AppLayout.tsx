@@ -20,13 +20,12 @@ import CommandMenu from "./CommandMenu";
 import ContentRoot from "./ContentRoot";
 import ProjectsRail from "./ProjectsRail";
 import CrmRail from "./CrmRail";
-import WorkspaceRail from "./WorkspaceRail";
 import Sidebar from "./Sidebar";
 import Toolbar from "./Toolbar";
 import { useHistoryNav } from "./useHistoryNav";
 import { useMediaQuery } from "./useMediaQuery";
 import { useShortcuts } from "./useShortcuts";
-import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
+import { useModuleShortcuts } from "./useModuleShortcuts";
 
 /** A text field has focus (menu shortcuts that leave the page wait). */
 function typing(): boolean {
@@ -65,7 +64,6 @@ export default function AppLayout() {
   const narrow = useMediaQuery("(max-width: 1279px)");
   const iconsOnly = pref === "auto" ? narrow : pref === "icons";
   const history = useHistoryNav();
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   // Once an app: the main window checks for updates and runs workflows' code steps; a work
@@ -109,14 +107,14 @@ export default function AppLayout() {
   useTranscriptionSync();
   useRecorderSync();
   useSummarySync();
-  useWorkspaceShortcuts();
+  useModuleShortcuts();
   // The workflows' code steps run in this window (D-069).
   const { data: workspace } = useCurrentWorkspace();
   useCodeRunner(isMain ? workspace?.slug : undefined);
   // The module rail (D-089): the route says which module's; a work item's own window has none.
   const railKind = useMatches({ select: (matches) => matches[matches.length - 1]?.staticData.rail });
   const compact = iconsOnly && !collapsed;
-  const rail = !isMain || collapsed ? undefined : railKind === "projects" ? <ProjectsRail slug={workspace?.slug} compact={compact} /> : railKind === "crm" ? <CrmRail slug={workspace?.slug} compact={compact} /> : railKind === "workspace" ? <WorkspaceRail slug={workspace?.slug} compact={compact} /> : undefined;
+  const rail = !isMain || collapsed ? undefined : railKind === "projects" ? <ProjectsRail slug={workspace?.slug} compact={compact} /> : railKind === "crm" ? <CrmRail slug={workspace?.slug} compact={compact} /> : undefined;
   // The assistant's panel (D-070): asked for from ⌘K or a record's menu, on a record or not.
   const [asking, setAsking] = useState<{ on: AskTarget | null } | null>(null);
   useEffect(() => {
@@ -131,10 +129,6 @@ export default function AppLayout() {
     switch (action) {
       case "toggle_sidebar":
         setCollapsed((was) => !was);
-        break;
-      case "switch_workspace":
-        setCollapsed(false);
-        setSwitcherOpen(true);
         break;
       case "toggle_recording":
         toggleRecording();
@@ -160,9 +154,6 @@ export default function AppLayout() {
       case "open_brands":
         void navigate({ to: "/brands" });
         break;
-      case "open_workspace":
-        void navigate({ to: "/workspace", search: { tab: "overview" } });
-        break;
       case "run_setup":
         // The welcome page has no recorder controls: never leave a running recording behind.
         if (!recorder || recorder.phase === "idle") void navigate({ to: "/welcome", search: { step: "welcome" } });
@@ -176,8 +167,6 @@ export default function AppLayout() {
         hidden={collapsed}
         iconsOnly={iconsOnly && !collapsed}
         onToggleIcons={toggleIcons}
-        switcherOpen={switcherOpen}
-        onSwitcherOpenChange={setSwitcherOpen}
       />
       <div className={styles.main}>
         <Toolbar sidebarHidden={collapsed} onStartRecording={() => setStartOpen(true)} onSearchCommand={searchCommand} />

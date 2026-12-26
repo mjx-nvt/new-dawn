@@ -80,6 +80,9 @@ function WorkspaceRail({ slug, projects, compact }: { slug: string | undefined; 
           <RailLink key={p.id} to="/projects/$projectId" params={{ projectId: p.id }} search={{}} activeOptions={{ includeSearch: false }} icon={<RailMark>{p.emoji || p.identifier.slice(0, 1)}</RailMark>} label={p.name} compact={compact} />
         ))}
       </RailGroup>
+      <RailGroup>
+        <RailLink to="/workspace" search={{ tab: "projects" }} activeOptions={{ includeSearch: true }} icon={<SettingsIcon />} label="Projects settings" compact={compact} />
+      </RailGroup>
     </ModuleRail>
   );
 }

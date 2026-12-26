@@ -5,6 +5,7 @@ import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone, typ
 import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { SUMMARY_LANGS } from "../meetings/format";
 import FormatsGroup from "./FormatsGroup";
+import ModulesGroup from "./ModulesGroup";
 import OwnerVoice from "./OwnerVoice";
 import WorkItemsGroup from "./WorkItemsGroup";
 import styles from "./Settings.module.css";
@@ -38,7 +39,7 @@ export default function GeneralTab() {
         <div className="groupRow">
           <div className="rowText">
             <p className="rowLabel">Your name</p>
-            <p className="rowHint">The minute-taker in your minutes and the name in your email sign-off. Each workspace adds your title.</p>
+            <p className="rowHint">The minute-taker in your minutes and the name in your email sign-off. Your title is each brand’s signature (Settings → Brands).</p>
           </div>
           <div className="rowControl">
             <input
@@ -118,16 +119,7 @@ export default function GeneralTab() {
       <FormatsGroup />
       <WorkItemsGroup />
 
-      <p className="groupTitle">Workspace</p>
-      <div className="group">
-        <div className="groupRow">
-          <div className="rowText">
-            <p className="rowLabel">Current workspace</p>
-            <p className="rowHint">{workspace?.folder_path ?? "Not yet captured"}</p>
-          </div>
-          <div className="rowControl">{workspace ? <span className="chip chipPrimary">{workspace.name}</span> : <span className="ghostText">Not yet captured</span>}</div>
-        </div>
-      </div>
+      <ModulesGroup slug={workspace?.slug ?? ""} />
 
       <p className="groupTitle">Permissions</p>
       <div className="group">

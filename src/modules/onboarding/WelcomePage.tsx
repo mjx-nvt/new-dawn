@@ -5,10 +5,10 @@ import { testNotification, useFinishOnboarding, useOllamaPull } from "../../kern
 import { useProfile, useSetProfile } from "../../kernel/bridge/profile";
 import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone } from "../../kernel/bridge/recorder";
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
-import { useWorkspaces } from "../../kernel/bridge/workspaces";
+import { brandFile, useBrands, usePickBrandLogo, useSaveBrand } from "../../kernel/bridge/brands";
 import { SpeechModels } from "../models/ModelsPanel";
 import OwnerVoice from "../workspace-settings/OwnerVoice";
-import WorkspacesPanel from "../workspace-settings/WorkspacesPanel";
+import TagsPanel from "../workspace-settings/TagsPanel";
 import styles from "./WelcomePage.module.css";
 
 export const WELCOME_STEPS = [
@@ -17,7 +17,7 @@ export const WELCOME_STEPS = [
   { id: "voice", label: "Your voice" },
   { id: "ollama", label: "Text model" },
   { id: "whisper", label: "Speech model" },
-  { id: "workspace", label: "Workspace" },
+  { id: "brand", label: "Your brand" },
   { id: "done", label: "Done" },
 ] as const;
 
@@ -108,8 +108,8 @@ function StepBody({ step }: { step: WelcomeStep }) {
           <SpeechModels />
         </>
       );
-    case "workspace":
-      return <WorkspaceStep />;
+    case "brand":
+      return <BrandStep />;
     case "done":
       return (
         <Intro title="You're set" eyebrow="Ready">
@@ -258,16 +258,53 @@ function OllamaStep() {
   );
 }
 
-function WorkspaceStep() {
-  const workspaces = useWorkspaces();
-  const count = workspaces.data?.length ?? 0;
+/** Optional: the default brand's organisation, logo and colour (the rest in Settings → Brands),
+ *  and a tag for the meetings it covers. */
+function BrandStep() {
+  const brand = useBrands().data?.find((b) => b.is_default);
+  const save = useSaveBrand();
+  const pick = usePickBrandLogo();
+  const [organisation, setOrganisation] = useState("");
+  useEffect(() => setOrganisation(brand?.organisation ?? ""), [brand?.organisation]);
+  const logo = brand ? brandFile(brand, brand.tokens.logo) : null;
   return (
     <>
-      <Intro title="Your first workspace" eyebrow="One per company">
-        Each company you work with gets its own workspace: its own meetings, brand and minutes template.{" "}
-        {count > 0 ? `You have ${count} — add more any time in Settings → Workspaces.` : "Create one to start."}
+      <Intro title="Your brand" eyebrow="Optional">
+        Minutes are printed in a brand: its logo, colour and fonts, header and footer. Start with yours; add more — one per company
+        you work with — and edit fonts, header and signature any time in Settings → Brands.
       </Intro>
-      <WorkspacesPanel />
+      {brand && (
+        <>
+          <Row title="Organisation" hint="On the minutes' first page and in email subjects.">
+            <input
+              className="input"
+              value={organisation}
+              maxLength={100}
+              placeholder="Not yet captured"
+              aria-label="Organisation"
+              onChange={(e) => setOrganisation(e.target.value)}
+              onBlur={() => organisation.trim() !== brand.organisation && save.mutate({ id: brand.id, edit: { name: null, organisation: organisation.trim(), tokens: null } })}
+            />
+          </Row>
+          <Row title="Logo" hint="SVG or PNG; the white version is made from it.">
+            {logo && <img src={logo} alt="" className={styles.logo} />}
+            <button type="button" className="btn btnSecondary btnCompact" disabled={pick.isPending} onClick={() => pick.mutate({ id: brand.id, white: false })}>
+              {logo ? "Change…" : "Choose…"}
+            </button>
+          </Row>
+          <Row title="Colour" hint="Headings, table heads and rules.">
+            <input
+              type="color"
+              value={brand.tokens.primary}
+              aria-label="Brand colour"
+              onChange={(e) => save.mutate({ id: brand.id, edit: { name: null, organisation: null, tokens: { ...brand.tokens, primary: e.target.value } } })}
+            />
+          </Row>
+        </>
+      )}
+      {(save.error ?? pick.error) && <p className="formError">{(save.error ?? pick.error)?.message}</p>}
+      <p className="groupTitle">Add a tag for it</p>
+      <TagsPanel />
     </>
   );
 }

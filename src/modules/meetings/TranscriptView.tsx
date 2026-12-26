@@ -173,7 +173,7 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
         <p className={`fieldHint ${styles.vocab}`}>
           {(() => {
             const n = segments.filter((s) => s.raw_text).length;
-            return `${n} ${n === 1 ? "line was" : "lines were"} corrected from the workspace vocabulary. Hover “Corrected” to see what Whisper heard.`;
+            return `${n} ${n === 1 ? "line was" : "lines were"} corrected from the vocabulary. Hover “Corrected” to see what Whisper heard.`;
           })()}
         </p>
       )}

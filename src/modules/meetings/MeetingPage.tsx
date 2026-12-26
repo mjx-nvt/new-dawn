@@ -70,7 +70,7 @@ export default function MeetingPage() {
       <div className="page">
         <p className="eyebrow">Meetings</p>
         <h1 className="pageTitle">Meeting not found</h1>
-        <p className="pageMeta">It may belong to another workspace.</p>
+        <p className="pageMeta">It may have been deleted.</p>
         <Link to="/meetings" search={{}} className={`btn btnSecondary ${styles.back}`}>
           Back to meetings
         </Link>

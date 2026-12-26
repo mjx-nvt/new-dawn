@@ -46,7 +46,7 @@ export default function WorkItemsGroup() {
         <div className="groupRow">
           <div className="rowText">
             <p className="rowLabel">Attachment size limit</p>
-            <p className="rowHint">The largest file a work item takes, in MB (1 to 200). Files are copied into the workspace's folder.</p>
+            <p className="rowHint">The largest file a work item takes, in MB (1 to 200). Files are copied into New Dawn’s library.</p>
           </div>
           <div className="rowControl">
             <input

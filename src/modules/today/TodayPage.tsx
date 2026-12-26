@@ -1,9 +1,8 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useTags } from "../../kernel/bridge/tags";
 import { TagChip } from "../../kernel/shell/TagChip";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useToday, type Day } from "../../kernel/bridge/cockpit";
-import { useCurrentWorkspace, useSetCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import StatusChip from "../meetings/StatusChip";
 import { currentFormats, formatNumber, formatTime } from "../../kernel/format/format";
 import { formatDay } from "../projects/format";
@@ -44,7 +43,6 @@ export default function TodayPage() {
   const more = days.reduce((n, d) => n + d.open_commitments - d.commitments.length, 0);
   // A section's line when it has nothing: only once the page was read.
   const empty = (none: string) => (today.isSuccess ? none : today.isError ? "Couldn't be read" : "Loading…");
-  const [via, switchError] = useVia();
   const unread = today.data?.unread ?? [];
 
   return (
@@ -53,9 +51,9 @@ export default function TodayPage() {
       <p className={`fieldHint ${styles.lead}`}>
         What needs you{many ? ` across your ${days.length} workspaces` : ""}: what's due, what's near and what waits for your decision.
       </p>
-      {(today.error ?? switchError) && (
+      {today.error && (
         <p className="formError" role="alert">
-          {(today.error ?? switchError)?.message}
+          {today.error?.message}
         </p>
       )}
       {unread.length > 0 && (
@@ -66,7 +64,7 @@ export default function TodayPage() {
 
       <Section title="Due today" subtitle="Open tasks due today or earlier" empty={empty("Nothing due today")} count={tasks.length}>
         {tasks.map(({ day, item: t }) => (
-          <Link key={t.id} to="/tasks" className={styles.row} onClick={via(day.slug)}>
+          <Link key={t.id} to="/tasks" className={styles.row}>
             <Row day={day} many={many} title={t.owner ? `${t.owner}: ${t.title}` : t.title} meta={t.meeting ? t.meeting.title : t.reason}>
               <span className={t.due_on && isPast(t.due_on) ? `${styles.side} ${styles.late}` : styles.side}>{t.due_on ? dueLabel(t.due_on) : ""}</span>
             </Row>
@@ -79,32 +77,32 @@ export default function TodayPage() {
           <div key={d.slug} className={styles.waiting}>
             {many && <span className="chip">{d.name}</span>}
             {d.waiting.updates > 0 && (
-              <Link to="/projects" className={styles.link} aria-label={many ? `${plural(d.waiting.updates, "project update")} in ${d.name}` : undefined} onClick={via(d.slug)}>
+              <Link to="/projects" className={styles.link} aria-label={many ? `${plural(d.waiting.updates, "project update")} in ${d.name}` : undefined}>
                 {plural(d.waiting.updates, "project update")}
               </Link>
             )}
             {d.waiting.commitments > 0 && (
-              <Link to="/crm" search={{ tab: "commitments" }} className={styles.link} aria-label={many ? `${plural(d.waiting.commitments, "commitment")} in ${d.name}` : undefined} onClick={via(d.slug)}>
+              <Link to="/crm" search={{ tab: "commitments" }} className={styles.link} aria-label={many ? `${plural(d.waiting.commitments, "commitment")} in ${d.name}` : undefined}>
                 {plural(d.waiting.commitments, "commitment")}
               </Link>
             )}
             {d.waiting.email_tasks > 0 && (
-              <Link to="/email" className={styles.link} aria-label={many ? `${plural(d.waiting.email_tasks, "task from an email", "tasks from emails")} in ${d.name}` : undefined} onClick={via(d.slug)}>
+              <Link to="/email" className={styles.link} aria-label={many ? `${plural(d.waiting.email_tasks, "task from an email", "tasks from emails")} in ${d.name}` : undefined}>
                 {plural(d.waiting.email_tasks, "task from an email", "tasks from emails")}
               </Link>
             )}
             {d.work.requests > 0 && (
-              <Link to="/projects" className={styles.link} aria-label={many ? `${plural(d.work.requests, "request")} in Intake in ${d.name}` : undefined} onClick={via(d.slug)}>
+              <Link to="/projects" className={styles.link} aria-label={many ? `${plural(d.work.requests, "request")} in Intake in ${d.name}` : undefined}>
                 {plural(d.work.requests, "request")} in Intake
               </Link>
             )}
             {d.work.unread > 0 && (
-              <Link to="/projects/inbox" search={{}} className={styles.link} aria-label={many ? `${d.work.unread} unread in Inbox in ${d.name}` : undefined} onClick={via(d.slug)}>
+              <Link to="/projects/inbox" search={{}} className={styles.link} aria-label={many ? `${d.work.unread} unread in Inbox in ${d.name}` : undefined}>
                 {d.work.unread} unread in Inbox
               </Link>
             )}
             {d.waiting.crm > 0 && (
-              <Link to="/crm" search={{ tab: "waiting" }} className={styles.link} aria-label={many ? `${plural(d.waiting.crm, "CRM proposal")} in ${d.name}` : undefined} onClick={via(d.slug)}>
+              <Link to="/crm" search={{ tab: "waiting" }} className={styles.link} aria-label={many ? `${plural(d.waiting.crm, "CRM proposal")} in ${d.name}` : undefined}>
                 {plural(d.waiting.crm, "CRM proposal")}
               </Link>
             )}
@@ -114,7 +112,7 @@ export default function TodayPage() {
 
       <Section title="Your work items" subtitle="Open work items assigned to you, due within a week or overdue" empty={empty("No work item of yours due this week")} count={work.length}>
         {work.map(({ day, item: w }) => (
-          <Link key={w.id} to="/projects/$projectId/items/$itemId" params={{ projectId: w.project_id, itemId: w.id }} className={styles.row} onClick={via(day.slug)}>
+          <Link key={w.id} to="/projects/$projectId/items/$itemId" params={{ projectId: w.project_id, itemId: w.id }} className={styles.row}>
             <Row day={day} many={many} title={`${w.key} ${w.name}`} meta={`${w.project_name} · ${w.state_name}`}>
               <span className={isPast(w.target_date) ? `${styles.side} ${styles.late}` : styles.side}>{milestoneWhen(w.target_date)}</span>
             </Row>
@@ -124,7 +122,7 @@ export default function TodayPage() {
 
       <Section title="Cycles ending" subtitle="Cycles running that end within a week" empty={empty("No cycle ends this week")} count={cycles.length}>
         {cycles.map(({ day, item: c }) => (
-          <Link key={c.id} to="/projects/$projectId" params={{ projectId: c.project_id }} search={{ tab: "cycles", cycle: c.id }} className={styles.row} onClick={via(day.slug)}>
+          <Link key={c.id} to="/projects/$projectId" params={{ projectId: c.project_id }} search={{ tab: "cycles", cycle: c.id }} className={styles.row}>
             <Row day={day} many={many} title={c.name} meta={`${c.project_name} · ${c.done} of ${Math.max(c.items - c.cancelled, 0)} done`}>
               <span className={styles.side}>{`Ends ${dueLabel(c.end_date).replace(/^(Today|Tomorrow)$/, (w) => w.toLowerCase())}`}</span>
             </Row>
@@ -134,7 +132,7 @@ export default function TodayPage() {
 
       <Section title="Projects to watch" subtitle="Active projects whose next milestone is due within a week" empty={empty("No milestone due this week")} count={projects.length}>
         {projects.map(({ day, item: p }) => (
-          <Link key={p.id} to="/projects/$projectId" params={{ projectId: p.id }} className={styles.row} onClick={via(day.slug)}>
+          <Link key={p.id} to="/projects/$projectId" params={{ projectId: p.id }} className={styles.row}>
             <Row day={day} many={many} title={p.name} meta={`${p.next_milestone || "Next milestone"}${p.waiting > 0 ? ` · ${plural(p.waiting, "update")} waiting` : ""}`}>
               <span className={p.milestone_due && isPast(p.milestone_due) ? `${styles.side} ${styles.late}` : styles.side}>{p.milestone_due ? milestoneWhen(p.milestone_due) : ""}</span>
             </Row>
@@ -144,7 +142,7 @@ export default function TodayPage() {
 
       <Section title="Opportunities to close" subtitle="Not won yet, closing in the next 30 days — or past their date in the last 90" empty={empty("No opportunity closing in the next 30 days")} count={opportunities.length}>
         {opportunities.map(({ day, item: o }) => (
-          <Link key={o.id} to="/crm/$object/$recordId" params={{ object: "opportunities", recordId: o.id }} className={styles.row} onClick={via(day.slug)}>
+          <Link key={o.id} to="/crm/$object/$recordId" params={{ object: "opportunities", recordId: o.id }} className={styles.row}>
             <Row day={day} many={many} title={o.name} meta={[o.company, o.stage_label, o.amount != null ? `${formatNumber(o.amount)} ${o.currency}`.trim() : ""].filter(Boolean).join(" · ")}>
               <span className={isPast(o.close_date) ? `${styles.side} ${styles.late}` : styles.side}>{isPast(o.close_date) ? `Overdue since ${formatDay(o.close_date)}` : `Closes ${dueLabel(o.close_date).replace(/^(Today|Tomorrow)$/, (w) => w.toLowerCase())}`}</span>
             </Row>
@@ -160,11 +158,11 @@ export default function TodayPage() {
             </Row>
           );
           return c.person_id ? (
-            <Link key={c.id} to="/crm/$object/$recordId" params={{ object: "people", recordId: c.person_id }} className={styles.row} onClick={via(day.slug)}>
+            <Link key={c.id} to="/crm/$object/$recordId" params={{ object: "people", recordId: c.person_id }} className={styles.row}>
               {row}
             </Link>
           ) : (
-            <Link key={c.id} to="/crm" search={{ tab: "commitments" }} className={styles.row} onClick={via(day.slug)}>
+            <Link key={c.id} to="/crm" search={{ tab: "commitments" }} className={styles.row}>
               {row}
             </Link>
           );
@@ -179,7 +177,7 @@ export default function TodayPage() {
 
       <Section title="This week's meetings" subtitle={week} empty={empty("No meetings this week")} count={meetings.length}>
         {meetings.map(({ day, item: m }) => (
-          <Link key={m.id} to="/meetings/$meetingId" params={{ meetingId: m.id }} search={{ tab: "summary" }} className={styles.row} onClick={via(day.slug)}>
+          <Link key={m.id} to="/meetings/$meetingId" params={{ meetingId: m.id }} search={{ tab: "summary" }} className={styles.row}>
             <Row day={day} many={many} title={m.title} meta={meetingWhen(m)}>
               <span className={styles.side}>
                 {(() => {
@@ -233,24 +231,6 @@ function Row({ day, many, title, meta, children }: { day: Day; many: boolean; ti
       {children}
     </>
   );
-}
-
-/** A link's click into another workspace's page: New Dawn switches to that workspace first,
- *  then opens the page. In the current workspace the link simply opens it. Also returns why a
- *  switch failed (an archived workspace, say). */
-function useVia() {
-  const { data: current } = useCurrentWorkspace();
-  const switchTo = useSetCurrentWorkspace();
-  const navigate = useNavigate();
-  const [error, setError] = useState<Error | null>(null);
-  const via = (slug: string) => (e: MouseEvent<HTMLAnchorElement>) => {
-    if (slug === current?.slug) return;
-    e.preventDefault();
-    const href = e.currentTarget.getAttribute("href") ?? "/";
-    setError(null);
-    switchTo.mutate(slug, { onSuccess: () => void navigate({ href }), onError: setError });
-  };
-  return [via, error] as const;
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {

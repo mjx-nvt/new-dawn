@@ -116,7 +116,7 @@ export default function PlaneDevelopersPanel({ slug }: { slug: string }) {
         </div>
       </div>
       {made && <SecretCard made={made} onDone={() => setMade(null)} />}
-      <p className="fieldHint">Send it as X-API-Key. A token opens this workspace's local API — Plane's paths and Twenty's; Workspace → CRM lists the same keys.</p>
+      <p className="fieldHint">Send it as X-API-Key. A token opens New Dawn’s local API — Plane's paths and Twenty's; CRM settings lists the same keys.</p>
 
       <h3 className="groupTitle">Webhooks</h3>
       <div className="group">

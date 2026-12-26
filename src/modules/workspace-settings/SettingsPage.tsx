@@ -9,19 +9,26 @@ import GeneralTab from "./GeneralTab";
 import StoragePanel from "./StoragePanel";
 import TagsPanel from "./TagsPanel";
 import BrandsPanel from "./BrandsPanel";
+import MeetingTypesPanel from "./MeetingTypesPanel";
+import PeoplePanel from "./PeoplePanel";
+import VocabularyPanel from "./VocabularyPanel";
+import AgentsPanel from "./AgentsPanel";
+import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import styles from "./SettingsPage.module.css";
-import WorkspacesPanel from "./WorkspacesPanel";
 
 const route = getRouteApi("/settings");
 
-/** App-wide settings only; a workspace's own (brand, meeting types, people) are on the
- *  Workspace page in the main window. */
+/** Every setting of the app (plan v6: one library); a module's own data model and API are in the
+ *  main window (CRM settings, Projects settings). */
 export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] = [
   { id: "general", label: "General", group: "App" },
   { id: "accounts", label: "Accounts", group: "App" },
   { id: "tags", label: "Tags", group: "App" },
   { id: "brands", label: "Brands", group: "App" },
-  { id: "workspaces", label: "Workspaces", group: "App" },
+  { id: "types", label: "Meeting types", group: "Meetings" },
+  { id: "people", label: "People", group: "Meetings" },
+  { id: "vocabulary", label: "Vocabulary", group: "Meetings" },
+  { id: "agents", label: "Agents", group: "Meetings" },
   { id: "backup", label: "Backup", group: "App" },
   { id: "storage", label: "Storage", group: "App" },
   { id: "models", label: "Models", group: "AI on this Mac" },
@@ -29,6 +36,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] 
 ];
 
 function Pane({ tab }: { tab: SettingsTab }) {
+  const slug = useCurrentWorkspace().data?.slug ?? "";
   switch (tab) {
     case "general":
       return <GeneralTab />;
@@ -38,8 +46,14 @@ function Pane({ tab }: { tab: SettingsTab }) {
       return <TagsPanel />;
     case "brands":
       return <BrandsPanel />;
-    case "workspaces":
-      return <WorkspacesPanel />;
+    case "types":
+      return slug ? <MeetingTypesPanel slug={slug} /> : null;
+    case "people":
+      return slug ? <PeoplePanel slug={slug} /> : null;
+    case "vocabulary":
+      return slug ? <VocabularyPanel slug={slug} /> : null;
+    case "agents":
+      return slug ? <AgentsPanel slug={slug} /> : null;
     case "backup":
       return <BackupPanel />;
     case "storage":

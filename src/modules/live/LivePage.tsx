@@ -2,7 +2,7 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useMeeting } from "../../kernel/bridge/meetings";
 import { useCopyLiveText, useLastQuick, useLiveLines, useRecorderStatus, type LiveStatus } from "../../kernel/bridge/recorder";
-import { useCurrentWorkspace, useSetCurrentWorkspace, useWorkspaces } from "../../kernel/bridge/workspaces";
+import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { liveStatusWord } from "../meetings/format";
 import TranscriptView, { LiveLines, TranscriptGhost, TranscriptHeads, type TextSize } from "../meetings/TranscriptView";
 import StartRecordingDialog from "../recorder/StartRecordingDialog";
@@ -26,8 +26,6 @@ export default function LivePage() {
   const { start } = route.useSearch();
   const navigate = useNavigate();
   const { data: workspace } = useCurrentWorkspace();
-  const { data: workspaces } = useWorkspaces();
-  const switchWorkspace = useSetCurrentWorkspace();
   const { data: status } = useRecorderStatus();
   const idle = !status || status.phase === "idle";
   const slug = status?.workspace_slug;
@@ -38,19 +36,16 @@ export default function LivePage() {
   // read-only, until another session starts — the recorder keeps it, so a reload doesn't lose it.
   const lastQuick = useLastQuick();
   const quick = live?.quick && slug ? { slug, live, failed: false } : meetingId ? null : lastQuick;
-  const nameOf = (slug: string) => workspaces?.find((w) => w.slug === slug)?.name ?? "";
   const openStart = () => void navigate({ to: "/live", search: { start: true } });
 
-  // The meeting page reads the current workspace, so follow the recording there first (as Stop does).
-  async function openRecording(slug: string, meetingId: string) {
-    if (slug !== workspace?.slug) await switchWorkspace.mutateAsync(slug).catch(() => undefined);
+  function openRecording(meetingId: string) {
     void navigate({ to: "/meetings/$meetingId", params: { meetingId }, search: { tab: "transcript" } });
   }
 
   return (
     <>
       {live && !live.quick && slug && meetingId ? (
-        <LiveSession slug={slug} meetingId={meetingId} live={live} running paused={paused} eyebrow={nameOf(slug)} />
+        <LiveSession slug={slug} meetingId={meetingId} live={live} running paused={paused} eyebrow="Live" />
       ) : quick ? (
         <LiveSession
           slug={quick.slug}
@@ -58,7 +53,7 @@ export default function LivePage() {
           running={!!live?.quick}
           failed={quick.failed}
           paused={paused}
-          eyebrow={nameOf(quick.slug)}
+          eyebrow="Live"
           onNewSession={idle && workspace ? openStart : undefined}
         />
       ) : (
@@ -71,7 +66,7 @@ export default function LivePage() {
           {!idle && slug && meetingId && (
             <div className={`card ${styles.running}`}>
               <p>A recording is running without live translation — it's transcribed after Stop.</p>
-              <button type="button" className="btn btnSecondary btnCompact" onClick={() => void openRecording(slug, meetingId)}>
+              <button type="button" className="btn btnSecondary btnCompact" onClick={() => openRecording(meetingId)}>
                 Open the recording
               </button>
             </div>

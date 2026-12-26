@@ -13,7 +13,6 @@ pub struct WorkspacesChanged {}
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, Event)]
 #[serde(rename_all = "snake_case")]
 pub enum MenuAction {
-    SwitchWorkspace,
     ToggleSidebar,
     ImportAudio,
     /// File → New Recording (⌘R) or the tray item: start when idle, stop when recording.
@@ -22,8 +21,6 @@ pub enum MenuAction {
     RunSetup,
     /// View → Icon-only Sidebar (⌃⌘S): labels on/off.
     IconSidebar,
-    /// Workspace → Workspace Settings… (⌥⌘,): brand, meeting types, people of the current one.
-    OpenWorkspace,
     /// View → Back / Forward (⌘[ / ⌘]): in-app history.
     GoBack,
     GoForward,

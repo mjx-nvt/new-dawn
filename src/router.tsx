@@ -359,12 +359,12 @@ const workspaceRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/workspace",
   validateSearch: (search: Record<string, unknown>): { tab: WorkspaceTab; object?: string } => ({
-    tab: WORKSPACE_TABS.find((t) => t.id === search.tab)?.id ?? "overview",
+    tab: WORKSPACE_TABS.find((t) => t.id === search.tab)?.id ?? "crm",
     // The CRM tab's data model: the object open (D-060, 0.10.5).
     ...(typeof search.object === "string" && search.object ? { object: search.object } : {}),
   }),
   component: WorkspacePage,
-  staticData: { title: "Workspace settings", rail: "workspace" },
+  staticData: { title: "Module settings" },
 });
 
 const devShellRoute = createRoute({
@@ -419,6 +419,6 @@ declare module "@tanstack/react-router" {
     title?: string;
     breadcrumb?: string;
     /** Which module's rail the page sits beside (D-089). */
-    rail?: "projects" | "crm" | "workspace";
+    rail?: "projects" | "crm";
   }
 }

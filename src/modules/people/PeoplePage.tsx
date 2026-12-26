@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { openSettings } from "../../kernel/bridge/settings";
 import { useCollectCommitments, useDismissedCommitments, usePeopleCards, useUnlinkedCommitments, useWaitingCommitments, type PersonCard } from "../../kernel/bridge/crm";
 import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { formatWhen } from "../meetings/format";
@@ -26,9 +27,9 @@ export default function PeoplePage({ embedded = false }: { embedded?: boolean })
             <p className="eyebrow">CRM</p>
             <h1 className="pageTitle">People</h1>
           </div>
-          <Link to="/workspace" search={{ tab: "people" }} className="btn btnGhost">
+          <button type="button" className="btn btnGhost" onClick={() => void openSettings("people")}>
             Names and spellings
-          </Link>
+          </button>
         </div>
       )}
 

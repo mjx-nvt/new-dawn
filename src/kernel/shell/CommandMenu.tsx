@@ -142,8 +142,13 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
           ] as [string, () => void][])
         : []),
       ["Email", () => void navigate({ to: "/email" })],
-      ["Workspace settings", () => void navigate({ to: "/workspace", search: { tab: "overview" } })],
       ["Settings", () => void openSettings("general")],
+      ["Meeting types", () => void openSettings("types")],
+      ["People: names and spellings", () => void openSettings("people")],
+      ["Vocabulary", () => void openSettings("vocabulary")],
+      ["Agents", () => void openSettings("agents")],
+      ["Tags", () => void openSettings("tags")],
+      ["Brands", () => void navigate({ to: "/brands" })],
     ];
     for (const [label, fn] of pages) if (fits(label)) out.push({ id: `page:${label}`, section: "Go to", label, run: go(fn) });
     if (modules.crm) {

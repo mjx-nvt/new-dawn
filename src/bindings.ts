@@ -3057,15 +3057,13 @@ export type Meeting_Serialize = {
 };
 
 /**  A native menu item that the UI has to act on. */
-export type MenuAction = "switch_workspace" | "toggle_sidebar" | "import_audio" | 
+export type MenuAction = "toggle_sidebar" | "import_audio" | 
 /**  File → New Recording (⌘R) or the tray item: start when idle, stop when recording. */
 "toggle_recording" | 
 /**  New Dawn → Run Setup…: the first-run welcome steps again. */
 "run_setup" | 
 /**  View → Icon-only Sidebar (⌃⌘S): labels on/off. */
 "icon_sidebar" | 
-/**  Workspace → Workspace Settings… (⌥⌘,): brand, meeting types, people of the current one. */
-"open_workspace" | 
 /**  View → Back / Forward (⌘[ / ⌘]): in-app history. */
 "go_back" | "go_forward" | 
 /**  File → New Live Translation… (⇧⌘R): the Live page's start sheet (D-041). */
@@ -5280,7 +5278,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "tags" | "brands" | "workspaces" | "models" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "tags" | "brands" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "about";
 
 export type Share = {
 	key: string,

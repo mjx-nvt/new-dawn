@@ -53,7 +53,7 @@ export default function StoragePanel() {
       <div className="group">
         {r?.workspaces.length === 0 && (
           <div className="groupRow">
-            <span className="ghostText">Not yet captured — no workspace yet</span>
+            <span className="ghostText">Not yet captured</span>
           </div>
         )}
         {r ? (

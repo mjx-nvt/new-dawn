@@ -10,21 +10,18 @@ import { useProjects } from "../bridge/projects";
 import Favorites from "./Favorites";
 import { CodeIcon, CollapseIcon, LiveIcon, MailIcon, MeetingsIcon, PeopleIcon, ProjectsIcon, SettingsIcon, TasksIcon, TodayIcon } from "./icons";
 import styles from "./Sidebar.module.css";
-import WorkspaceSwitcher from "./WorkspaceSwitcher";
 
 interface Props {
   hidden: boolean;
   /** The 76 pt rail: icons with tooltips, no labels. */
   iconsOnly: boolean;
   onToggleIcons: () => void;
-  switcherOpen: boolean;
-  onSwitcherOpenChange: (open: boolean) => void;
 }
 
 /** Transparent sidebar — native glass shows through. The top strip holds the traffic lights.
  *  Two levels, two places (D-088): the sidebar holds the app's modules, one row each, and the
  *  Favorites; a module's own navigation lives in its rail. Counts mark what needs you. */
-export default function Sidebar({ hidden, iconsOnly, onToggleIcons, switcherOpen, onSwitcherOpenChange }: Props) {
+export default function Sidebar({ hidden, iconsOnly, onToggleIcons }: Props) {
   // In the rail the label stays for screen readers; the tooltip shows it on hover.
   const label = (text: string, icon: ReactNode) => (
     <>
@@ -38,15 +35,13 @@ export default function Sidebar({ hidden, iconsOnly, onToggleIcons, switcherOpen
   const slug = workspace?.slug;
   const { data: due = 0 } = useOpenTaskCount(slug); // due today or overdue
   const owed = useWaitingCommitments(slug).data?.length ?? 0; // commitments waiting for you
-  const modules = useModules(slug).data ?? ALL_MODULES; // which modules this workspace has on (D-059)
+  const modules = useModules(slug).data ?? ALL_MODULES; // which modules are on (D-059)
   const notices = useNoticeCounts(modules.projects ? slug : undefined).data;
   const projectsNeed = (useProjects(modules.projects ? slug : undefined).data ?? []).reduce((n, p) => n + p.waiting, 0) + (notices?.all ?? 0) + (notices?.mentions ?? 0);
 
   return (
     <nav className={iconsOnly ? `${styles.sidebar} ${styles.rail}` : styles.sidebar} inert={hidden} aria-label="Sidebar">
       <div className={styles.dragStrip} data-tauri-drag-region />
-
-      <WorkspaceSwitcher compact={iconsOnly} open={switcherOpen} onOpenChange={onSwitcherOpenChange} />
 
       <div className={styles.section}>
         <Link to="/today" className={styles.item} activeProps={{ className: styles.active }} title={tip("Today")}>

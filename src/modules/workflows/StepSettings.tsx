@@ -481,7 +481,7 @@ export function TriggerSettings({ slug, workflowId, trigger, onChange }: { slug:
               <p className="fieldHint">POST a JSON body there from this Mac once the workflow is active: the body is the run's trigger data ({"{{trigger.field}}"}).</p>
             </>
           ) : (
-            <p className="fieldHint">Turn the local API on (Workspace → CRM → Developers) and the address shows here.</p>
+            <p className="fieldHint">Turn the local API on (CRM settings → Developers) and the address shows here.</p>
           )}
         </Row>
       )}

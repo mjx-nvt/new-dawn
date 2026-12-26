@@ -120,7 +120,6 @@ export default function AccountsPanel() {
           {trouble}
         </p>
       )}
-      <p className="fieldHint">These are the settings of the {workspace?.name ?? "current"} workspace.</p>
     </>
   );
 }

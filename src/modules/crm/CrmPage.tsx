@@ -1,4 +1,5 @@
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { openSettings } from "../../kernel/bridge/settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useObject, useObjects, type FieldMeta, type ObjectDef } from "../../kernel/bridge/records";
 import { useCreateView, useSaveView, useUpdateView, useView, useViews, type ViewDef } from "../../kernel/bridge/views";
@@ -59,9 +60,9 @@ export default function CrmPage() {
           <h1 className="pageTitle">{title}</h1>
         </div>
         {tab === "commitments" ? (
-          <Link to="/workspace" search={{ tab: "people" }} className="btn btnGhost">
+          <button type="button" className="btn btnGhost" onClick={() => void openSettings("people")}>
             Names and spellings
-          </Link>
+          </button>
         ) : tab === "waiting" ? null : (
           <button type="button" className={deleted ? "btn btnSecondary btnCompact" : "btn btnGhost btnCompact"} aria-pressed={deleted} onClick={() => setDeleted(!deleted)}>
             Deleted records

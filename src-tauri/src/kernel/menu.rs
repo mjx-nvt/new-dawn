@@ -106,17 +106,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .fullscreen()
         .build()?;
 
-    let workspace = SubmenuBuilder::new(app, "Workspace")
-        .item(&item(app, "switch-workspace", "Switch…", None, true)?)
-        .item(&item(
-            app,
-            "workspace-settings",
-            "Workspace Settings…",
-            Some("Alt+CmdOrCtrl+,"),
-            true,
-        )?)
-        .build()?;
-
     let window = SubmenuBuilder::new(app, "Window")
         .minimize()
         .maximize()
@@ -136,7 +125,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     Menu::with_items(
         app,
-        &[&app_menu, &file, &edit, &view, &workspace, &window, &help],
+        &[&app_menu, &file, &edit, &view, &window, &help],
     )
 }
 
@@ -144,8 +133,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
     let result = match event.id().as_ref() {
         "settings" => windows::open_settings(app, SettingsTab::General),
-        "switch-workspace" => forward(app, MenuAction::SwitchWorkspace),
-        "workspace-settings" => forward(app, MenuAction::OpenWorkspace),
         "toggle-sidebar" => forward(app, MenuAction::ToggleSidebar),
         "icon-sidebar" => forward(app, MenuAction::IconSidebar),
         "go-back" => forward(app, MenuAction::GoBack),
