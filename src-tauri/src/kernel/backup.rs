@@ -18,6 +18,9 @@ use crate::kernel::hub::WorkspaceHub;
 const FOLDER: &str = "backup_folder";
 const LAST_AT: &str = "backup_last_at";
 const LAST_ERROR: &str = "backup_last_error";
+/// Where the last good backup is and how big it is (what "Back up now" confirms).
+const LAST_PATH: &str = "backup_last_path";
+const LAST_BYTES: &str = "backup_last_bytes";
 const PREFIX: &str = "New Dawn ";
 /// Marks a backup still being written (left behind only by a quit or crash mid-backup).
 const PARTIAL: &str = ".partial-";
@@ -30,6 +33,9 @@ pub struct BackupStatus {
     pub folder: Option<String>,
     pub last_at: Option<String>,
     pub last_error: Option<String>,
+    /// The last good backup's folder and size.
+    pub last_path: Option<String>,
+    pub last_bytes: Option<u32>,
 }
 
 pub async fn status(hub: &WorkspaceHub) -> Result<BackupStatus> {
@@ -38,6 +44,8 @@ pub async fn status(hub: &WorkspaceHub) -> Result<BackupStatus> {
         folder: get(FOLDER).await?.filter(|f| !f.is_empty()),
         last_at: get(LAST_AT).await?.filter(|v| !v.is_empty()),
         last_error: get(LAST_ERROR).await?.filter(|v| !v.is_empty()),
+        last_path: get(LAST_PATH).await?.filter(|v| !v.is_empty()),
+        last_bytes: get(LAST_BYTES).await?.and_then(|v| v.parse().ok()),
     })
 }
 
@@ -63,23 +71,33 @@ pub async fn run(hub: &WorkspaceHub) -> Result<BackupStatus> {
     let Some(folder) = status(hub).await?.folder else {
         bail!(AppError::invalid("Choose a backup folder first"));
     };
+    tracing::info!("backup into {folder} started");
+    let started = std::time::Instant::now();
     let result = write(hub, Path::new(&folder)).await;
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     match &result {
-        Ok(_) => {
+        Ok(target) => {
+            let bytes = size_of(target);
+            tracing::info!(
+                "backup saved to {} ({:.1} MB) in {:.1} s",
+                target.display(),
+                bytes as f64 / 1e6,
+                started.elapsed().as_secs_f64()
+            );
             hub.set_app_setting(LAST_AT, &now).await?;
             hub.set_app_setting(LAST_ERROR, "").await?;
+            hub.set_app_setting(LAST_PATH, &target.display().to_string()).await?;
+            hub.set_app_setting(LAST_BYTES, &bytes.min(u64::from(u32::MAX)).to_string()).await?;
         }
         Err(err) => {
-            // What Settings shows: the plain message, without the error code.
-            let message = match err.downcast_ref::<AppError>() {
-                Some(app) => app.message.clone(),
-                None => format!("{err:#}"),
-            };
+            let message = explain(err, &folder);
+            tracing::warn!("backup into {folder} failed: {err:#}");
             hub.set_app_setting(LAST_ERROR, &message).await?
         }
     }
-    result?;
+    if let Err(err) = result {
+        bail!(AppError::invalid(explain(&err, &folder)));
+    }
     status(hub).await
 }
 
@@ -114,6 +132,39 @@ async fn write(hub: &WorkspaceHub, dest: &Path) -> Result<PathBuf> {
         tracing::warn!("could not prune old backups: {err:#}");
     }
     Ok(target)
+}
+
+/// What Settings shows: the plain message, without the error code — and when macOS refused
+/// access (a protected folder: Documents, Desktop, iCloud Drive, a removable drive), what to do.
+fn explain(err: &anyhow::Error, folder: &str) -> String {
+    let refused = err.chain().any(|e| {
+        e.downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::PermissionDenied || io.raw_os_error() == Some(1))
+    }) || format!("{err:#}").contains("Operation not permitted");
+    if refused {
+        return format!(
+            "macOS didn't let New Dawn write to {folder}. Allow it in System Settings → Privacy & \
+             Security → Files and Folders, or choose another folder."
+        );
+    }
+    match err.downcast_ref::<AppError>() {
+        Some(app) => app.message.clone(),
+        None => format!("{err:#}"),
+    }
+}
+
+/// A folder's size, its files counted.
+fn size_of(path: &Path) -> u64 {
+    std::fs::read_dir(path)
+        .map(|dir| {
+            dir.filter_map(Result::ok)
+                .map(|e| match e.file_type() {
+                    Ok(t) if t.is_dir() => size_of(&e.path()),
+                    _ => e.metadata().map_or(0, |m| m.len()),
+                })
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 /// Only folders this code made: "New Dawn YYYY-MM-DD" holding a registry.db.
@@ -187,6 +238,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_refused_folder_says_what_to_do() {
+        let refused = anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::PermissionDenied)).context("creating x");
+        assert!(explain(&refused, "/Users/me/Documents/Backups").contains("Files and Folders"));
+        let other = anyhow::anyhow!(AppError::invalid("Choose a backup folder first"));
+        assert_eq!(explain(&other, "x"), "Choose a backup folder first");
+    }
+
+    #[test]
     fn backs_up_and_keeps_seven() {
         let root = std::env::temp_dir().join(format!("newdawn-backup-{}", uuid::Uuid::now_v7()));
         let dest = root.join("dest");
@@ -213,6 +272,8 @@ mod tests {
 
             let done = run(&hub).await.unwrap();
             assert!(done.last_at.is_some() && done.last_error.is_none());
+            assert!(done.last_path.as_deref().is_some_and(|p| p.ends_with(&format!("New Dawn {}", Local::now().format("%Y-%m-%d")))));
+            assert!(done.last_bytes.is_some_and(|b| b > 0), "the size it saved");
             let today = dest.join(format!("New Dawn {}", Local::now().format("%Y-%m-%d")));
             assert!(today.join("registry.db").is_file());
             assert!(today.join("library.db").is_file());

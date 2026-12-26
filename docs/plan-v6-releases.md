@@ -41,6 +41,41 @@ _2026-12-26 · the detailed build plan behind `docs/plan-v6.md` (the what and wh
   - **Your title** (the workspace's `owner_title`) becomes an app setting in 0.13.0 (Settings → General). It moves into each brand's signature in 0.13.1.
 - **Production has one workspace**, so the several-workspace merge (A6–A8's clash machinery) never runs on the owner's data. **0.13.0 builds the one-workspace upgrade completely.** If a Mac has several workspaces (only the development data does), the current one becomes the library and the others stay untouched in their folders, listed in the report ("not imported"). Merging them is built only if ever needed. This removes the riskiest part of A.
 
+**0.5 One release (the owner, 2026-12-26): "implement all the planned releases at once."**
+
+0.13.0, 0.13.1 and 0.13.2 are built together and published as **one 0.13.0**. The stop-gaps that only existed to let 0.13.0 ship before the HTML minutes are dropped:
+- the single brand mirror (§0.4) becomes real brands at once: the upgrade turns the brand pack into a `brand` row with its files in `library/brands/<id>/`;
+- "minutes stay DOCX for one release" goes: DOCX is retired in the same release.
+
+Build order, one commit per package:
+
+| Step | Package | Plan reference |
+|---|---|---|
+| 1 | One pool instead of fan-outs | D |
+| 2 | Tags (and `meeting_person` kept up to date) | E |
+| 3 | Backup that says what it did | O |
+| 4 | PDF and pagination spikes | M1 |
+| 5 | Brands as data: the upgrade converts the pack; Brands pane | M2 + F |
+| 6 | Minutes model and generation | M3 |
+| 7 | Minutes nodes | M4 |
+| 8 | Canvas and pagination | M5 |
+| 9 | Print page, helper, export | M6 |
+| 10 | Email with the PDF | M7 |
+| 11 | DOCX retired | M8 |
+| 12 | Words that said "workspace" | H |
+| 13 | People: Tags column | I |
+| 14 | Workspace UI goes | J |
+| 15 | API compatibility | K |
+| 16 | The slug leaves | N1 |
+| 17 | Tags on more lists | N2 |
+| 18 | Tidy storage | N3 |
+| 19 | Remove old workspace data | N4 |
+| 20 | Documents | L + M9 + N5 |
+
+Then all three acceptance lists (§1.3, §2.3, §3.2), the architect review, and the owner's go before publishing.
+
+**0.6 The four "missing" recordings (2026-12-26).** They were never deleted. On 22 Dec at 10:00:42 they were moved by a Finder drag into the project folder (`test recording/` and `recording.m4a`, git-excluded), when recordings were being gathered for the speakers tests; that's why every source folder gained a `.DS_Store` at that second. With the owner's go they were copied back (byte-identical) into their meetings' folders; all 10 production meetings find their recordings again. No app code was involved.
+
 ---
 
 ## 1. Release 0.13.0 — One library

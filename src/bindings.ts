@@ -1088,6 +1088,9 @@ export type BackupStatus_Deserialize = {
 	folder?: string | null,
 	last_at?: string | null,
 	last_error?: string | null,
+	/**  The last good backup's folder and size. */
+	last_path?: string | null,
+	last_bytes?: number | null,
 };
 
 export type BackupStatus_Serialize = {
@@ -1095,6 +1098,9 @@ export type BackupStatus_Serialize = {
 	folder: string | null,
 	last_at: string | null,
 	last_error: string | null,
+	/**  The last good backup's folder and size. */
+	last_path: string | null,
+	last_bytes: number | null,
 };
 
 export type Blocked = {
