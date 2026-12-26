@@ -1,7 +1,7 @@
-//! Daily backup of `registry.db` + every `workspace.db` into a folder the user chose (D-026):
+//! Daily backup of `registry.db` + `library.db` into a folder the user chose (D-026):
 //! `<folder>/New Dawn <yyyy-mm-dd>/`, newest 7 kept. "Nightly" = once a day while the app runs
-//! (checked at launch and hourly). Each workspace's brand folder (template, logos) is included;
-//! recordings and exports are not.
+//! (checked at launch and hourly). The library's `brand/` (agent guides) and `brands/` (each
+//! brand's logos and fonts) are included; recordings and exports are not.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -255,6 +255,8 @@ mod tests {
             let ws = hub.create_workspace("VIFC", "vifc").await.unwrap();
             std::fs::create_dir_all(Path::new(&ws.folder_path).join("brand")).unwrap();
             std::fs::write(Path::new(&ws.folder_path).join("brand/tokens.json"), "{}").unwrap();
+            std::fs::create_dir_all(Path::new(&ws.folder_path).join("brands/b1")).unwrap();
+            std::fs::write(Path::new(&ws.folder_path).join("brands/b1/logo.png"), "png").unwrap();
             assert!(run(&hub).await.is_err(), "off until a folder is chosen");
             assert!(set_folder(&hub, Some("relative/path")).await.is_err());
             set_folder(&hub, Some(&dest.display().to_string()))
@@ -278,6 +280,7 @@ mod tests {
             assert!(today.join("registry.db").is_file());
             assert!(today.join("library.db").is_file());
             assert!(today.join("library/brand/tokens.json").is_file());
+            assert!(today.join("library/brands/b1/logo.png").is_file(), "the brands' own files");
             run(&hub).await.unwrap(); // same day: replaced, not duplicated
 
             let mut kept: Vec<String> = std::fs::read_dir(&dest)

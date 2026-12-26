@@ -13,7 +13,7 @@ export function useTags(archived = false) {
 
 function useInvalidate() {
   const queryClient = useQueryClient();
-  return () => Promise.all(["tags", "meetings", "meeting"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all(["tags", "meetings", "meeting", "today", "tasks", "pm-projects", "records", "record"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 }
 
 export function useCreateTag() {

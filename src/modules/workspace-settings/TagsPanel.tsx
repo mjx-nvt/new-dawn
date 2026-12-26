@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMeetingTypes } from "../../kernel/bridge/meetings";
 import { TAG_COLORS, useCreateTag, useMergeTags, useTags, useUpdateTag, type Tag } from "../../kernel/bridge/tags";
 import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
@@ -15,6 +15,8 @@ export default function TagsPanel() {
   const update = useUpdateTag();
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  // A merge can't be undone (the merged tag is archived, empty): it asks first, in the row.
+  const [merging, setMerging] = useState<{ from: Tag; into: Tag } | null>(null);
   const active = tags.data?.filter((t) => !t.archived) ?? [];
   const archived = tags.data?.filter((t) => t.archived) ?? [];
   const error = create.error ?? merge.error ?? update.error;
@@ -31,37 +33,60 @@ export default function TagsPanel() {
           editing === tag.id ? (
             <TagEditor key={tag.id} tag={tag} onDone={() => setEditing(null)} />
           ) : (
-            <div key={tag.id} className="groupRow">
-              <div className="rowText">
-                <p className="rowLabel">
-                  <TagChip tag={tag} />
-                </p>
-                <p className="rowHint">
-                  {tag.brand_name} · {tag.meetings === 1 ? "1 meeting" : `${tag.meetings} meetings`}
-                </p>
+            <Fragment key={tag.id}>
+              <div className="groupRow">
+                <div className="rowText">
+                  <p className="rowLabel">
+                    <TagChip tag={tag} />
+                  </p>
+                  <p className="rowHint">
+                    {tag.brand_name} · {tag.meetings === 1 ? "1 meeting" : `${tag.meetings} meetings`}
+                  </p>
+                </div>
+                <div className="rowControl">
+                  <button type="button" className="btn btnSecondary btnCompact" onClick={() => setEditing(tag.id)}>
+                    Edit
+                  </button>
+                  <MenuButton
+                    label={`More for ${tag.name}`}
+                    items={[
+                      ...active
+                        .filter((other) => other.id !== tag.id)
+                        .map((other) => ({
+                          label: `Merge into ${other.name}`,
+                          onSelect: () => setMerging({ from: tag, into: other }),
+                        })),
+                      {
+                        label: "Archive",
+                        separator: active.length > 1,
+                        onSelect: () => update.mutate({ id: tag.id, patch: { name: null, color: null, brand_id: null, meeting_type_id: null, archived: true } }),
+                      },
+                    ]}
+                  />
+                </div>
               </div>
-              <div className="rowControl">
-                <button type="button" className="btn btnSecondary btnCompact" onClick={() => setEditing(tag.id)}>
-                  Edit
-                </button>
-                <MenuButton
-                  label={`More for ${tag.name}`}
-                  items={[
-                    ...active
-                      .filter((other) => other.id !== tag.id)
-                      .map((other) => ({
-                        label: `Merge into ${other.name}`,
-                        onSelect: () => merge.mutate({ from: tag.id, into: other.id }),
-                      })),
-                    {
-                      label: "Archive",
-                      separator: active.length > 1,
-                      onSelect: () => update.mutate({ id: tag.id, patch: { name: null, color: null, brand_id: null, meeting_type_id: null, archived: true } }),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
+              {merging?.from.id === tag.id && (
+                <div className="groupRow">
+                  <p className="rowHint">
+                    Move {tag.meetings === 1 ? "its meeting" : `its ${tag.meetings} meetings`}, projects and tasks into {merging.into.name}?{" "}
+                    {tag.name} is archived, and this can't be undone.
+                  </p>
+                  <div className="rowControl">
+                    <button type="button" className="btn btnGhost btnCompact" onClick={() => setMerging(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btnCompact btnDangerFilled"
+                      disabled={merge.isPending}
+                      onClick={() => merge.mutate({ from: merging.from.id, into: merging.into.id }, { onSettled: () => setMerging(null) })}
+                    >
+                      Merge into {merging.into.name}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Fragment>
           ),
         )}
         {active.length === 0 &&

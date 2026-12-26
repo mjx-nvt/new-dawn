@@ -2,8 +2,8 @@
 //
 // WebKit's own printing (NSPrintOperation on a WKWebView in an off-screen window), saved to a file:
 // exact A4, vector text, fonts embedded. The page lays out its own sheets (210 × 297 mm, zero
-// margins) and sets `window.__ndReady` once its fonts and pictures are in. Only file URLs load —
-// the page's CSP (set by New Dawn) and this navigation policy keep it off the network.
+// margins) and sets `window.__ndReady` once its fonts and pictures are in. Only that page opens —
+// its CSP (set by New Dawn) lets it load local files only, and nothing is kept (no data store).
 // Prints "ok <pages>" on success; a reason on stderr and a non-zero exit otherwise.
 
 import AppKit
@@ -20,7 +20,9 @@ import WebKit
     self.input = input
     self.output = output
     let a4 = NSRect(x: 0, y: 0, width: 794, height: 1123)
-    web = WKWebView(frame: a4, configuration: WKWebViewConfiguration())
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = .nonPersistent()
+    web = WKWebView(frame: a4, configuration: config)
     window = NSWindow(contentRect: a4, styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = web
     window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
@@ -31,7 +33,8 @@ import WebKit
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-    decisionHandler(action.request.url?.isFileURL == true ? .allow : .cancel)
+    // The page itself, nothing else: its fonts and pictures are loads, not navigations.
+    decisionHandler(action.request.url?.standardizedFileURL == input.standardizedFileURL ? .allow : .cancel)
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

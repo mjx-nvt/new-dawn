@@ -63,6 +63,21 @@ _2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v
   - the CRM Tags column;
   - the old Workspace links opening Settings.
 
+- **Architecture review (2026-12-27)**, its three must-fix items fixed:
+  - the upgrade can't stop the app from opening when every workspace is archived or a workspace's database is gone (it falls back to an archived one, or makes a new library when there's nothing to import);
+  - backups now include each brand's logos and fonts (`library/brands/`);
+  - merging tags asks first, in the row.
+- **Also taken from the review:**
+  - deleting a brand asks first;
+  - the upgrade notes its time and your title only after the library is kept, and an interrupted try's brand copy is completed;
+  - tasks of your own get the workspace's tag;
+  - the minutes editor ignores the echo of its own saves (two saves in flight could reset the text);
+  - a brand edit refreshes open minutes, and a tag change refreshes Tasks, Projects, CRM and Today;
+  - the PDF helper opens only its own page and keeps no website data;
+  - file names with `#` or `?` load in the PDF;
+  - two colours in the brand page became tokens.
+- **Left as noted:** a lock against two upgrades at once (the button is disabled while one runs); a tag merge doesn't rewrite CRM saved filters that name the merged tag; a person added to People after their meetings gets those meetings' tags once the meeting's people are matched again (a new summary or a named voice).
+
 ## Not yet checked — for you before release
 - Light, dark and Reduce Transparency on the new screens: the screen captures came out blank at night, so these were checked by reading the CSS (tokens only).
 - **Email…** with the PDF attached: not clicked, to keep Mail closed on your screen. The attachment rule was checked by reading the code.

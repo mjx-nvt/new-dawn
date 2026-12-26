@@ -30,7 +30,7 @@ function useBrandMutation<T>(run: (input: T) => Promise<unknown>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
-    onSuccess: () => Promise.all(["brands", "tags", "brand-font-css", "minutes"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () => Promise.all(["brands", "tags", "brand-font-css", "minutes-doc"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

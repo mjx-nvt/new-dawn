@@ -252,18 +252,18 @@ impl WorkspaceHub {
         anyhow::bail!(AppError::invalid("Workspaces are gone: everything is in one library now"))
     }
 
-    /// Copies `registry.db` and the library (`library.db` and its `brand/` folder: the brand pack,
-    /// logos, minutes templates, agent guides) into `dir`. Before the upgrade has made the library,
-    /// every old workspace's database and brand folder instead.
+    /// Copies `registry.db` and the library (`library.db`, its `brand/` folder — the old pack and
+    /// the agent guides — and `brands/`, each brand's logos and fonts) into `dir`. Before the
+    /// upgrade has made the library, every old workspace's database and brand folder instead.
     pub async fn snapshot_into(&self, dir: &Path) -> Result<()> {
         self.registry.vacuum_into(&dir.join("registry.db")).await?;
         let library = self.library.read().expect("hub lock poisoned").clone();
         if let Some(pool) = library {
             vacuum_into(&pool, &dir.join(crate::kernel::upgrade::LIBRARY_DB)).await?;
-            copy_dir(
-                &crate::kernel::upgrade::library_dir(&self.root).join("brand"),
-                &dir.join(crate::kernel::upgrade::LIBRARY_DIR).join("brand"),
-            )?;
+            let library = crate::kernel::upgrade::library_dir(&self.root);
+            for folder in ["brand", "brands"] {
+                copy_dir(&library.join(folder), &dir.join(crate::kernel::upgrade::LIBRARY_DIR).join(folder))?;
+            }
             return Ok(());
         }
         for workspace in self.registry.list().await? {

@@ -54,6 +54,8 @@ export default function BrandsPage() {
   const create = useCreateBrand();
   const duplicate = useDuplicateBrand();
   const remove = useDeleteBrand();
+  // Deleting loses the brand's settings (its files go to the Trash): it asks first, beside the menu.
+  const [deleting, setDeleting] = useState(false);
   const setDefault = useSetDefaultBrand();
   const show = (next: string) => void navigate({ to: "/brands", search: { id: next }, replace: true });
   const error = create.error ?? duplicate.error ?? remove.error ?? setDefault.error;
@@ -78,7 +80,10 @@ export default function BrandsPage() {
         A brand is how a meeting's minutes look: logo, colours, fonts, header and footer, and how you sign them. Each tag has a brand.
       </p>
       <div className={styles.switcher}>
-        <select className="input" aria-label="Brand" value={brand?.id ?? ""} onChange={(e) => show(e.target.value)}>
+        <select className="input" aria-label="Brand" value={brand?.id ?? ""} onChange={(e) => {
+            setDeleting(false);
+            show(e.target.value);
+          }}>
           {brands.data?.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
@@ -96,12 +101,34 @@ export default function BrandsPage() {
                 danger: true,
                 separator: true,
                 disabled: brand.tags > 0 || (brands.data?.length ?? 0) < 2,
-                onSelect: () => remove.mutate(brand.id, { onSuccess: () => show(brands.data?.find((b) => b.id !== brand.id)?.id ?? "") }),
+                onSelect: () => setDeleting(true),
               },
             ]}
           />
         )}
-        {brand && <span className="fieldHint">{brand.tags === 1 ? "Used by 1 tag" : `Used by ${brand.tags} tags`}</span>}
+        {brand && deleting ? (
+          <>
+            <span className="fieldHint">Delete “{brand.name}”? Its logo and fonts go to the Trash.</span>
+            <button type="button" className="btn btnGhost btnCompact" onClick={() => setDeleting(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btnCompact btnDangerFilled"
+              disabled={remove.isPending}
+              onClick={() =>
+                remove.mutate(brand.id, {
+                  onSuccess: () => show(brands.data?.find((b) => b.id !== brand.id)?.id ?? ""),
+                  onSettled: () => setDeleting(false),
+                })
+              }
+            >
+              Delete
+            </button>
+          </>
+        ) : (
+          brand && <span className="fieldHint">{brand.tags === 1 ? "Used by 1 tag" : `Used by ${brand.tags} tags`}</span>
+        )}
       </div>
       {error && (
         <p className="formError" role="alert">

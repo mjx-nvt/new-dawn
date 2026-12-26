@@ -19,7 +19,7 @@ function escapeAttr(text: string): string {
 
 /** A file path as a URL the print page loads from disk. */
 function fileUrl(path: string): string {
-  return `file://${encodeURI(path)}`;
+  return `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /** Bracketed fields muted, as the canvas shows them. */

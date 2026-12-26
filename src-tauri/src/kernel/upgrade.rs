@@ -105,7 +105,9 @@ pub struct UpgradeReport {
 /// Whether the library still has to be made: workspaces exist and the library doesn't.
 pub async fn status(root: &Path, registry: &Registry) -> Result<UpgradeStatus> {
     let workspaces = registry.list().await?;
-    if library_db(root).exists() || workspaces.is_empty() {
+    // Nothing to import without a workspace database on disk: a new library is made instead.
+    let any = workspaces.iter().any(|w| workspace_dir(root, &w.slug).join("workspace.db").is_file());
+    if library_db(root).exists() || !any {
         return Ok(UpgradeStatus { needed: false, workspaces: Vec::new() });
     }
     let base = pick_base(root, registry, &workspaces).await?;
@@ -139,7 +141,7 @@ pub async fn run(root: &Path, registry: &Registry, progress: impl Fn(&str)) -> R
     let safety = safety_copy(root, registry, &workspaces).await?;
     let partial = root.join(format!("{LIBRARY_DB}.partial"));
     remove_db(&partial);
-    let built = build(root, registry, &base, &workspaces, &partial, &safety, &progress).await;
+    let built = build(root, &base, &workspaces, &partial, &safety, &progress).await;
     let mut report = match built {
         Ok(report) => report,
         Err(err) => {
@@ -148,8 +150,18 @@ pub async fn run(root: &Path, registry: &Registry, progress: impl Fn(&str)) -> R
         }
     };
     std::fs::rename(&partial, library_db(root)).context("keeping the library")?;
+    // The library is kept from here on: noting it can't fail the upgrade (a retry would refuse).
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    registry.set_setting(UPGRADED_AT, &now).await?;
+    if let Err(err) = registry.set_setting(UPGRADED_AT, &now).await {
+        tracing::warn!("couldn't note when the library was made: {err:#}");
+    }
+    // The workspace's title for the owner, app-wide where no brand gives one.
+    if !base.owner_title.is_empty()
+        && registry.setting(OWNER_TITLE).await.ok().flatten().unwrap_or_default().is_empty()
+        && let Err(err) = registry.set_setting(OWNER_TITLE, &base.owner_title).await
+    {
+        tracing::warn!("couldn't keep the owner's title: {err:#}");
+    }
     report.at = now;
     report.seconds = started.elapsed().as_secs_f64();
     let json = serde_json::to_vec_pretty(&report)?;
@@ -172,10 +184,8 @@ pub fn report(root: &Path) -> Option<UpgradeReport> {
     serde_json::from_slice(&std::fs::read(library_dir(root).join(REPORT)).ok()?).ok()
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn build(
     root: &Path,
-    registry: &Registry,
     base: &Workspace,
     workspaces: &[Workspace],
     partial: &Path,
@@ -194,7 +204,7 @@ async fn build(
     };
     // Only the copy is migrated forward (0045+).
     let pool = hub::open_pool(partial, &WORKSPACE_MIGRATOR).await?;
-    let filled = fill(&pool, root, registry, base, progress).await;
+    let filled = fill(&pool, root, base, progress).await;
     let checked = match filled {
         Ok(filled) => {
             progress("checks");
@@ -224,12 +234,11 @@ async fn build(
     })
 }
 
-/// The workspace's tag and brand, its things tagged, who is in which meeting; the owner's title
-/// and the brand folder carried over. Returns (tag, brand, meeting people, people with an origin).
+/// The workspace's tag and brand, its things tagged, who is in which meeting; the brand folder
+/// carried over. Returns (tag, brand, meeting people, people with an origin).
 async fn fill(
     pool: &SqlitePool,
     root: &Path,
-    registry: &Registry,
     base: &Workspace,
     progress: &impl Fn(&str),
 ) -> Result<(String, String, u32, u32)> {
@@ -259,7 +268,7 @@ async fn fill(
     .bind(&now)
     .execute(&mut *tx)
     .await?;
-    for table in ["meeting", "project"] {
+    for table in ["meeting", "project", "task"] {
         sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET tag_id = ? WHERE tag_id IS NULL")))
             .bind(&tag_id)
             .execute(&mut *tx)
@@ -278,10 +287,6 @@ async fn fill(
     progress("people");
     let meeting_people = crate::modules::meeting_people::refresh_all(pool).await?;
 
-    // The workspace's title for the owner, app-wide until brands carry it.
-    if registry.setting(OWNER_TITLE).await?.unwrap_or_default().is_empty() && !base.owner_title.is_empty() {
-        registry.set_setting(OWNER_TITLE, &base.owner_title).await?;
-    }
     // The library's folders; the brand folder (pack, logos, minutes templates, agent guides) is a
     // copy, so the old one stays as it was.
     let library = library_dir(root);
@@ -289,9 +294,8 @@ async fn fill(
         std::fs::create_dir_all(library.join(dir))
             .with_context(|| format!("creating {}", library.join(dir).display()))?;
     }
-    if !library.join("brand").exists() {
-        hub::copy_dir(&workspace_dir(root, &base.slug).join("brand"), &library.join("brand"))?;
-    }
+    // Copied over whatever an interrupted try left (files are overwritten, nothing is removed).
+    hub::copy_dir(&workspace_dir(root, &base.slug).join("brand"), &library.join("brand"))?;
     Ok((base.name.clone(), base.name.clone(), meeting_people, origins))
 }
 
@@ -348,13 +352,15 @@ async fn missing_files(pool: &SqlitePool) -> Result<Vec<String>> {
 }
 
 /// The workspace the owner worked in: the current one if active, else the active one with the
-/// most meetings.
+/// most meetings — or, when every one is archived, the archived one with the most.
 async fn pick_base(root: &Path, registry: &Registry, workspaces: &[Workspace]) -> Result<Workspace> {
     let current = registry.setting(CURRENT_WORKSPACE).await?;
-    let active: Vec<&Workspace> = workspaces
-        .iter()
-        .filter(|w| !w.archived && workspace_dir(root, &w.slug).join("workspace.db").is_file())
-        .collect();
+    let on_disk: Vec<&Workspace> =
+        workspaces.iter().filter(|w| workspace_dir(root, &w.slug).join("workspace.db").is_file()).collect();
+    let mut active: Vec<&Workspace> = on_disk.iter().copied().filter(|w| !w.archived).collect();
+    if active.is_empty() {
+        active = on_disk;
+    }
     if let Some(w) = active.iter().find(|w| Some(&w.slug) == current.as_ref()) {
         return Ok((*w).clone());
     }
@@ -571,6 +577,18 @@ mod tests {
             assert!(workspace_dir(&root, "smifc").join("workspace.db").is_file());
             assert!(!status(&root, &registry).await.unwrap().needed);
             assert!(run(&root, &registry, |_| {}).await.is_err());
+        });
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_workspace_without_its_database_needs_no_upgrade() {
+        let root = temp_root();
+        tauri::async_runtime::block_on(async {
+            workspace(&root).await;
+            std::fs::remove_dir_all(workspace_dir(&root, "smifc")).unwrap();
+            let registry = Registry::open(&root).await.unwrap();
+            assert!(!status(&root, &registry).await.unwrap().needed, "a new library is made instead");
         });
         let _ = std::fs::remove_dir_all(root);
     }

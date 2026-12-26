@@ -40,6 +40,9 @@ function parse(doc: string): unknown {
 export default function MinutesCanvas({ doc, brand, labels, date, fontCss, zoom, readOnly, onChange, onPlan, onEditor }: Props) {
   const [pages, setPages] = useState(1);
   const saved = useRef<string | null>(null);
+  // What this editor sent and hasn't heard back: a save's reply is our own text, never a reason to
+  // reset it (two saves in flight can answer out of order).
+  const sent = useRef(new Set<string>());
   const saveTimer = useRef<number | null>(null);
   const pageTimer = useRef<number | null>(null);
   const last = useRef({ key: "" });
@@ -67,6 +70,7 @@ export default function MinutesCanvas({ doc, brand, labels, date, fontCss, zoom,
     const json = JSON.stringify(e.getJSON());
     if (json === saved.current) return;
     saved.current = json;
+    sent.current.add(json);
     change.current(json);
   };
 
@@ -107,7 +111,7 @@ export default function MinutesCanvas({ doc, brand, labels, date, fontCss, zoom,
     } catch {
       return;
     }
-    if (incoming === saved.current) return;
+    if (sent.current.delete(incoming) || incoming === saved.current) return;
     saved.current = incoming;
     editor.commands.setContent(parse(doc) as object, { emitUpdate: false });
     layout();
