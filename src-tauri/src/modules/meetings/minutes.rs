@@ -4,12 +4,13 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Local, NaiveTime, SecondsFormat, Utc};
+use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
+use super::minutes_doc::day_seq;
 use super::summarise;
 use crate::error::AppError;
 use crate::kernel::export::docx;
@@ -233,29 +234,6 @@ pub async fn open_file(
     Ok(())
 }
 
-/// 1-based position of the meeting among those held on the same local day (for the reference).
-async fn day_seq(
-    pool: &SqlitePool,
-    id: &str,
-    held_on: &str,
-    start: DateTime<chrono::FixedOffset>,
-) -> Result<u32> {
-    let midnight = start
-        .with_time(NaiveTime::MIN)
-        .single()
-        .unwrap_or(start)
-        .with_timezone(&Utc)
-        .to_rfc3339_opts(SecondsFormat::Millis, true);
-    let (n,): (u32,) = sqlx::query_as(
-        "SELECT count(*) FROM meeting WHERE held_on >= ?1 AND (held_on < ?2 OR (held_on = ?2 AND id <= ?3))",
-    )
-    .bind(midnight)
-    .bind(held_on)
-    .bind(id)
-    .fetch_one(pool)
-    .await?;
-    Ok(n.max(1))
-}
 
 /// A safe file name: no path separators, colons or control characters, no typed extension, at
 /// most 200 bytes (macOS allows 255; room for " 12.docx.tmp").

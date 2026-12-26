@@ -7,6 +7,7 @@ pub mod email;
 pub(crate) mod eval;
 pub mod mail;
 pub mod minutes;
+pub mod minutes_doc;
 pub mod naming;
 pub mod review;
 pub mod speakers;

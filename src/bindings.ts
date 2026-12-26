@@ -637,6 +637,15 @@ export const commands = {
 	/**  Opens an export's DOCX or PDF in its default app, or shows it in Finder (`reveal`). */
 	openMinutesFile: (slug: string, exportId: string, file: MinutesFile, reveal: boolean) => typedError<null, AppError>(__TAURI_INVOKE("open_minutes_file", { slug, exportId, file, reveal })),
 	deleteMinutesExport: (slug: string, exportId: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_minutes_export", { slug, exportId })),
+	/**  A meeting's minutes: made from its summary the first time, kept in step with it until edited. */
+	getMinutes: (meetingId: string) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("get_minutes", { meetingId })),
+	/**  The owner's edit: the editor's JSON. */
+	saveMinutes: (meetingId: string, doc: string) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("save_minutes", { meetingId, doc })),
+	/**  Made again from the summary, in `labels` when given (what they were is kept as a version). */
+	regenerateMinutes: (meetingId: string, labels: Labels | null) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("regenerate_minutes", { meetingId, labels })),
+	setMinutesBrand: (meetingId: string, brandId: string | null) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("set_minutes_brand", { meetingId, brandId })),
+	listMinutesVersions: (meetingId: string) => typedError<MinutesVersion[], AppError>(__TAURI_INVOKE("list_minutes_versions", { meetingId })),
+	restoreMinutesVersion: (meetingId: string, versionId: string) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("restore_minutes_version", { meetingId, versionId })),
 	/**  Corrects one transcript line (the next summary run reads it). */
 	updateTranscriptSegment: (slug: string, meetingId: string, seq: number, text: string) => typedError<null, AppError>(__TAURI_INVOKE("update_transcript_segment", { slug, meetingId, seq, text })),
 	setMeetingNotes: (slug: string, meetingId: string, notes: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_notes", { slug, meetingId, notes })),
@@ -3134,6 +3143,8 @@ export type MetIn = {
 	attended: boolean,
 };
 
+export type Minutes = Minutes_Serialize | Minutes_Deserialize;
+
 export type MinutesExport = MinutesExport_Serialize | MinutesExport_Deserialize;
 
 export type MinutesExport_Deserialize = {
@@ -3157,6 +3168,46 @@ export type MinutesExport_Serialize = {
 };
 
 export type MinutesFile = "docx" | "pdf";
+
+export type MinutesVersion = {
+	id: string,
+	reason: string,
+	created_at: string,
+};
+
+export type Minutes_Deserialize = {
+	meeting_id: string,
+	/**  The brand chosen for these minutes (None: the meeting's tag's, else the default). */
+	brand_id?: string | null,
+	/**  The brand they're shown in (chosen, else the tag's, else the default). */
+	brand: Brand_Deserialize,
+	labels: Labels,
+	/**  The editor's document (JSON). */
+	doc: string,
+	/**  True once the owner edited them. */
+	edited: boolean,
+	/**  The summary changed since they were made (only edited minutes stay behind). */
+	stale: boolean,
+	versions: number,
+	updated_at: string,
+};
+
+export type Minutes_Serialize = {
+	meeting_id: string,
+	/**  The brand chosen for these minutes (None: the meeting's tag's, else the default). */
+	brand_id: string | null,
+	/**  The brand they're shown in (chosen, else the tag's, else the default). */
+	brand: Brand_Serialize,
+	labels: Labels,
+	/**  The editor's document (JSON). */
+	doc: string,
+	/**  True once the owner edited them. */
+	edited: boolean,
+	/**  The summary changed since they were made (only edited minutes stay behind). */
+	stale: boolean,
+	versions: number,
+	updated_at: string,
+};
 
 export type ModelCheck = ModelCheck_Serialize | ModelCheck_Deserialize;
 

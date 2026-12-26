@@ -216,7 +216,6 @@ pub async fn get(pool: &SqlitePool, library: &Path, id: &str) -> Result<Brand> {
 }
 
 /// The brand of a meeting: its tag's, else the default.
-#[allow(dead_code)] // ponytail: the minutes (M3) call it, in this same release
 pub async fn of_meeting(pool: &SqlitePool, library: &Path, meeting_id: &str) -> Result<Brand> {
     let id: Option<(String,)> = sqlx::query_as(
         "SELECT coalesce((SELECT t.brand_id FROM meeting m JOIN tag t ON t.id = m.tag_id WHERE m.id = ?), \
@@ -339,7 +338,6 @@ pub async fn delete(pool: &SqlitePool, library: &Path, id: &str) -> Result<()> {
         bail!(invalid("Keep at least one brand"));
     }
     let mut tx = pool.begin().await?;
-    sqlx::query("UPDATE minutes SET brand_id = NULL WHERE brand_id = ?").bind(id).execute(&mut *tx).await.ok();
     sqlx::query("DELETE FROM brand WHERE id = ?").bind(id).execute(&mut *tx).await?;
     if brand.is_default {
         sqlx::query("UPDATE brand SET is_default = 1 WHERE id = (SELECT id FROM brand ORDER BY name LIMIT 1)")
