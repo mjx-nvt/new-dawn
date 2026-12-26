@@ -14,7 +14,8 @@ use anyhow::Result;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 
 pub struct EmailContext<'a> {
-    pub workspace: &'a str,
+    /// What the meeting is about: its tag, else the default brand's organisation (D-097).
+    pub label: &'a str,
     pub title: &'a str,
     /// ISO-8601 UTC, e.g. "2026-10-24T07:46:46.000Z".
     pub held_on: &'a str,
@@ -32,14 +33,19 @@ fn role(owner: &Owner, separator: &str) -> String {
         .join(separator)
 }
 
-/// `[Tenant] Title — 24 Oct 2026`.
+/// `[Tag] Title — 24 Oct 2026`.
 pub fn subject(ctx: &EmailContext) -> String {
-    format!(
-        "[{}] {} — {}",
-        ctx.workspace,
-        ctx.title,
-        display_date(ctx.held_on)
-    )
+    subject_line(ctx.label, ctx.title, ctx.held_on)
+}
+
+/// `[Tag] Title — 24 Oct 2026` (no brackets without a label).
+pub fn subject_line(label: &str, title: &str, held_on: &str) -> String {
+    let date = display_date(held_on);
+    if label.trim().is_empty() {
+        format!("{title} — {date}")
+    } else {
+        format!("[{}] {title} — {date}", label.trim())
+    }
 }
 
 /// The cover note without the model: greeting, "the minutes are attached", key points (the
@@ -309,7 +315,7 @@ mod tests {
     #[test]
     fn renders_the_email() {
         let ctx = EmailContext {
-            workspace: "VIFC",
+            label: "VIFC",
             title: "Partner call",
             held_on: "2026-10-04T08:00:00.000Z",
             language: Language::En,

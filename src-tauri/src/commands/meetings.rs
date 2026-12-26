@@ -7,7 +7,6 @@ use crate::kernel::ai::whisper::Language;
 use crate::kernel::hub::WorkspaceHub;
 use crate::modules::meetings::review;
 use crate::modules::meetings::summarise::SummaryJobs;
-use crate::modules::meetings::template;
 use crate::modules::meetings::transcribe::{self, ImportRequest, TranscriptionJobs};
 use crate::modules::meetings::{
     self, Meeting, MeetingFormat, MeetingHit, MeetingTypeSummary, TranscriptSegment,
@@ -47,10 +46,10 @@ pub async fn search_by_meaning(
 #[tauri::command]
 #[specta::specta]
 pub async fn list_meeting_types(
-    app: AppHandle,
+    hub: State<'_, WorkspaceHub>,
     slug: String,
 ) -> Result<Vec<MeetingTypeSummary>, AppError> {
-    Ok(template::summaries(&app, &slug).await?)
+    Ok(crate::modules::meetings::types::summaries(&hub.pool(&slug)?).await?)
 }
 
 /// Changes (or clears) a meeting's type.

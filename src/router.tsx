@@ -31,7 +31,6 @@ import EmailPage from "./modules/email/EmailPage";
 import TodayPage from "./modules/today/TodayPage";
 import WorkspacePage, { WORKSPACE_TABS, type WorkspaceTab } from "./modules/workspace/WorkspacePage";
 import ShellMockup from "./modules/dev/ShellMockup";
-import TenantSetupPage, { SETUP_STEPS, type SetupSearch } from "./modules/tenant-setup/TenantSetupPage";
 import SettingsPage, { SETTINGS_TABS } from "./modules/workspace-settings/SettingsPage";
 
 // Code-based route tree (D-010). Each route names its toolbar title in staticData.
@@ -368,18 +367,6 @@ const workspaceRoute = createRoute({
   staticData: { title: "Workspace settings", rail: "workspace" },
 });
 
-const setupRoute = createRoute({
-  getParentRoute: () => shellRoute,
-  path: "/setup",
-  // The steps after the first need the workspace it made; without one, start there.
-  validateSearch: (search: Record<string, unknown>): SetupSearch => {
-    const slug = typeof search.slug === "string" && search.slug ? search.slug : undefined;
-    return { step: (slug && SETUP_STEPS.find((s) => s.id === search.step)?.id) || "identity", slug };
-  },
-  component: TenantSetupPage,
-  staticData: { title: "Tenant setup" },
-});
-
 const devShellRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/dev/shell",
@@ -417,7 +404,7 @@ const settingsRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     shellRoute.addChildren([indexRoute, todayRoute, meetingsRoute, meetingRoute, liveRoute, tasksRoute,
-      brandsRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, workspaceViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, workspaceRoute, setupRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
+      brandsRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, workspaceViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, workspaceRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
     welcomeRoute,
     upgradeRoute,
     settingsRoute,

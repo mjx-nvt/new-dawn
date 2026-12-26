@@ -92,28 +92,12 @@ export const commands = {
 	selectOllamaModel: (model: string) => typedError<OllamaStatus, AppError>(__TAURI_INVOKE("select_ollama_model", { model })),
 	/**  Drops the text model from memory now. */
 	unloadOllamaModel: () => typedError<null, AppError>(__TAURI_INVOKE("unload_ollama_model")),
-	/**  The workspace's meeting types with their templates (a first one is made if there are none). */
-	listMeetingTypeTemplates: (slug: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("list_meeting_type_templates", { slug })),
-	/**  A new type; `template` = a picked .docx, else a copy of the default type's template. */
-	createMeetingType: (slug: string, name: string, language: Language, template: string | null) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("create_meeting_type", { slug, name, language, template })),
-	updateMeetingType: (slug: string, id: string, name: string, language: Language) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("update_meeting_type", { slug, id, name, language })),
-	setDefaultMeetingType: (slug: string, id: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("set_default_meeting_type", { slug, id })),
-	deleteMeetingType: (slug: string, id: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("delete_meeting_type", { slug, id })),
-	/**  Checks a .docx the user picked, without using it. */
-	checkMinutesTemplate: (path: string) => typedError<TemplateCheck_Serialize, AppError>(__TAURI_INVOKE("check_minutes_template", { path })),
-	replaceTypeTemplate: (slug: string, id: string, path: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("replace_type_template", { slug, id, path })),
-	resetTypeTemplate: (slug: string, id: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("reset_type_template", { slug, id })),
-	/**  Opens the type's template in Word, or shows it in Finder. */
-	openTypeTemplate: (slug: string, id: string, reveal: boolean) => typedError<null, AppError>(__TAURI_INVOKE("open_type_template", { slug, id, reveal })),
-	/**  Every field a minutes template can use. */
-	minutesTemplateFields: () => typedError<TemplateField[], AppError>(__TAURI_INVOKE("minutes_template_fields")),
-	/**
-	 *  Makes the minutes template from the brand again: the default type's (the old file goes to
-	 *  the Trash), or the first type's.
-	 */
-	generateMinutesTemplate: (slug: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("generate_minutes_template", { slug })),
-	/**  A picture of the default type's template filled with a made-up meeting. */
-	previewMinutesTemplate: (slug: string) => typedError<TemplatePreview, AppError>(__TAURI_INVOKE("preview_minutes_template", { slug })),
+	/**  The meeting types, the default first (a first one is made if there are none). */
+	listMeetingTypeTemplates: (slug: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("list_meeting_type_templates", { slug })),
+	createMeetingType: (slug: string, name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("create_meeting_type", { slug, name, language })),
+	updateMeetingType: (slug: string, id: string, name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("update_meeting_type", { slug, id, name, language })),
+	setDefaultMeetingType: (slug: string, id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("set_default_meeting_type", { slug, id })),
+	deleteMeetingType: (slug: string, id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("delete_meeting_type", { slug, id })),
 	/**  Changes (or clears) a meeting's type. */
 	setMeetingType: (slug: string, meetingId: string, typeId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_type", { slug, meetingId, typeId })),
 	getBrand: (slug: string) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("get_brand", { slug })),
@@ -629,14 +613,13 @@ export const commands = {
 	forgetOwnerVoice: (lang: VoiceLang | null) => typedError<OwnerVoice_Serialize, AppError>(__TAURI_INVOKE("forget_owner_voice", { lang })),
 	/**  Shows a sample notification; the first one makes macOS ask whether New Dawn may notify. */
 	testNotification: () => typedError<null, AppError>(__TAURI_INVOKE("test_notification")),
-	exportMinutesDocx: (slug: string, meetingId: string, options: ExportOptions_Deserialize) => typedError<MinutesExport_Serialize, AppError>(__TAURI_INVOKE("export_minutes_docx", { slug, meetingId, options })),
-	/**  PDF of an existing export's DOCX (picks up edits made in Word since; replaces an older PDF). */
-	exportMinutesPdf: (slug: string, exportId: string) => typedError<MinutesExport_Serialize, AppError>(__TAURI_INVOKE("export_minutes_pdf", { slug, exportId })),
-	listMinutesExports: (slug: string, meetingId: string) => typedError<MinutesExport_Serialize[], AppError>(__TAURI_INVOKE("list_minutes_exports", { slug, meetingId })),
-	listConverters: () => typedError<ConverterInfo_Serialize[], AppError>(__TAURI_INVOKE("list_converters")),
-	/**  Opens an export's DOCX or PDF in its default app, or shows it in Finder (`reveal`). */
-	openMinutesFile: (slug: string, exportId: string, file: MinutesFile, reveal: boolean) => typedError<null, AppError>(__TAURI_INVOKE("open_minutes_file", { slug, exportId, file, reveal })),
-	deleteMinutesExport: (slug: string, exportId: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_minutes_export", { slug, exportId })),
+	/**  The minutes as a PDF: `html` is the print page the window made from the canvas. */
+	exportMinutesPdf: (meetingId: string, html: string, fileName: string | null) => typedError<MinutesExport_Serialize, AppError>(__TAURI_INVOKE("export_minutes_pdf", { meetingId, html, fileName })),
+	listMinutesExports: (meetingId: string) => typedError<MinutesExport_Serialize[], AppError>(__TAURI_INVOKE("list_minutes_exports", { meetingId })),
+	/**  Opens an export's file, or shows it in Finder. */
+	openMinutesFile: (exportId: string, file: MinutesFile, reveal: boolean) => typedError<null, AppError>(__TAURI_INVOKE("open_minutes_file", { exportId, file, reveal })),
+	/**  Moves an export's files to the Trash. */
+	deleteMinutesExport: (exportId: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_minutes_export", { exportId })),
 	/**  A meeting's minutes: made from its summary the first time, kept in step with it until edited. */
 	getMinutes: (meetingId: string) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("get_minutes", { meetingId })),
 	/**  The owner's edit: the editor's JSON. */
@@ -1600,24 +1583,6 @@ export type Commitment_Serialize = {
 	updated_at: string,
 };
 
-export type Converter = "word" | "libreoffice" | "pages";
-
-export type ConverterInfo = ConverterInfo_Serialize | ConverterInfo_Deserialize;
-
-export type ConverterInfo_Deserialize = {
-	converter: Converter,
-	name: string,
-	/**  Where the app was found; `None` when it isn't installed. */
-	path?: string | null,
-};
-
-export type ConverterInfo_Serialize = {
-	converter: Converter,
-	name: string,
-	/**  Where the app was found; `None` when it isn't installed. */
-	path: string | null,
-};
-
 export type CorrectionsOutcome = CorrectionsOutcome_Serialize | CorrectionsOutcome_Deserialize;
 
 export type CorrectionsOutcome_Deserialize = {
@@ -2055,22 +2020,6 @@ export type EventAttendee_Serialize = {
 };
 
 export type ExportFormat = "csv" | "xlsx" | "json";
-
-export type ExportOptions = ExportOptions_Serialize | ExportOptions_Deserialize;
-
-export type ExportOptions_Deserialize = {
-	/**  Fills a `{{#transcript}}` block when the template has one. */
-	include_transcript: boolean,
-	/**  Without extension; default "<yyyy-mm-dd> <title>". */
-	file_name?: string | null,
-};
-
-export type ExportOptions_Serialize = {
-	/**  Fills a `{{#transcript}}` block when the template has one. */
-	include_transcript: boolean,
-	/**  Without extension; default "<yyyy-mm-dd> <title>". */
-	file_name: string | null,
-};
 
 export type ExportReport = {
 	row_count: number,
@@ -3046,22 +2995,11 @@ export type MeetingTypeSummary = {
 	is_default: boolean,
 };
 
-export type MeetingTypeView = MeetingTypeView_Serialize | MeetingTypeView_Deserialize;
-
-export type MeetingTypeView_Deserialize = {
+export type MeetingTypeView = {
 	id: string,
 	name: string,
 	language: Language,
 	is_default: boolean,
-	template: TemplateInfo_Deserialize,
-};
-
-export type MeetingTypeView_Serialize = {
-	id: string,
-	name: string,
-	language: Language,
-	is_default: boolean,
-	template: TemplateInfo_Serialize,
 };
 
 export type Meeting_Deserialize = {
@@ -3119,7 +3057,7 @@ export type Meeting_Serialize = {
 };
 
 /**  A native menu item that the UI has to act on. */
-export type MenuAction = "switch_workspace" | "toggle_sidebar" | "open_tenant_setup" | "import_audio" | 
+export type MenuAction = "switch_workspace" | "toggle_sidebar" | "import_audio" | 
 /**  File → New Recording (⌘R) or the tray item: start when idle, stop when recording. */
 "toggle_recording" | 
 /**  New Dawn → Run Setup…: the first-run welcome steps again. */
@@ -3150,9 +3088,9 @@ export type MinutesExport = MinutesExport_Serialize | MinutesExport_Deserialize;
 export type MinutesExport_Deserialize = {
 	id: string,
 	meeting_id: string,
+	/**  A Word document exported before 0.13.0. */
 	docx_path?: string | null,
 	pdf_path?: string | null,
-	converter?: Converter | null,
 	created_at: string,
 	updated_at: string,
 };
@@ -3160,9 +3098,9 @@ export type MinutesExport_Deserialize = {
 export type MinutesExport_Serialize = {
 	id: string,
 	meeting_id: string,
+	/**  A Word document exported before 0.13.0. */
 	docx_path: string | null,
 	pdf_path: string | null,
-	converter: Converter | null,
 	created_at: string,
 	updated_at: string,
 };
@@ -5342,7 +5280,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "tags" | "brands" | "workspaces" | "models" | "converters" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "tags" | "brands" | "workspaces" | "models" | "backup" | "storage" | "about";
 
 export type Share = {
 	key: string,
@@ -5910,63 +5848,6 @@ export type Task_Serialize = {
 	kind: JobKind | null,
 	/**  A catch-up job the activity list can run now (a model check's id). */
 	id: string | null,
-};
-
-export type TemplateCheck = TemplateCheck_Serialize | TemplateCheck_Deserialize;
-
-export type TemplateCheck_Deserialize = {
-	/**  Every `{{field}}` the file uses. */
-	fields: string[],
-	/**  Fields New Dawn doesn't know (typos): they come out empty. */
-	unknown: string[],
-	/**  Top-level fields the file doesn't use (fine, just not shown). */
-	unused: string[],
-	/**  Why the file can't be used (not a .docx, unclosed `{{#block}}`…); `None` = usable. */
-	error?: string | null,
-};
-
-export type TemplateCheck_Serialize = {
-	/**  Every `{{field}}` the file uses. */
-	fields: string[],
-	/**  Fields New Dawn doesn't know (typos): they come out empty. */
-	unknown: string[],
-	/**  Top-level fields the file doesn't use (fine, just not shown). */
-	unused: string[],
-	/**  Why the file can't be used (not a .docx, unclosed `{{#block}}`…); `None` = usable. */
-	error: string | null,
-};
-
-/**  A field a template can use: a value, or a list (`{{#name}}…{{/name}}`) with its own fields. */
-export type TemplateField = {
-	name: string,
-	list: boolean,
-	children: TemplateField[],
-};
-
-export type TemplateInfo = TemplateInfo_Serialize | TemplateInfo_Deserialize;
-
-export type TemplateInfo_Deserialize = {
-	/**  The type's own file (None: it has none yet and the default type's is used). */
-	path?: string | null,
-	/**  Last change of the file (ISO-8601 UTC). */
-	modified_at?: string | null,
-	check?: TemplateCheck_Deserialize | null,
-};
-
-export type TemplateInfo_Serialize = {
-	/**  The type's own file (None: it has none yet and the default type's is used). */
-	path: string | null,
-	/**  Last change of the file (ISO-8601 UTC). */
-	modified_at: string | null,
-	check: TemplateCheck_Serialize | null,
-};
-
-/**  A picture of the default type's template filled with a made-up meeting. */
-export type TemplatePreview = {
-	/**  The first page as a PNG (Quick Look). */
-	path: string,
-	/**  Changes with every drawing (the PNG's modified time, ms): cache-busting. */
-	version: string,
 };
 
 export type Term = {

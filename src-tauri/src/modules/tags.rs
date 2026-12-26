@@ -219,6 +219,18 @@ pub async fn set_project(pool: &SqlitePool, project_id: &str, tag_id: Option<&st
     Ok(())
 }
 
+/// The name a meeting goes by in a subject line: its tag's, else the default brand's organisation.
+pub async fn label(pool: &SqlitePool, meeting_id: &str) -> Result<String> {
+    let (label,): (String,) = sqlx::query_as(
+        "SELECT coalesce((SELECT t.name FROM meeting m JOIN tag t ON t.id = m.tag_id WHERE m.id = ?), \
+         (SELECT coalesce(nullif(organisation, ''), name) FROM brand ORDER BY is_default DESC, name LIMIT 1), '')",
+    )
+    .bind(meeting_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(label)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

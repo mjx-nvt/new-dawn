@@ -168,7 +168,8 @@ pub async fn open_summary_in_mail(
     slug: String,
     meeting_id: String,
 ) -> Result<bool, AppError> {
-    Ok(summarise::open_in_mail(&hub.pool(&slug)?, &meeting_id).await?)
+    let _ = slug;
+    Ok(summarise::open_in_mail(&hub, &meeting_id).await?)
 }
 
 #[tauri::command]

@@ -1794,8 +1794,9 @@ async fn run(
             });
         }
         let meeting = super::get(&pool, &meeting.id).await?; // renamed while writing?
+        let label = crate::modules::tags::label(&pool, &meeting.id).await?;
         let ctx = EmailContext {
-            workspace: &workspace.name,
+            label: &label,
             title: &meeting.title,
             held_on: &meeting.held_on,
             language: SUMMARY_LANGUAGE,
@@ -2581,7 +2582,11 @@ pub async fn view(pool: &SqlitePool, meeting_id: &str) -> Result<Option<SummaryV
             .map(|s| email::to_html(&s.markdown))
             .collect(),
         doc,
-        email_subject: row.email_subject.unwrap_or_default(),
+        // The subject follows the meeting's tag and title (stored ones may predate a change).
+        email_subject: {
+            let meeting = super::get(pool, meeting_id).await?;
+            email::subject_line(&crate::modules::tags::label(pool, meeting_id).await?, &meeting.title, &meeting.held_on)
+        },
         email_md: row.email_md.unwrap_or_default(),
         model: row.model,
         edited_at: row.edited_at,
@@ -2678,8 +2683,9 @@ pub async fn rewrite_email(app: &AppHandle, slug: &str, meeting_id: &str) -> Res
         .await?
         .ok_or_else(|| AppError::not_found("This meeting has no summary yet"))?;
     let owner = profile::owner(&hub, slug).await?;
+    let label = crate::modules::tags::label(&pool, &meeting.id).await?;
     let ctx = EmailContext {
-        workspace: &workspace.name,
+        label: &label,
         title: &meeting.title,
         held_on: &meeting.held_on,
         language: SUMMARY_LANGUAGE,
@@ -2734,15 +2740,13 @@ pub async fn email_parts(pool: &SqlitePool, meeting_id: &str) -> Result<(String,
     Ok((current.email_subject, current.email_md, html))
 }
 
-/// A new message in Mail with the cover note and the latest minutes export attached; `mailto:`
-/// when Mail can't be driven. Returns whether a file was attached.
-pub async fn open_in_mail(pool: &SqlitePool, meeting_id: &str) -> Result<bool> {
-    let (subject, plain, _) = email_parts(pool, meeting_id).await?;
-    let attachment = super::minutes::list(pool, meeting_id)
-        .await?
-        .into_iter()
-        .filter_map(|e| e.docx_path)
-        .find(|p| std::path::Path::new(p).is_file());
+/// A new message in Mail with the cover note and the minutes' PDF attached (the newest one made
+/// since the minutes last changed, D-099); `mailto:` when Mail can't be driven. Returns whether a
+/// file was attached.
+pub async fn open_in_mail(hub: &WorkspaceHub, meeting_id: &str) -> Result<bool> {
+    let pool = hub.pool(crate::kernel::hub::LIBRARY_SLUG)?;
+    let (subject, plain, _) = email_parts(&pool, meeting_id).await?;
+    let attachment = super::minutes::fresh_pdf(hub, meeting_id).await?.map(|p| p.display().to_string());
     let body = crate::kernel::export::model::plain(&plain);
     match super::mail::compose(&subject, &body, attachment.as_deref()).await {
         Ok(()) => Ok(attachment.is_some()),
@@ -2879,8 +2883,9 @@ mod eval_tests {
                     }
                 }
             };
+            let label = crate::modules::tags::label(pool, "m1").await.unwrap();
             let ctx = EmailContext {
-                workspace: &workspace.name,
+                label: &label,
                 title: &meeting.title,
                 held_on: &meeting.held_on,
                 language: SUMMARY_LANGUAGE,
@@ -3030,7 +3035,7 @@ mod live_tests {
             .unwrap();
             eprintln!("summary in {:?}", started.elapsed());
             let ctx = email::EmailContext {
-                workspace: "VIFC",
+                label: "VIFC",
                 title: "Quarterly partner review",
                 held_on: "2026-10-24T03:00:00.000Z",
                 language: Language::En,

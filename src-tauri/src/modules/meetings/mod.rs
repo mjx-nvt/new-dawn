@@ -13,7 +13,7 @@ pub mod review;
 pub mod speakers;
 pub mod summarise;
 pub mod tasks;
-pub mod template;
+pub mod types;
 pub mod transcribe;
 pub mod translations;
 pub mod waveform;
@@ -456,7 +456,6 @@ pub async fn finish_recording(
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct SummaryRow {
     pub sections_json: String,
-    pub email_subject: Option<String>,
     pub email_md: Option<String>,
     pub model: Option<String>,
     pub edited_at: Option<String>,
@@ -467,7 +466,7 @@ pub struct SummaryRow {
 
 pub async fn summary(pool: &SqlitePool, meeting_id: &str) -> Result<Option<SummaryRow>> {
     Ok(sqlx::query_as(
-        "SELECT sections_json, email_subject, email_md, model, edited_at, updated_at, naming_json FROM summary WHERE meeting_id = ?",
+        "SELECT sections_json, email_md, model, edited_at, updated_at, naming_json FROM summary WHERE meeting_id = ?",
     )
     .bind(meeting_id)
     .fetch_optional(pool)

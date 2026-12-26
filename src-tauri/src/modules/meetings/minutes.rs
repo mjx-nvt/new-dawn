@@ -1,5 +1,6 @@
-//! Meeting minutes: summary → the workspace's DOCX template → optional PDF (D-024). Every export
-//! is a `document_export` row; files go to `workspaces/<slug>/exports/`.
+//! Meeting minutes files (D-099): the PDF printed from the minutes' print page, and the files
+//! exported before it (Word documents and PDFs, D-024), still listed. Every one is a
+//! `document_export` row; new files go to `library/exports/`.
 
 use std::path::{Path, PathBuf};
 
@@ -8,38 +9,26 @@ use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Manager};
 
-use super::minutes_doc::day_seq;
-use super::summarise;
 use crate::error::AppError;
-use crate::kernel::export::docx;
-use crate::kernel::export::model::{self, MinutesInput};
-use crate::kernel::export::pdf::{self, Converter};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::export::pdf;
+use crate::kernel::hub::{LIBRARY_SLUG, WorkspaceHub};
+use crate::kernel::upgrade::library_dir;
 
 #[derive(Debug, Clone, Serialize, Type, sqlx::FromRow)]
 pub struct MinutesExport {
     pub id: String,
     pub meeting_id: String,
+    /// A Word document exported before 0.13.0.
     pub docx_path: Option<String>,
     pub pdf_path: Option<String>,
-    pub converter: Option<Converter>,
     pub created_at: String,
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Type)]
-pub struct ExportOptions {
-    /// Fills a `{{#transcript}}` block when the template has one.
-    pub include_transcript: bool,
-    /// Without extension; default "<yyyy-mm-dd> <title>".
-    pub file_name: Option<String>,
-}
-
 pub async fn list(pool: &SqlitePool, meeting_id: &str) -> Result<Vec<MinutesExport>> {
     Ok(sqlx::query_as(
-        "SELECT id, meeting_id, docx_path, pdf_path, converter, created_at, updated_at \
+        "SELECT id, meeting_id, docx_path, pdf_path, created_at, updated_at \
          FROM document_export WHERE meeting_id = ? ORDER BY created_at DESC",
     )
     .bind(meeting_id)
@@ -49,7 +38,7 @@ pub async fn list(pool: &SqlitePool, meeting_id: &str) -> Result<Vec<MinutesExpo
 
 async fn get(pool: &SqlitePool, id: &str) -> Result<MinutesExport> {
     let found: Option<MinutesExport> = sqlx::query_as(
-        "SELECT id, meeting_id, docx_path, pdf_path, converter, created_at, updated_at \
+        "SELECT id, meeting_id, docx_path, pdf_path, created_at, updated_at \
          FROM document_export WHERE id = ?",
     )
     .bind(id)
@@ -58,73 +47,27 @@ async fn get(pool: &SqlitePool, id: &str) -> Result<MinutesExport> {
     Ok(found.ok_or_else(|| AppError::not_found(format!("No export '{id}'")))?)
 }
 
-/// Fills the workspace's minutes template from the meeting's summary.
-pub async fn export_docx(
-    app: &AppHandle,
-    slug: &str,
-    meeting_id: &str,
-    options: ExportOptions,
-) -> Result<MinutesExport> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
-    let workspace = hub.workspace(slug).await?;
+/// The minutes as a PDF: `html` is the print page the window made from the canvas (its sheets);
+/// saved as "<yyyy-mm-dd> <title>.pdf" (or `file_name`), never over an existing file.
+pub async fn export_pdf(hub: &WorkspaceHub, meeting_id: &str, html: &str, file_name: Option<&str>) -> Result<MinutesExport> {
+    let pool = hub.pool(LIBRARY_SLUG)?;
     let meeting = super::get(&pool, meeting_id).await?;
-    let summary = summarise::view(&pool, meeting_id)
-        .await?
-        .ok_or_else(|| AppError::invalid("Write the summary before exporting the minutes"))?;
-    let start = DateTime::parse_from_rfc3339(&meeting.held_on)
+    let day = DateTime::parse_from_rfc3339(&meeting.held_on)
         .with_context(|| format!("reading the meeting time {}", meeting.held_on))?
         .with_timezone(&Local)
-        .fixed_offset();
-    let meeting_type: Option<(String,)> =
-        sqlx::query_as("SELECT name FROM meeting_type WHERE id = ?")
-            .bind(&meeting.meeting_type_id)
-            .fetch_optional(&pool)
-            .await?;
-    let owner = crate::kernel::profile::owner(&hub, slug)
-        .await?
-        .unwrap_or_default();
-    // A live discussion's lines name who spoke them (the owner, or "Call").
-    let transcript = if options.include_transcript {
-        Some(summarise::transcript_text(
-            &super::transcript(&pool, meeting_id).await?,
-            Some(&owner.name),
-        ))
-    } else {
-        None
-    };
-    let slogan = crate::kernel::brand::tokens::get(app, slug).await?.slogan;
-    let data = model::minutes(&MinutesInput {
-        meeting: &meeting,
-        doc: &summary.doc,
-        start,
-        meeting_type: meeting_type.as_ref().map(|(name,)| name.as_str()),
-        day_seq: day_seq(&pool, &meeting.id, &meeting.held_on, start).await?,
-        transcript: transcript.as_deref(),
-        sender: &model::Sender {
-            workspace: &workspace.name,
-            slogan_en: &slogan.en,
-            slogan_vi: &slogan.vi,
-            name: &owner.name,
-            title: &owner.title,
-        },
-    });
-
-    let folder = Path::new(&workspace.folder_path);
-    let template = super::template::path_for(app, slug, meeting.meeting_type_id.as_deref()).await?;
-    let stem = options
-        .file_name
-        .as_deref()
+        .format("%Y-%m-%d");
+    let exports = library_dir(hub.root()).join("exports");
+    std::fs::create_dir_all(&exports).with_context(|| format!("creating {}", exports.display()))?;
+    let stem = file_name
         .map(file_stem)
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| file_stem(&format!("{} {}", start.format("%Y-%m-%d"), meeting.title)));
-    let out = reserve_path(&folder.join("exports"), &stem)?;
-    let target = out.clone();
+        .unwrap_or_else(|| file_stem(&format!("{day} {}", meeting.title)));
+    let out = reserve_path(&exports, &stem)?;
+    let work = exports.join(".print").join(super::new_id());
     let saved: Result<String> = async {
-        tauri::async_runtime::spawn_blocking(move || docx::render(&template, &data, &target))
-            .await??;
+        pdf::print(html, &work, &out).await?;
         let id = super::new_id();
-        sqlx::query("INSERT INTO document_export (id, meeting_id, docx_path) VALUES (?, ?, ?)")
+        sqlx::query("INSERT INTO document_export (id, meeting_id, pdf_path) VALUES (?, ?, ?)")
             .bind(&id)
             .bind(meeting_id)
             .bind(out.display().to_string())
@@ -136,29 +79,27 @@ pub async fn export_docx(
     match saved {
         Ok(id) => get(&pool, &id).await,
         Err(err) => {
-            let _ = std::fs::remove_file(&out); // the reserved name, or a DOCX with no row
+            let _ = std::fs::remove_file(&out); // the reserved name
             Err(err)
         }
     }
 }
 
-/// Converts an export's DOCX (including any edits made in Word since) to a PDF beside it;
-/// run again, it replaces that PDF.
-pub async fn export_pdf(hub: &WorkspaceHub, slug: &str, export_id: &str) -> Result<MinutesExport> {
-    let pool = &hub.pool(slug)?;
-    let docx = file_path(hub, slug, export_id, MinutesFile::Docx).await?;
-    let pdf_path = docx.with_extension("pdf");
-    let converter = pdf::convert(&docx, &pdf_path).await?;
-    sqlx::query(
-        "UPDATE document_export SET pdf_path = ?, converter = ?, \
-         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+/// The newest PDF of a meeting's minutes, if it's newer than the minutes' last change.
+pub async fn fresh_pdf(hub: &WorkspaceHub, meeting_id: &str) -> Result<Option<PathBuf>> {
+    let pool = hub.pool(LIBRARY_SLUG)?;
+    let newest: Option<(String,)> = sqlx::query_as(
+        "SELECT e.id FROM document_export e WHERE e.meeting_id = ?1 AND e.pdf_path IS NOT NULL \
+         AND e.created_at >= coalesce((SELECT updated_at FROM minutes WHERE meeting_id = ?1), '') \
+         ORDER BY e.created_at DESC LIMIT 1",
     )
-    .bind(pdf_path.display().to_string())
-    .bind(converter)
-    .bind(export_id)
-    .execute(pool)
+    .bind(meeting_id)
+    .fetch_optional(&pool)
     .await?;
-    get(pool, export_id).await
+    match newest {
+        Some((id,)) => Ok(file_path(hub, &id, MinutesFile::Pdf).await.ok()),
+        None => Ok(None),
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Type)]
@@ -168,20 +109,15 @@ pub enum MinutesFile {
     Pdf,
 }
 
-/// Where an export's file is: it must still exist and be a .docx/.pdf inside the workspace's
-/// exports folder (a stored path is never trusted to point anywhere else).
-async fn file_path(
-    hub: &WorkspaceHub,
-    slug: &str,
-    export_id: &str,
-    file: MinutesFile,
-) -> Result<PathBuf> {
-    let export = get(&hub.pool(slug)?, export_id).await?;
+/// Where an export's file is: it must still exist and be a .docx/.pdf inside the library's
+/// exports folder or an old workspace's (a stored path is never trusted to point anywhere else).
+async fn file_path(hub: &WorkspaceHub, export_id: &str, file: MinutesFile) -> Result<PathBuf> {
+    let export = get(&hub.pool(LIBRARY_SLUG)?, export_id).await?;
     let (stored, extension) = match file {
         MinutesFile::Docx => (export.docx_path, "docx"),
         MinutesFile::Pdf => (export.pdf_path, "pdf"),
     };
-    let library = PathBuf::from(&hub.workspace(slug).await?.folder_path);
+    let library = library_dir(hub.root());
     // The library's exports, or an old workspace's (they never moved, plan v6).
     let exports: Vec<PathBuf> = std::iter::once(library.clone())
         .chain(crate::kernel::upgrade::legacy_beside(&library))
@@ -189,27 +125,21 @@ async fn file_path(
         .collect();
     stored
         .and_then(|p| PathBuf::from(p).canonicalize().ok())
-        .filter(|p| {
-            p.is_file()
-                && exports.iter().any(|dir| p.starts_with(dir))
-                && p.extension().is_some_and(|e| e == extension)
-        })
-        .ok_or_else(|| {
-            AppError::not_found("The file was moved or deleted — export it again").into()
-        })
+        .filter(|p| p.is_file() && exports.iter().any(|dir| p.starts_with(dir)) && p.extension().is_some_and(|e| e == extension))
+        .ok_or_else(|| AppError::not_found("The file was moved or deleted — export it again").into())
 }
 
 /// Moves an export's files to the Trash and removes it from the list.
-pub async fn delete_export(hub: &WorkspaceHub, slug: &str, export_id: &str) -> Result<()> {
+pub async fn delete_export(hub: &WorkspaceHub, export_id: &str) -> Result<()> {
     for file in [MinutesFile::Docx, MinutesFile::Pdf] {
         // Files already gone (or never made) are fine; only existing exports-folder files move.
-        if let Ok(path) = file_path(hub, slug, export_id, file).await {
+        if let Ok(path) = file_path(hub, export_id, file).await {
             super::review::to_trash(path).await?;
         }
     }
     let done = sqlx::query("DELETE FROM document_export WHERE id = ?")
         .bind(export_id)
-        .execute(&hub.pool(slug)?)
+        .execute(&hub.pool(LIBRARY_SLUG)?)
         .await?;
     if done.rows_affected() == 0 {
         bail!(AppError::not_found(format!("No export '{export_id}'")));
@@ -218,14 +148,8 @@ pub async fn delete_export(hub: &WorkspaceHub, slug: &str, export_id: &str) -> R
 }
 
 /// Opens an export's file in its default app, or shows it in Finder.
-pub async fn open_file(
-    hub: &WorkspaceHub,
-    slug: &str,
-    export_id: &str,
-    file: MinutesFile,
-    reveal: bool,
-) -> Result<()> {
-    let path = file_path(hub, slug, export_id, file).await?;
+pub async fn open_file(hub: &WorkspaceHub, export_id: &str, file: MinutesFile, reveal: bool) -> Result<()> {
+    let path = file_path(hub, export_id, file).await?;
     if reveal {
         tauri_plugin_opener::reveal_item_in_dir(path)?;
     } else {
@@ -234,22 +158,14 @@ pub async fn open_file(
     Ok(())
 }
 
-
 /// A safe file name: no path separators, colons or control characters, no typed extension, at
-/// most 200 bytes (macOS allows 255; room for " 12.docx.tmp").
+/// most 200 bytes (macOS allows 255; room for " 12.pdf").
 fn file_stem(name: &str) -> String {
     let name = name.trim();
-    let name = [".docx", ".pdf"]
-        .iter()
-        .find_map(|ext| name.strip_suffix(ext))
-        .unwrap_or(name);
+    let name = [".docx", ".pdf"].iter().find_map(|ext| name.strip_suffix(ext)).unwrap_or(name);
     let mut cleaned = String::new();
     for c in name.chars() {
-        let c = if c.is_control() || matches!(c, '/' | '\\' | ':') {
-            '-'
-        } else {
-            c
-        };
+        let c = if c.is_control() || matches!(c, '/' | '\\' | ':') { '-' } else { c };
         if cleaned.len() + c.len_utf8() > 200 {
             break;
         }
@@ -258,24 +174,16 @@ fn file_stem(name: &str) -> String {
     cleaned.trim().trim_start_matches('.').trim().to_owned()
 }
 
-/// Claims `<stem>.docx`, or `<stem> 2.docx`, … by creating it empty, so two exports at once can't
-/// pick the same name; never overwrites a file the user may have edited.
+/// Claims `<stem>.pdf`, or `<stem> 2.pdf`, … by creating it empty, so two exports at once can't
+/// pick the same name; never overwrites a file the user may have kept.
 fn reserve_path(dir: &Path, stem: &str) -> Result<PathBuf> {
     for n in 1.. {
-        let name = if n == 1 {
-            format!("{stem}.docx")
-        } else {
-            format!("{stem} {n}.docx")
-        };
+        let name = if n == 1 { format!("{stem}.pdf") } else { format!("{stem} {n}.pdf") };
         let path = dir.join(name);
-        if path.with_extension("pdf").exists() {
+        if path.with_extension("docx").exists() {
             continue;
         }
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(_) => return Ok(path),
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(err) => return Err(err).with_context(|| format!("creating {}", path.display())),
@@ -287,6 +195,7 @@ fn reserve_path(dir: &Path, stem: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modules::meetings::minutes_doc::day_seq;
 
     #[test]
     fn file_names_are_safe_and_unique() {
@@ -299,9 +208,9 @@ mod tests {
         assert!(file_stem(&"ệ".repeat(300)).len() <= 200);
         let dir = std::env::temp_dir().join(format!("newdawn-exp-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(reserve_path(&dir, "M").unwrap(), dir.join("M.docx"));
-        std::fs::write(dir.join("M 2.pdf"), "").unwrap();
-        assert_eq!(reserve_path(&dir, "M").unwrap(), dir.join("M 3.docx"));
+        assert_eq!(reserve_path(&dir, "M").unwrap(), dir.join("M.pdf"));
+        std::fs::write(dir.join("M 2.docx"), "").unwrap();
+        assert_eq!(reserve_path(&dir, "M").unwrap(), dir.join("M 3.pdf"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

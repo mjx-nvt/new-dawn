@@ -6,7 +6,6 @@ import { useModules, useSetModules, type Modules } from "../../kernel/bridge/mod
 import { useCurrentWorkspace, useUpdateWorkspace } from "../../kernel/bridge/workspaces";
 import OnOff from "../workspace-settings/OnOff";
 import AgentsPanel from "../workspace-settings/AgentsPanel";
-import BrandPanel from "../workspace-settings/BrandPanel";
 import MeetingTypesPanel from "../workspace-settings/MeetingTypesPanel";
 import PeoplePanel from "../workspace-settings/PeoplePanel";
 import VocabularyPanel from "../workspace-settings/VocabularyPanel";
@@ -20,7 +19,6 @@ const route = getRouteApi("/shell/workspace");
 
 export const WORKSPACE_TABS = [
   { id: "overview", label: "Overview" },
-  { id: "brand", label: "Brand" },
   { id: "types", label: "Meeting types" },
   { id: "people", label: "People" },
   { id: "vocabulary", label: "Vocabulary" },
@@ -45,15 +43,13 @@ export default function WorkspacePage() {
     <div className="page">
       <p className="eyebrow">Workspace</p>
       <h1 className="pageTitle">{workspace?.name ?? ""}</h1>
-      <p className="pageMeta">One company: its meetings, brand, minutes templates, people and agents stay together.</p>
+      <p className="pageMeta">Meeting types, people, vocabulary and agents.</p>
 
       <div className={styles.panel}>
         {!workspace ? (
           <div className={`${styles.slot} ghostCard`} />
         ) : tab === "overview" ? (
           <Overview slug={slug} name={workspace.name} ownerTitle={workspace.owner_title} folder={workspace.folder_path} archived={workspace.archived} />
-        ) : tab === "brand" ? (
-          <BrandPanel key={slug} slug={slug} />
         ) : tab === "types" ? (
           <MeetingTypesPanel slug={slug} />
         ) : tab === "crm" ? (

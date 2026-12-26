@@ -5,7 +5,6 @@ import ModelsPanel from "../models/ModelsPanel";
 import AboutTab from "./AboutTab";
 import AccountsPanel from "./AccountsPanel";
 import BackupPanel from "./BackupPanel";
-import ConvertersPanel from "./ConvertersPanel";
 import GeneralTab from "./GeneralTab";
 import StoragePanel from "./StoragePanel";
 import TagsPanel from "./TagsPanel";
@@ -26,7 +25,6 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] 
   { id: "backup", label: "Backup", group: "App" },
   { id: "storage", label: "Storage", group: "App" },
   { id: "models", label: "Models", group: "AI on this Mac" },
-  { id: "converters", label: "PDF converters", group: "AI on this Mac" },
   { id: "about", label: "About", group: "" },
 ];
 
@@ -48,8 +46,6 @@ function Pane({ tab }: { tab: SettingsTab }) {
       return <StoragePanel />;
     case "models":
       return <ModelsPanel />;
-    case "converters":
-      return <ConvertersPanel />;
     case "about":
       return <AboutTab />;
   }

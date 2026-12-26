@@ -27,10 +27,8 @@ mod kernel {
         pub mod whisper;
     }
     pub mod export {
-        pub mod docx;
         pub mod model;
         pub mod pdf;
-        pub mod rebrand;
     }
     pub mod backup;
     pub mod brand {
@@ -194,13 +192,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::templates::update_meeting_type,
             commands::templates::set_default_meeting_type,
             commands::templates::delete_meeting_type,
-            commands::templates::check_minutes_template,
-            commands::templates::replace_type_template,
-            commands::templates::reset_type_template,
-            commands::templates::open_type_template,
-            commands::templates::minutes_template_fields,
-            commands::templates::generate_minutes_template,
-            commands::templates::preview_minutes_template,
             commands::meetings::set_meeting_type,
             commands::brand::get_brand,
             commands::brand::update_brand,
@@ -556,10 +547,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::profile::stop_owner_voice,
             commands::profile::forget_owner_voice,
             commands::onboarding::test_notification,
-            commands::minutes::export_minutes_docx,
             commands::minutes::export_minutes_pdf,
             commands::minutes::list_minutes_exports,
-            commands::minutes::list_converters,
             commands::minutes::open_minutes_file,
             commands::minutes::delete_minutes_export,
             commands::minutes::get_minutes,

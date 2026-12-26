@@ -7,7 +7,6 @@ import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone } fr
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { useWorkspaces } from "../../kernel/bridge/workspaces";
 import { SpeechModels } from "../models/ModelsPanel";
-import ConvertersPanel from "../workspace-settings/ConvertersPanel";
 import OwnerVoice from "../workspace-settings/OwnerVoice";
 import WorkspacesPanel from "../workspace-settings/WorkspacesPanel";
 import styles from "./WelcomePage.module.css";
@@ -18,7 +17,6 @@ export const WELCOME_STEPS = [
   { id: "voice", label: "Your voice" },
   { id: "ollama", label: "Text model" },
   { id: "whisper", label: "Speech model" },
-  { id: "pdf", label: "PDF" },
   { id: "workspace", label: "Workspace" },
   { id: "done", label: "Done" },
 ] as const;
@@ -108,16 +106,6 @@ function StepBody({ step }: { step: WelcomeStep }) {
             the app while it downloads.
           </Intro>
           <SpeechModels />
-        </>
-      );
-    case "pdf":
-      return (
-        <>
-          <Intro title="PDF converter" eyebrow="Optional">
-            Minutes are Word documents. To also make a PDF, New Dawn asks an app you already have — Microsoft Word,
-            LibreOffice or Pages. Nothing to do here if one is found.
-          </Intro>
-          <ConvertersPanel />
         </>
       );
     case "workspace":

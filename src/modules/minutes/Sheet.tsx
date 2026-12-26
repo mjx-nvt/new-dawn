@@ -10,6 +10,7 @@ export default function Sheet({
   page,
   pages,
   date,
+  logoSrc,
   children,
 }: {
   brand: Brand;
@@ -17,10 +18,12 @@ export default function Sheet({
   page: number;
   pages: number;
   date: string;
+  /** The logo's URL when not the window's (the print page reads it from disk). */
+  logoSrc?: string | null;
   children: ReactNode;
 }) {
   const t = brand.tokens;
-  const logo = brandFile(brand, t.logo);
+  const logo = logoSrc !== undefined ? logoSrc : brandFile(brand, t.logo);
   const lines = t.header_lines.filter((l) => l.trim());
   return (
     <section className="ndSheet">

@@ -18,7 +18,6 @@ pub enum SettingsTab {
     Brands,
     Workspaces,
     Models,
-    Converters,
     Backup,
     Storage,
     About,
@@ -35,7 +34,6 @@ impl SettingsTab {
             Self::Backup => "backup",
             Self::Storage => "storage",
             Self::Models => "models",
-            Self::Converters => "converters",
             Self::About => "about",
         }
     }

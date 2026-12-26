@@ -1,30 +1,96 @@
-.exportCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.exportHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.cardTitle {
-  font-size: var(--t-lg);
-  font-weight: 700;
-}
-
-.exportRow {
+/* The minutes tab (D-099): the bar, the formatting tools, the sheets, the files. */
+.bar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-3);
 }
 
-.nameField { flex: 1 1 240px; }
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.status {
+  flex: 1;
+  align-self: center;
+  min-width: 120px;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--status-warning-tint);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+.format {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-top: var(--space-4);
+  padding: var(--space-1) var(--space-2);
+  border: 0.5px solid var(--hair);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.tool {
+  all: unset;
+  box-sizing: border-box;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  text-align: center;
+  cursor: pointer;
+}
+.tool:hover { background: var(--surface-2); }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.tool[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.tool:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+
+.gap {
+  width: 0.5px;
+  height: 18px;
+  margin: 0 var(--space-1);
+  background: var(--hair);
+}
+
+.canvas {
+  margin-top: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.ghostSheet {
+  width: min(100%, 560px);
+  aspect-ratio: 210 / 297;
+  margin: var(--space-4) auto 0;
+  border-radius: 2px;
+}
 
 .error {
   margin-top: var(--space-3);
@@ -32,7 +98,7 @@
   color: var(--status-negative);
 }
 
-.block { margin-top: var(--space-5); }
+.block { margin-top: var(--space-6); }
 
 .row {
   display: flex;
@@ -77,19 +143,4 @@
   min-height: 56px;
   margin-top: var(--space-2);
   border-radius: var(--radius-card);
-}
-
-.previewSlot {
-  height: 320px;
-  margin-top: var(--space-2);
-  border-radius: var(--radius-card);
-}
-
-.preview {
-  display: block;
-  width: 100%;
-  height: 720px;
-  border: 0.5px solid var(--hair);
-  border-radius: var(--radius-card);
-  background: var(--surface);
 }

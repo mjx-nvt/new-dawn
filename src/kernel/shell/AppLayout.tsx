@@ -157,9 +157,6 @@ export default function AppLayout() {
         // While a recording runs, the Live page shows it (Start is off until it stops).
         void navigate({ to: "/live", search: !recorder || recorder.phase === "idle" ? { start: true } : {} });
         break;
-      case "open_tenant_setup":
-        void navigate({ to: "/setup", search: { step: "identity" } });
-        break;
       case "open_brands":
         void navigate({ to: "/brands" });
         break;

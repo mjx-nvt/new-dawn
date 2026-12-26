@@ -104,15 +104,16 @@ fn heading(level: u8, s: &str) -> Value {
 }
 
 fn cell(header: bool, s: &str) -> Value {
-    let paras: Vec<Value> = if s.contains('\n') { s.lines().map(para).collect() } else { vec![para(s)] };
+    let paras: Vec<Value> = s.split('\n').map(para).collect();
     json!({ "type": if header { "tableHeader" } else { "tableCell" }, "content": paras })
 }
 
-/// A table: `head` its header row, `rows` its body.
-fn table(head: &[String], rows: Vec<Vec<String>>) -> Value {
+/// A table: `head` its header row, `rows` its body; `kind` sets its column widths (and the
+/// print page's, so a table split across pages keeps them).
+fn table(kind: &str, head: &[String], rows: Vec<Vec<String>>) -> Value {
     let mut content = vec![json!({ "type": "tableRow", "content": head.iter().map(|h| cell(true, h)).collect::<Vec<_>>() })];
     content.extend(rows.into_iter().map(|r| json!({ "type": "tableRow", "content": r.iter().map(|c| cell(false, c)).collect::<Vec<_>>() })));
-    json!({ "type": "table", "content": content })
+    json!({ "type": "table", "attrs": { "kind": kind }, "content": content })
 }
 
 /// The facts table: a label cell and a value cell a row.
@@ -197,6 +198,7 @@ pub fn generate(input: &Input) -> Value {
         out.push(none());
     } else {
         out.push(table(
+            "attendees",
             &[l(lb, "Name", "Họ và tên"), l(lb, "Title and organisation", "Chức danh, đơn vị"), l(lb, "Attendance", "Tham dự")],
             attending,
         ));
@@ -220,6 +222,7 @@ pub fn generate(input: &Input) -> Value {
         out.push(none());
     } else {
         out.push(table(
+            "decisions",
             &[l(lb, "#", "STT"), l(lb, "Decision", "Nội dung kết luận"), l(lb, "Decided by", "Người quyết định"), l(lb, "Condition / note", "Điều kiện / ghi chú")],
             doc.decisions.iter().enumerate().map(|(i, d)| vec![format!("QĐ-{:02}", i + 1), d.text.clone(), d.decided_by.clone(), d.condition.clone()]).collect(),
         ));
@@ -231,6 +234,7 @@ pub fn generate(input: &Input) -> Value {
         out.push(none());
     } else {
         out.push(table(
+            "actions",
             &[l(lb, "ID", "Mã"), l(lb, "Action", "Nội dung công việc"), l(lb, "Owner", "Đầu mối"), l(lb, "Due", "Thời hạn"), l(lb, "Status", "Trạng thái")],
             doc.action_items
                 .iter()
@@ -246,6 +250,7 @@ pub fn generate(input: &Input) -> Value {
         out.push(none());
     } else {
         out.push(table(
+            "issues",
             &[l(lb, "#", "STT"), l(lb, "Issue", "Vấn đề"), l(lb, "Who can answer", "Người trả lời"), l(lb, "By", "Hạn")],
             doc.open_issues.iter().enumerate().map(|(i, q)| vec![format!("{}", i + 1), q.issue.clone(), q.who.clone(), q.by.clone()]).collect(),
         ));
@@ -254,6 +259,7 @@ pub fn generate(input: &Input) -> Value {
     // 7 Circulation and filing.
     out.push(heading(2, &format!("7. {}", l(lb, "Circulation and filing", "Gửi và lưu trữ"))));
     out.push(table(
+        "circulation",
         &[l(lb, "Step", "Bước"), l(lb, "Detail", "Chi tiết"), l(lb, "Done", "Đã làm")],
         vec![
             vec![l(lb, "Draft to attendees", "Gửi dự thảo"), "[Names] — on [date]".into(), "☐".into()],
@@ -261,15 +267,15 @@ pub fn generate(input: &Input) -> Value {
             vec![l(lb, "Next meeting", "Cuộc họp tiếp theo"), "[Date, or “none planned”]".into(), "☐".into()],
         ],
     ));
+    // The signatures: two cells side by side — the role, the hint, room to sign, the name.
+    let sign = |role: String, who: &str| format!("{role}\n({})\n\n\n\n{who}", l(lb, "Signature and full name", "Ký, ghi rõ họ tên"));
     out.push(json!({
-        "type": "signatures",
-        "attrs": {
-            "left": l(lb, "Minute-taker", "Thư ký cuộc họp"),
-            "leftName": if name.is_empty() { "[Full name]".to_owned() } else { name.to_owned() },
-            "right": l(lb, "Chair", "Chủ trì cuộc họp"),
-            "rightName": "[Full name]",
-            "hint": l(lb, "Signature and full name", "Ký, ghi rõ họ tên"),
-        },
+        "type": "table",
+        "attrs": { "kind": "signatures" },
+        "content": [{ "type": "tableRow", "content": [
+            cell(false, &sign(l(lb, "Minute-taker", "Thư ký cuộc họp"), if name.is_empty() { "[Full name]" } else { name })),
+            cell(false, &sign(l(lb, "Chair", "Chủ trì cuộc họp"), "[Full name]")),
+        ] }],
     }));
     json!({ "type": "doc", "content": out })
 }

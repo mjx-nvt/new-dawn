@@ -350,7 +350,7 @@ function Preview({ brand }: { brand: Brand }) {
   const t = brand.tokens;
   const en = t.labels !== "vi";
   const vi = t.labels !== "en";
-  const both = (v: string, e: string) => (en && vi ? `${v} · ${e}` : en ? e : v);
+  const both = (v: string, e: string) => (en && vi ? `${e} · ${v}` : en ? e : v);
   const date = new Date().toLocaleDateString("en-GB");
   return (
     <div className={styles.paper}>
@@ -359,7 +359,7 @@ function Preview({ brand }: { brand: Brand }) {
         <Sheet brand={brand} labels={t.labels} page={1} pages={3} date={date}>
           <p className="ndEyebrow">{both("Biên bản họp", "Meeting minutes")}</p>
           <h1>Weekly partner sync</h1>
-          <table className="ndFacts">
+          <table data-kind="facts">
             <tbody>
               <tr>
                 <th>{both("Thời gian", "Date & time")}</th>
@@ -385,7 +385,7 @@ function Preview({ brand }: { brand: Brand }) {
           <h2>1. {both("Tóm tắt", "Summary")}</h2>
           <p>The partners agreed the pilot's scope and its first milestone; the budget is confirmed for the first quarter.</p>
           <h2>2. {both("Quyết định", "Decisions")}</h2>
-          <table>
+          <table data-kind="decisions">
             <thead>
               <tr>
                 <th>#</th>

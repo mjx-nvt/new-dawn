@@ -3,6 +3,7 @@ fn main() {
     println!("cargo:rerun-if-changed=migrations");
     translate_helper();
     voices_helper();
+    pdf_helper();
     tauri_build::build()
 }
 
@@ -28,6 +29,27 @@ fn translate_helper() {
         .status()
         .expect("running swiftc (Xcode or its command line tools)");
     assert!(status.success(), "building helpers/translate.swift failed");
+}
+
+/// The minutes' PDF (D-099): `helpers/pdf.swift` — WebKit's printing of the print page — built
+/// like the translation helper as `binaries/newdawn-pdf-<triple>`.
+fn pdf_helper() {
+    println!("cargo:rerun-if-changed=helpers/pdf.swift");
+    let target = std::env::var("TARGET").expect("cargo sets TARGET");
+    let arch = match target.split('-').next() {
+        Some("aarch64") => "arm64",
+        Some(other) => other,
+        None => panic!("unexpected target {target}"),
+    };
+    std::fs::create_dir_all("binaries").expect("creating src-tauri/binaries");
+    let out = format!("binaries/newdawn-pdf-{target}");
+    let status = std::process::Command::new("xcrun")
+        .args(["swiftc", "-O", "-target"])
+        .arg(format!("{arch}-apple-macos14.2"))
+        .args(["helpers/pdf.swift", "-o", &out])
+        .status()
+        .expect("running swiftc (Xcode or its command line tools)");
+    assert!(status.success(), "building helpers/pdf.swift failed");
 }
 
 /// Who spoke (D-094): `helpers/voices` — FluidAudio (the pinned submodule) and its `main.swift` —

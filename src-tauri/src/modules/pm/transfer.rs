@@ -117,10 +117,27 @@ fn column(mut n: usize) -> String {
     }
 }
 
+/// XML-escapes text (attribute values too) and drops characters XML 1.0 forbids.
+fn xml_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\t' | '\n' => out.push(c),
+            c if (c as u32) < 0x20 || c == '\u{FFFE}' || c == '\u{FFFF}' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// A minimal workbook: one sheet, every cell an inline string (never run as a formula), at most
 /// the 32,767 characters a cell holds.
 fn xlsx(rows: &[Vec<String>]) -> Result<Vec<u8>> {
-    let esc = crate::kernel::export::docx::escape;
+    let esc = xml_escape;
     let mut sheet = String::from(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#);
     for (r, row) in rows.iter().enumerate() {
         sheet.push_str(&format!(r#"<row r="{}">"#, r + 1));

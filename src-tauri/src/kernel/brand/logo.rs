@@ -3,7 +3,6 @@
 //! pixel by pixel.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result};
@@ -194,26 +193,13 @@ pub fn white_png(pixmap: &Pixmap) -> Result<Vec<u8>> {
         .context("writing the white logo")
 }
 
-/// The logo as a PNG for a Word header, with its size in pixels: an SVG drawn 2400 px wide
-/// (like the header image of the template it was learned from), a PNG as it is.
-pub fn header_png(path: &Path) -> Result<(Vec<u8>, u32, u32)> {
-    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let svg = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-    let pixmap = raster(&bytes, svg, 2400)?;
-    let (width, height) = (pixmap.width(), pixmap.height());
-    let png = if svg { pixmap.encode_png()? } else { bytes };
-    Ok((png, width, height))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use resvg::tiny_skia::Color;
 
     fn vifc(name: &str) -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../brands/vifc/logo")
             .join(name)
     }
@@ -346,21 +332,5 @@ mod tests {
             "ours draws nothing from it"
         );
         assert!(white.is_ok());
-    }
-
-    #[test]
-    fn header_png_draws_an_svg_and_keeps_a_png() {
-        let (png, width, height) =
-            header_png(&vifc("smifc_fintech_hub_logo_original_tag_sm.svg")).unwrap();
-        assert_eq!((width, height), (2400, 421));
-        let decoded = Pixmap::decode_png(&png).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (2400, 421));
-
-        let path = std::env::temp_dir().join(format!("newdawn-logo-{}.png", uuid::Uuid::now_v7()));
-        let source = Pixmap::new(3, 2).unwrap().encode_png().unwrap();
-        std::fs::write(&path, &source).unwrap();
-        let kept = header_png(&path);
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(kept.unwrap(), (source, 3, 2));
     }
 }

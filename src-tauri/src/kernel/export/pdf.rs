@@ -1,231 +1,72 @@
-//! DOCX → PDF with an app already on the Mac: Microsoft Word → LibreOffice → Pages, the first
-//! that works (D-024). Each conversion runs in a fresh folder and is killed after 60 s.
+//! The minutes' PDF (D-099): the print page — the canvas's sheets, laid out by the window — printed
+//! by WebKit in the bundled `newdawn-pdf` helper (`helpers/pdf.swift`): exact A4, vector text, fonts
+//! embedded. The page reads files only: the helper refuses other navigations, and the policy put in
+//! its head here keeps fonts, pictures and everything else to `file:`. Stopped after 60 s.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, bail};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+use anyhow::{Context, Result, bail};
 use tokio::process::Command;
 
 use crate::error::AppError;
 
+const HELPER: &str = "newdawn-pdf";
 const TIMEOUT: Duration = Duration::from_secs(60);
+const POLICY: &str = r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src file:; img-src file:">"#;
 
-/// One conversion at a time: two scripts driving Word at once could save or close each other's
-/// document (or the user's).
-static CONVERTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, sqlx::Type)]
-#[serde(rename_all = "lowercase")]
-#[sqlx(rename_all = "lowercase")]
-pub enum Converter {
-    Word,
-    Libreoffice,
-    Pages,
+fn trouble(why: impl Into<String>) -> anyhow::Error {
+    anyhow::anyhow!(AppError::new("pdf_failed", why))
 }
 
-impl Converter {
-    /// Preference order.
-    const ALL: [Converter; 3] = [Converter::Word, Converter::Libreoffice, Converter::Pages];
-
-    fn name(self) -> &'static str {
-        match self {
-            Converter::Word => "Microsoft Word",
-            Converter::Libreoffice => "LibreOffice",
-            Converter::Pages => "Pages",
-        }
-    }
-
-    fn bundle(self) -> &'static str {
-        match self {
-            Converter::Word => "Microsoft Word.app",
-            Converter::Libreoffice => "LibreOffice.app",
-            Converter::Pages => "Pages.app",
-        }
-    }
-
-    /// Sandboxed apps read files in their own container without a "grant access" prompt.
-    fn container(self) -> Option<&'static str> {
-        match self {
-            Converter::Word => Some("com.microsoft.Word"),
-            Converter::Pages => Some("com.apple.iWork.Pages"),
-            Converter::Libreoffice => None,
-        }
-    }
+/// The helper: in the app bundle beside the binary; a test runs from `target/<profile>/deps`.
+fn helper() -> Result<PathBuf> {
+    let exe = std::env::current_exe().context("finding the app")?;
+    exe.ancestors()
+        .skip(1)
+        .take(2)
+        .map(|dir| dir.join(HELPER))
+        .find(|path| path.exists())
+        .ok_or_else(|| trouble("Couldn't make the PDF: the PDF maker isn't part of this build"))
 }
 
-#[derive(Debug, Clone, Serialize, Type)]
-pub struct ConverterInfo {
-    pub converter: Converter,
-    pub name: String,
-    /// Where the app was found; `None` when it isn't installed.
-    pub path: Option<String>,
+/// The page with the file-only policy first in its head.
+fn with_policy(html: &str) -> Result<String> {
+    let Some(at) = html.find("<head>") else {
+        bail!(AppError::invalid("That isn't a print page"));
+    };
+    let at = at + "<head>".len();
+    Ok(format!("{}{POLICY}{}", &html[..at], &html[at..]))
 }
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-}
-
-fn find_app(bundle: &str) -> Option<PathBuf> {
-    [PathBuf::from("/Applications"), home().join("Applications")]
-        .into_iter()
-        .map(|dir| dir.join(bundle))
-        .find(|path| path.is_dir())
-}
-
-/// Every converter in preference order, with where it was found.
-pub fn list() -> Vec<ConverterInfo> {
-    Converter::ALL
-        .iter()
-        .map(|&converter| ConverterInfo {
-            converter,
-            name: converter.name().to_owned(),
-            path: find_app(converter.bundle()).map(|p| p.display().to_string()),
-        })
-        .collect()
-}
-
-/// Writes `pdf` from `docx` with the first converter that succeeds; returns which one.
-pub async fn convert(docx: &Path, pdf: &Path) -> Result<Converter> {
-    let _one_at_a_time = CONVERTING.lock().await;
-    let mut failures = Vec::new();
-    for info in list() {
-        let Some(app) = info.path else { continue };
-        match convert_with(info.converter, Path::new(&app), docx, pdf).await {
-            Ok(()) => return Ok(info.converter),
-            Err(err) => {
-                tracing::warn!("{} could not convert: {err:#}", info.name);
-                failures.push(format!("{}: {err:#}", info.name));
-            }
-        }
-    }
-    if failures.is_empty() {
-        bail!(AppError::new(
-            "no_converter",
-            "No PDF converter found. Install Microsoft Word, LibreOffice or Pages."
-        ));
-    }
-    bail!(AppError::new(
-        "pdf_failed",
-        format!("Could not make the PDF. {}", failures.join(" · "))
-    ))
-}
-
-async fn convert_with(converter: Converter, app: &Path, docx: &Path, pdf: &Path) -> Result<()> {
-    let base = converter
-        .container()
-        .map(|id| {
-            home()
-                .join("Library/Containers")
-                .join(id)
-                .join("Data/Documents")
-        })
-        .filter(|dir| dir.is_dir()) // the app has run at least once
-        .unwrap_or_else(std::env::temp_dir);
-    let work = base.join(format!("NewDawn-{}", uuid::Uuid::now_v7()));
-    std::fs::create_dir_all(&work).with_context(|| format!("creating {}", work.display()))?;
+/// Prints `html` (a whole page) to `out`, working in `work` (removed after); the number of pages.
+pub async fn print(html: &str, work: &Path, out: &Path) -> Result<u32> {
+    let page = with_policy(html)?;
+    tokio::fs::create_dir_all(work).await.with_context(|| format!("creating {}", work.display()))?;
+    let input = work.join("minutes.html");
+    let made = work.join("minutes.pdf");
     let result = async {
-        // A unique name: the Word script finds its document by name, never "the active one".
-        let name = format!("minutes-{}", uuid::Uuid::now_v7());
-        let input = work.join(format!("{name}.docx"));
-        let output = work.join(format!("{name}.pdf"));
-        std::fs::copy(docx, &input).context("copying the DOCX")?;
-        let command = match converter {
-            Converter::Word => applescript(WORD_SCRIPT, &input, &output),
-            Converter::Pages => applescript(PAGES_SCRIPT, &input, &output),
-            Converter::Libreoffice => {
-                let mut cmd = Command::new(app.join("Contents/MacOS/soffice"));
-                // A private profile, so a LibreOffice window already open doesn't swallow the job.
-                // ponytail: the profile URL isn't percent-encoded; the temp dir has no spaces.
-                cmd.arg(format!(
-                    "-env:UserInstallation=file://{}",
-                    work.join("profile").display()
-                ))
-                .args(["--headless", "--convert-to", "pdf", "--outdir"])
-                .arg(&work)
-                .arg(&input);
-                cmd
-            }
-        };
-        run(command).await?;
-        if !output.is_file() {
-            bail!("no PDF was written");
+        tokio::fs::write(&input, page).await.context("writing the print page")?;
+        let run = Command::new(helper()?).arg(&input).arg(&made).kill_on_drop(true).output();
+        let output = tokio::time::timeout(TIMEOUT, run)
+            .await
+            .map_err(|_| trouble("Couldn't make the PDF: it took more than a minute"))?
+            .context("starting the PDF maker")?;
+        if !output.status.success() {
+            let why = String::from_utf8_lossy(&output.stderr);
+            bail!(trouble(format!("Couldn't make the PDF: {}", why.trim())));
         }
-        // Copy beside the target, then rename: a failure never leaves half a PDF in place.
-        let partial = pdf.with_extension("pdf.tmp");
-        std::fs::copy(&output, &partial).context("saving the PDF")?;
-        std::fs::rename(&partial, pdf).context("saving the PDF")?;
-        Ok(())
+        let pages = String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .strip_prefix("ok ")
+            .and_then(|n| n.parse::<u32>().ok())
+            .ok_or_else(|| trouble("Couldn't make the PDF: the PDF maker gave no answer"))?;
+        tokio::fs::rename(&made, out).await.with_context(|| format!("saving {}", out.display()))?;
+        Ok(pages)
     }
     .await;
-    if let Err(err) = std::fs::remove_dir_all(&work) {
-        tracing::warn!("could not remove {}: {err}", work.display());
-    }
+    tokio::fs::remove_dir_all(work).await.ok();
     result
-}
-
-/// Paths travel as arguments (`argv`: input, output, input file name), never inside the script.
-fn applescript(script: &str, input: &Path, output: &Path) -> Command {
-    let mut cmd = Command::new("/usr/bin/osascript");
-    cmd.arg("-e")
-        .arg(script)
-        .arg(input)
-        .arg(output)
-        .arg(input.file_name().unwrap_or_default());
-    cmd
-}
-
-/// Quits Word afterwards only if this conversion launched it.
-const WORD_SCRIPT: &str = r#"on run argv
-    set wasRunning to application "Microsoft Word" is running
-    with timeout of 55 seconds
-        tell application "Microsoft Word"
-            open file name (item 1 of argv)
-            set d to document (item 3 of argv)
-            save as d file name (item 2 of argv) file format format PDF
-            close d saving no
-            if not wasRunning then quit saving no
-        end tell
-    end timeout
-end run"#;
-
-const PAGES_SCRIPT: &str = r#"on run argv
-    set wasRunning to application "Pages" is running
-    with timeout of 55 seconds
-        tell application "Pages"
-            set d to open (POSIX file (item 1 of argv))
-            export d to (POSIX file (item 2 of argv)) as PDF
-            close d saving no
-            if not wasRunning then quit
-        end tell
-    end timeout
-end run"#;
-
-async fn run(mut command: Command) -> Result<()> {
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    const HINT: &str = "is it showing a dialog?";
-    let output = tokio::time::timeout(TIMEOUT, command.output())
-        .await
-        .map_err(|_| anyhow!("didn't finish in {} s — {HINT}", TIMEOUT.as_secs()))?
-        .context("starting the converter")?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        // -1712: the app didn't answer the Apple Event in time (usually a modal dialog).
-        if stderr.contains("(-1712)") {
-            bail!("didn't answer — {HINT}");
-        }
-        bail!("exited with {}: {}", output.status, stderr.trim());
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -233,24 +74,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lists_converters_in_preference_order() {
-        let found: Vec<Converter> = list().iter().map(|c| c.converter).collect();
-        assert_eq!(found, Converter::ALL);
+    fn the_page_gets_the_policy_first() {
+        let page = with_policy("<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>").unwrap();
+        assert!(page.contains(&format!("<head>{POLICY}<meta charset")));
+        assert!(with_policy("<p>no head</p>").is_err());
     }
 
-    /// A real conversion with whatever is installed
-    /// (`cargo test converts_the_vifc_sample -- --ignored --nocapture`).
+    /// Needs the built helper beside the test binary (`cargo build` makes it): a two-sheet page
+    /// with Vietnamese → two A4 pages.
     #[test]
     #[ignore]
-    fn converts_the_vifc_sample() {
-        let docx = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../brands/vifc/templates/meeting-minutes/original.docx");
-        let pdf = std::env::temp_dir().join(format!("newdawn-pdf-{}.pdf", uuid::Uuid::now_v7()));
-        let started = std::time::Instant::now();
-        let used = tauri::async_runtime::block_on(convert(&docx, &pdf)).unwrap();
-        eprintln!("{used:?} in {:?}", started.elapsed());
-        let head = std::fs::read(&pdf).unwrap();
-        assert!(head.starts_with(b"%PDF"));
-        std::fs::remove_file(pdf).unwrap();
+    fn prints_sheets_to_a4() {
+        let dir = std::env::temp_dir().join(format!("newdawn-pdf-{}", uuid::Uuid::now_v7()));
+        let out = dir.join("out.pdf");
+        std::fs::create_dir_all(&dir).unwrap();
+        let sheet = r#"<section style="width:210mm;height:297mm;padding:20mm;box-sizing:border-box">Biên bản cuộc họp — ạ ế ữ ỗ đ</section>"#;
+        let html = format!("<!doctype html><html><head><style>@page {{ size: A4; margin: 0 }} body {{ margin: 0 }} section {{ break-after: page }} section:last-child {{ break-after: auto }}</style></head><body>{sheet}{sheet}<script>window.__ndReady = true</script></body></html>");
+        let pages = tauri::async_runtime::block_on(print(&html, &dir.join("work"), &out)).unwrap();
+        assert_eq!(pages, 2);
+        assert!(std::fs::metadata(&out).unwrap().len() > 1000);
+        std::fs::remove_dir_all(dir).ok();
     }
 }

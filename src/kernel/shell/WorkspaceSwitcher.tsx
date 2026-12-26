@@ -103,17 +103,6 @@ export default function WorkspaceSwitcher({ compact = false, open, onOpenChange 
               <span className={styles.optionName}>Workspace settings…</span>
             </button>
           )}
-          <button
-            type="button"
-            className={styles.option}
-            onClick={() => {
-              onOpenChange(false);
-              void navigate({ to: "/setup", search: { step: "identity" } });
-            }}
-          >
-            <span className={styles.check} />
-            <span className={styles.optionName}>New workspace…</span>
-          </button>
         </div>
       )}
     </div>

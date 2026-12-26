@@ -1,197 +1,307 @@
-import { useState } from "react";
-import DangerButton from "../../kernel/shell/DangerButton";
+import type { Editor } from "@tiptap/react";
+import { useEffect, useRef, useState } from "react";
+import MenuButton from "../../kernel/shell/MenuButton";
 import type { Meeting } from "../../kernel/bridge/meetings";
-import { useMeetingTypeTemplates } from "../../kernel/bridge/templates";
+import { brandFontCssRaw, useBrandFontCss, useBrands, type Labels } from "../../kernel/bridge/brands";
 import {
   openMinutesFile,
-  pdfUrl,
-  useConverters,
   useDeleteExport,
-  useExportMinutes,
-  useMakePdf,
+  useExportMinutesPdf,
+  useMinutes,
   useMinutesExports,
+  useMinutesVersions,
+  useRegenerateMinutes,
+  useRestoreMinutes,
+  useSaveMinutes,
+  useSetMinutesBrand,
   type MinutesExport,
   type MinutesFile,
 } from "../../kernel/bridge/minutes";
-import { useSummary } from "../../kernel/bridge/summary";
+import { useOpenInMail, useSummary } from "../../kernel/bridge/summary";
+import DangerButton from "../../kernel/shell/DangerButton";
+import MinutesCanvas from "../minutes/MinutesCanvas";
+import type { Plan } from "../minutes/paginate";
+import { printFontCss, printHtml } from "../minutes/print";
 import { formatWhen } from "./format";
 import styles from "./MinutesTab.module.css";
 
-const CONVERTER_LABEL = { word: "Word", libreoffice: "LibreOffice", pages: "Pages" } as const;
-
-/** "2026-10-24 Partner call", the default file name (local date, as the backend uses). */
-function defaultName(meeting: Meeting): string {
-  const d = new Date(meeting.held_on);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${meeting.title}`;
-}
+const LABELS: [Labels, string][] = [
+  ["en_vi", "English · Tiếng Việt"],
+  ["en", "English"],
+  ["vi", "Tiếng Việt"],
+];
+const ZOOMS: [string, string][] = [
+  ["fit", "Fit width"],
+  ["0.75", "75 %"],
+  ["1", "100 %"],
+  ["1.25", "125 %"],
+];
+const ZOOM_KEY = "newdawn.minutesZoom";
 
 function baseName(path: string | null | undefined): string {
   return path?.split("/").pop() ?? "";
 }
 
-/** Minutes: the workspace's Word template filled from the summary; a PDF only when asked. */
+/** "27/12/2026": the meeting's local day, for the footer. */
+function dayOf(meeting: Meeting): string {
+  return new Date(meeting.held_on).toLocaleDateString("en-GB");
+}
+
+/** Minutes (D-099): the document made from the summary, edited on A4 sheets in its brand. */
 export default function MinutesTab({ slug, meeting }: { slug: string; meeting: Meeting }) {
   const summary = useSummary(slug, meeting.id);
-  const exports = useMinutesExports(slug, meeting.id);
-  const converters = useConverters();
-  const exportMinutes = useExportMinutes(slug, meeting.id);
-  const makePdf = useMakePdf(slug, meeting.id);
-  // The template export will use: the type's own file, else the default type's (as in Rust).
-  const types = useMeetingTypeTemplates(slug);
-  const ownType = types.data?.find((t) => t.id === meeting.meeting_type_id && t.template.path);
-  const defaultType = types.data?.find((t) => t.is_default);
-  const templateName = ownType?.name ?? (defaultType && `${defaultType.name} (default)`);
-  const deleteExport = useDeleteExport(slug, meeting.id);
-  const [withPdf, setWithPdf] = useState(false);
-  const [fileName, setFileName] = useState("");
-  const [openError, setOpenError] = useState<string | null>(null);
-
   const hasSummary = !!summary.data;
-  const hasConverter = !!converters.data?.some((c) => c.path);
-  const busy = exportMinutes.isPending || makePdf.isPending || deleteExport.isPending;
-  const error = exportMinutes.error ?? makePdf.error ?? deleteExport.error ?? exports.error;
-  const latestPdf = exports.data?.find((e) => e.pdf_path);
+  const minutes = useMinutes(meeting.id, hasSummary);
+  const brands = useBrands();
+  const fonts = useBrandFontCss(minutes.data?.brand.id);
+  const save = useSaveMinutes(meeting.id);
+  const regenerate = useRegenerateMinutes(meeting.id);
+  const setBrand = useSetMinutesBrand(meeting.id);
+  const restore = useRestoreMinutes(meeting.id);
+  const versions = useMinutesVersions(meeting.id, (minutes.data?.versions ?? 0) > 0);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [zoomChoice, setZoomChoice] = useState(() => localStorage.getItem(ZOOM_KEY) ?? "fit");
+  const [width, setWidth] = useState(900);
+  const box = useRef<HTMLDivElement>(null);
+  const plan = useRef<Plan>([]);
+  const exportPdf = useExportMinutesPdf(meeting.id);
+  const exports = useMinutesExports(meeting.id);
+  const mail = useOpenInMail();
+  const [mailNote, setMailNote] = useState<string | null>(null);
 
-  const open = (exportId: string, file: MinutesFile, reveal: boolean) => {
-    setOpenError(null);
-    openMinutesFile(slug, exportId, file, reveal).catch((err: Error) => setOpenError(err.message));
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const watch = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [minutes.data === undefined]);
+  const zoom = zoomChoice === "fit" ? Math.max(0.5, Math.min(1.25, (width - 32) / ((210 * 96) / 25.4))) : Number(zoomChoice);
+  const m = minutes.data;
+  const busy = regenerate.isPending || setBrand.isPending || restore.isPending;
+  const error = minutes.error ?? save.error ?? regenerate.error ?? setBrand.error ?? restore.error ?? exportPdf.error ?? mail.error;
+
+  /** The PDF of what the canvas shows now (the open edit included), cut where it cuts. */
+  const makePdf = async () => {
+    if (!m || !editor) throw new Error("The minutes aren't open yet");
+    await new Promise((done) => window.setTimeout(done, 150)); // the last layout pass after an edit
+    const fontCss = printFontCss(await brandFontCssRaw(m.brand.id));
+    const html = printHtml({ doc: JSON.stringify(editor.getJSON()), plan: plan.current, brand: m.brand, labels: m.labels, date: dayOf(meeting), fontCss });
+    return exportPdf.mutateAsync({ html, fileName: null });
   };
+  /** Mail with the PDF: a new one when the minutes changed since the newest. */
+  const email = async () => {
+    setMailNote(null);
+    const newest = exports.data?.find((e) => e.pdf_path);
+    if (!newest || !m || newest.created_at < m.updated_at || save.isPending) await makePdf();
+    const attached = await mail.mutateAsync({ slug, meetingId: meeting.id });
+    if (!attached) setMailNote("Mail opened without the PDF — export it again and retry.");
+  };
+
+  if (!hasSummary) {
+    return (
+      <section className="section">
+        <p className="ghostText">Write the summary first — the minutes are made from it.</p>
+        <div className={`${styles.ghostSheet} ghostCard`} />
+      </section>
+    );
+  }
+
+  const tool = (label: string, text: string, active: boolean, run: (e: Editor) => void) => (
+    <button
+      type="button"
+      className={styles.tool}
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      disabled={!editor}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => editor && run(editor)}
+    >
+      {text}
+    </button>
+  );
+  const inTable = !!editor?.isActive("table");
 
   return (
     <section className="section">
-      <div className={`card ${styles.exportCard}`}>
-        <div className={styles.exportHead}>
-          <div>
-            <p className={styles.cardTitle}>Meeting minutes</p>
-            <p className="fieldHint">
-              {templateName ? `Template: ${templateName}` : "The workspace's Word template"}, filled in from the summary. Change
-              it with the meeting type (next to the date above) or in Settings → Meeting types.
-            </p>
-          </div>
-          <div className="segmented" role="group" aria-label="Export as">
-            <button type="button" aria-pressed={!withPdf} onClick={() => setWithPdf(false)}>
-              Word
-            </button>
-            <button type="button" aria-pressed={withPdf} onClick={() => setWithPdf(true)}>
-              Word + PDF
-            </button>
-          </div>
-        </div>
-        <div className={styles.exportRow}>
-          <label className={`field ${styles.nameField}`}>
-            <span className="fieldLabel">File name</span>
-            <input className="input" value={fileName} placeholder={defaultName(meeting)} onChange={(e) => setFileName(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            className="btn btnPrimary"
-            disabled={!hasSummary || busy || (withPdf && !hasConverter)}
-            onClick={() => exportMinutes.mutate({ fileName, pdf: withPdf })}
+      <div className={styles.bar}>
+        <label className={styles.pick}>
+          <span className="fieldLabel">Brand</span>
+          <select
+            className="input"
+            value={m?.brand_id ?? ""}
+            disabled={!m || busy}
+            onChange={(e) => setBrand.mutate(e.target.value || null)}
           >
-            {exportMinutes.isPending ? (withPdf ? "Exporting… (the PDF can take a minute)" : "Exporting…") : "Export"}
-          </button>
-        </div>
-        {!hasSummary && !summary.isPending && <p className="fieldHint">Write the summary first — the minutes are filled from it.</p>}
-        {withPdf && converters.data && !hasConverter && (
-          <p className="fieldHint">No PDF converter found. Install Microsoft Word, LibreOffice or Pages (Settings → Converters).</p>
-        )}
-        <p className="fieldHint">Filled from the summary and your edits. Bracketed hints (venue, chair, signatures) are yours to complete in Word.</p>
+            <option value="">The tag's brand{m && !m.brand_id ? ` (${m.brand.name})` : ""}</option>
+            {brands.data?.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.pick}>
+          <span className="fieldLabel">Labels</span>
+          <select className="input" value={m?.labels ?? "en_vi"} disabled={!m || busy} onChange={(e) => regenerate.mutate(e.target.value as Labels)}>
+            {LABELS.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.pick}>
+          <span className="fieldLabel">Zoom</span>
+          <select
+            className="input"
+            value={zoomChoice}
+            onChange={(e) => {
+              setZoomChoice(e.target.value);
+              localStorage.setItem(ZOOM_KEY, e.target.value);
+            }}
+          >
+            {ZOOMS.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className={styles.status} aria-live="polite">
+          {save.isPending ? "Saving…" : busy ? "Updating…" : m?.edited ? "Edited · saved" : m ? "Made from the summary" : ""}
+        </span>
+        <button type="button" className="btn btnSecondary btnCompact" disabled={!m || exportPdf.isPending || mail.isPending} onClick={() => void email().catch(() => {})}>
+          {mail.isPending ? "Opening Mail…" : "Email…"}
+        </button>
+        <button type="button" className="btn btnPrimary btnCompact" disabled={!m || !editor || exportPdf.isPending} onClick={() => void makePdf().catch(() => {})}>
+          {exportPdf.isPending ? "Making the PDF…" : "Export PDF"}
+        </button>
+        <MenuButton
+          label="Versions"
+          className="btn btnSecondary btnCompact"
+          items={[
+            { label: "Make again from the summary", onSelect: () => regenerate.mutate(null), disabled: !m || busy },
+            ...(versions.data ?? []).map((v, i) => ({
+              label: `Restore · ${formatWhen(v.created_at)} (${v.reason})`,
+              onSelect: () => restore.mutate(v.id),
+              disabled: busy,
+              separator: i === 0,
+            })),
+          ]}
+        >
+          Versions{m && m.versions > 0 ? ` (${m.versions})` : ""}
+        </MenuButton>
       </div>
 
-      {(error ?? openError) && (
+      {m?.stale && (
+        <div className={styles.banner} role="status">
+          <span>The summary changed since you edited these minutes.</span>
+          <button type="button" className="btn btnSecondary btnCompact" disabled={busy} onClick={() => regenerate.mutate(null)}>
+            Make them again
+          </button>
+          <span className="fieldHint">Your edits stay under Versions.</span>
+        </div>
+      )}
+      {error && (
         <p className={styles.error} role="alert">
-          {error?.message ?? openError}
+          {error.message}
         </p>
       )}
+      {mailNote && <p className="fieldHint">{mailNote}</p>}
 
-      <div className={styles.block}>
-        <h2 className="sectionTitle">Exports</h2>
-        <p className="sectionSubtitle">Newest first · saved in the workspace's exports folder</p>
-        {exports.data?.length ? (
-          exports.data.map((item) => (
-            <ExportRow
-              key={item.id}
-              item={item}
-              makingPdf={makePdf.isPending && makePdf.variables === item.id}
-              disabled={busy || !hasConverter}
-              deleting={busy}
-              onMakePdf={() => makePdf.mutate(item.id)}
-              onDelete={() => deleteExport.mutate(item.id)}
-              onOpen={open}
-            />
-          ))
+      <div className={styles.format} role="toolbar" aria-label="Formatting">
+        {tool("Bold", "B", !!editor?.isActive("bold"), (e) => e.chain().focus().toggleBold().run())}
+        {tool("Italic", "I", !!editor?.isActive("italic"), (e) => e.chain().focus().toggleItalic().run())}
+        <span className={styles.gap} />
+        {tool("Heading", "H2", !!editor?.isActive("heading", { level: 2 }), (e) => e.chain().focus().toggleHeading({ level: 2 }).run())}
+        {tool("Subheading", "H3", !!editor?.isActive("heading", { level: 3 }), (e) => e.chain().focus().toggleHeading({ level: 3 }).run())}
+        {tool("Bulleted list", "•", !!editor?.isActive("bulletList"), (e) => e.chain().focus().toggleBulletList().run())}
+        {tool("Numbered list", "1.", !!editor?.isActive("orderedList"), (e) => e.chain().focus().toggleOrderedList().run())}
+        <span className={styles.gap} />
+        {tool("Add a row below", "+ Row", false, (e) => e.chain().focus().addRowAfter().run())}
+        {tool("Delete this row", "− Row", false, (e) => e.chain().focus().deleteRow().run())}
+        {tool("Insert a table", "⊞", inTable, (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
+        {tool("Page break", "⤓ Page", false, (e) => e.chain().focus().insertContent({ type: "pageBreak" }).run())}
+      </div>
+
+      <div ref={box} className={styles.canvas}>
+        {m ? (
+          <MinutesCanvas
+            doc={m.doc}
+            brand={m.brand}
+            labels={m.labels}
+            date={dayOf(meeting)}
+            fontCss={fonts.data ?? ""}
+            zoom={zoom}
+            onChange={(json) => save.mutate(json)}
+            onPlan={(p) => (plan.current = p)}
+            onEditor={setEditor}
+          />
         ) : (
-          <>
-            <p className="ghostText">Not yet captured</p>
-            <div className={`${styles.slot} ghostCard`} />
-            <div className={`${styles.slot} ghostCard`} />
-          </>
+          <div className={`${styles.ghostSheet} ghostCard`} />
         )}
       </div>
 
-      <div className={styles.block}>
-        <h2 className="sectionTitle">PDF preview</h2>
-        <p className="sectionSubtitle">{latestPdf ? baseName(latestPdf.pdf_path) : "The newest PDF export"}</p>
-        {latestPdf?.pdf_path ? (
-          <iframe className={styles.preview} title="PDF preview" src={pdfUrl(latestPdf.pdf_path, latestPdf.updated_at)} />
-        ) : (
-          <>
-            <p className="ghostText">Not yet captured — make a PDF to preview it here</p>
-            <div className={`${styles.previewSlot} ghostCard`} />
-          </>
-        )}
-      </div>
+      <Files meetingId={meeting.id} />
     </section>
   );
 }
 
-function ExportRow({
-  item,
-  makingPdf,
-  disabled,
-  deleting,
-  onMakePdf,
-  onDelete,
-  onOpen,
-}: {
-  item: MinutesExport;
-  makingPdf: boolean;
-  disabled: boolean;
-  deleting: boolean;
-  onMakePdf: () => void;
-  onDelete: () => void;
-  onOpen: (exportId: string, file: MinutesFile, reveal: boolean) => void;
-}) {
+/** The minutes' files, newest first: PDFs, and Word documents exported before 0.13.0. */
+function Files({ meetingId }: { meetingId: string }) {
+  const exports = useMinutesExports(meetingId);
+  const remove = useDeleteExport(meetingId);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const open = (item: MinutesExport, file: MinutesFile, reveal: boolean) => {
+    setOpenError(null);
+    openMinutesFile(item.id, file, reveal).catch((err: Error) => setOpenError(err.message));
+  };
+  const error = openError ?? remove.error?.message;
   return (
-    <div className={`card ${styles.row}`}>
-      <div className={styles.rowText}>
-        <p className={styles.rowName}>{baseName(item.docx_path)}</p>
-        <p className={styles.rowMeta}>
-          {formatWhen(item.created_at)}
-          <span className="chip">DOCX</span>
-          {item.pdf_path && <span className="chip chipPrimary">PDF{item.converter && ` · ${CONVERTER_LABEL[item.converter]}`}</span>}
+    <div className={styles.block}>
+      <h2 className="sectionTitle">Files</h2>
+      <p className="sectionSubtitle">Newest first · saved in the exports folder</p>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
         </p>
-      </div>
-      <div className={styles.rowActions}>
-        <button type="button" className="btn btnSecondary btnCompact" onClick={() => onOpen(item.id, "docx", false)}>
-          Open
-        </button>
-        {item.pdf_path && (
-          <button type="button" className="btn btnGhost btnCompact" onClick={() => onOpen(item.id, "pdf", false)}>
-            Open PDF
-          </button>
-        )}
-        <button type="button" className="btn btnGhost btnCompact" disabled={disabled} onClick={onMakePdf} title="Uses the DOCX as saved, including your edits in Word">
-          {makingPdf ? "Making PDF…" : item.pdf_path ? "Update PDF" : "Make PDF"}
-        </button>
-        <button type="button" className="btn btnGhost btnCompact" onClick={() => onOpen(item.id, "docx", true)}>
-          Reveal in Finder
-        </button>
-        <DangerButton confirm="Move to Trash?" onConfirm={onDelete} disabled={deleting} title="Moves the DOCX and PDF to the Trash">
-          Delete
-        </DangerButton>
-      </div>
+      )}
+      {exports.data?.length ? (
+        exports.data.map((item) => {
+          const file: MinutesFile = item.pdf_path ? "pdf" : "docx";
+          return (
+            <div key={item.id} className={`card ${styles.row}`}>
+              <div className={styles.rowText}>
+                <p className={styles.rowName}>{baseName(item.pdf_path ?? item.docx_path)}</p>
+                <p className={styles.rowMeta}>
+                  {formatWhen(item.created_at)}
+                  {item.pdf_path && <span className="chip chipPrimary">PDF</span>}
+                  {item.docx_path && <span className="chip">DOCX</span>}
+                </p>
+              </div>
+              <div className={styles.rowActions}>
+                <button type="button" className="btn btnSecondary btnCompact" onClick={() => open(item, file, false)}>
+                  Open
+                </button>
+                <button type="button" className="btn btnGhost btnCompact" onClick={() => open(item, file, true)}>
+                  Show in Finder
+                </button>
+                <DangerButton confirm="Move to Trash?" onConfirm={() => remove.mutate(item.id)} disabled={remove.isPending} title="Moves the file to the Trash">
+                  Delete
+                </DangerButton>
+              </div>
+            </div>
+          );
+        })
+      ) : (
+        <>
+          <p className="ghostText">Not yet captured</p>
+          <div className={`${styles.slot} ghostCard`} />
+          <div className={`${styles.slot} ghostCard`} />
+        </>
+      )}
     </div>
   );
 }

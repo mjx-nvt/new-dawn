@@ -115,9 +115,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             Some("Alt+CmdOrCtrl+,"),
             true,
         )?)
-        .item(&item(app, "new-workspace", "New Workspace…", None, true)?)
-        .separator()
-        .item(&item(app, "tenant-setup", "Tenant Setup…", None, true)?)
         .build()?;
 
     let window = SubmenuBuilder::new(app, "Window")
@@ -147,7 +144,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
     let result = match event.id().as_ref() {
         "settings" => windows::open_settings(app, SettingsTab::General),
-        "new-workspace" | "tenant-setup" => forward(app, MenuAction::OpenTenantSetup),
         "switch-workspace" => forward(app, MenuAction::SwitchWorkspace),
         "workspace-settings" => forward(app, MenuAction::OpenWorkspace),
         "toggle-sidebar" => forward(app, MenuAction::ToggleSidebar),

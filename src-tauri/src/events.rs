@@ -15,7 +15,6 @@ pub struct WorkspacesChanged {}
 pub enum MenuAction {
     SwitchWorkspace,
     ToggleSidebar,
-    OpenTenantSetup,
     ImportAudio,
     /// File → New Recording (⌘R) or the tray item: start when idle, stop when recording.
     ToggleRecording,

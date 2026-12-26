@@ -1,0 +1,29 @@
+/* The A4 sheets at a zoom; paper stays white in dark mode (it is the document, not the UI). */
+.stage {
+  position: relative;
+  margin: 0 auto;
+}
+
+.paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 210mm;
+  transform-origin: top left;
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  border-radius: 2px;
+  box-shadow: var(--shadow-raised);
+}
+
+/* The writing area of the first sheet; the paginator's spacers carry it over the others. */
+.flow {
+  position: absolute;
+  top: 34mm;
+  left: 19mm;
+  width: 172mm;
+  cursor: text;
+}

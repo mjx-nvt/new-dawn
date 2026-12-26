@@ -76,3 +76,8 @@ export function useBrandFontCss(id: string | undefined) {
 export function brandFile(brand: Brand, name: string | null | undefined): string | null {
   return name ? convertFileSrc(`${brand.folder}/${name}`) : null;
 }
+
+/** The brand's @font-face rules with the files' paths, for the print page (it reads them from disk). */
+export function brandFontCssRaw(id: string): Promise<string> {
+  return unwrap(commands.brandFontCss(id));
+}

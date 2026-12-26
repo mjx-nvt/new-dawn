@@ -1,75 +1,41 @@
-use tauri::{AppHandle, State};
+use tauri::State;
 
 use crate::error::AppError;
-use crate::kernel::export::pdf::{self, ConverterInfo};
 use crate::kernel::hub::WorkspaceHub;
-use crate::modules::meetings::minutes::{self, ExportOptions, MinutesExport, MinutesFile};
+use crate::modules::meetings::minutes::{self, MinutesExport, MinutesFile};
 
+/// The minutes as a PDF: `html` is the print page the window made from the canvas.
 #[tauri::command]
 #[specta::specta]
-pub async fn export_minutes_docx(
-    app: AppHandle,
-    slug: String,
-    meeting_id: String,
-    options: ExportOptions,
-) -> Result<MinutesExport, AppError> {
-    Ok(minutes::export_docx(&app, &slug, &meeting_id, options).await?)
-}
-
-/// PDF of an existing export's DOCX (picks up edits made in Word since; replaces an older PDF).
-#[tauri::command]
-#[specta::specta]
-pub async fn export_minutes_pdf(
-    hub: State<'_, WorkspaceHub>,
-    slug: String,
-    export_id: String,
-) -> Result<MinutesExport, AppError> {
-    Ok(minutes::export_pdf(&hub, &slug, &export_id).await?)
+pub async fn export_minutes_pdf(hub: State<'_, WorkspaceHub>, meeting_id: String, html: String, file_name: Option<String>) -> Result<MinutesExport, AppError> {
+    Ok(minutes::export_pdf(&hub, &meeting_id, &html, file_name.as_deref()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_minutes_exports(
-    hub: State<'_, WorkspaceHub>,
-    slug: String,
-    meeting_id: String,
-) -> Result<Vec<MinutesExport>, AppError> {
-    Ok(minutes::list(&hub.pool(&slug)?, &meeting_id).await?)
+pub async fn list_minutes_exports(hub: State<'_, WorkspaceHub>, meeting_id: String) -> Result<Vec<MinutesExport>, AppError> {
+    Ok(minutes::list(&hub.pool(LIBRARY_SLUG)?, &meeting_id).await?)
 }
 
+/// Opens an export's file, or shows it in Finder.
 #[tauri::command]
 #[specta::specta]
-pub async fn list_converters() -> Result<Vec<ConverterInfo>, AppError> {
-    Ok(pdf::list())
+pub async fn open_minutes_file(hub: State<'_, WorkspaceHub>, export_id: String, file: MinutesFile, reveal: bool) -> Result<(), AppError> {
+    Ok(minutes::open_file(&hub, &export_id, file, reveal).await?)
 }
 
-/// Opens an export's DOCX or PDF in its default app, or shows it in Finder (`reveal`).
+/// Moves an export's files to the Trash.
 #[tauri::command]
 #[specta::specta]
-pub async fn open_minutes_file(
-    hub: State<'_, WorkspaceHub>,
-    slug: String,
-    export_id: String,
-    file: MinutesFile,
-    reveal: bool,
-) -> Result<(), AppError> {
-    Ok(minutes::open_file(&hub, &slug, &export_id, file, reveal).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn delete_minutes_export(
-    hub: State<'_, WorkspaceHub>,
-    slug: String,
-    export_id: String,
-) -> Result<(), AppError> {
-    Ok(minutes::delete_export(&hub, &slug, &export_id).await?)
+pub async fn delete_minutes_export(hub: State<'_, WorkspaceHub>, export_id: String) -> Result<(), AppError> {
+    Ok(minutes::delete_export(&hub, &export_id).await?)
 }
 
 // ---- the minutes as a document (plan v6, D-099) ----
 
-use crate::kernel::brand::brands::Labels;
 use crate::kernel::hub::LIBRARY_SLUG;
+
+use crate::kernel::brand::brands::Labels;
 use crate::kernel::upgrade::library_dir;
 use crate::modules::meetings::minutes_doc::{self, Minutes, MinutesVersion};
 

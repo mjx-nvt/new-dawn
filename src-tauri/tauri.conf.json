@@ -69,7 +69,8 @@
     },
     "externalBin": [
       "binaries/newdawn-translate",
-      "binaries/newdawn-voices"
+      "binaries/newdawn-voices",
+      "binaries/newdawn-pdf"
     ],
     "macOS": {
       "minimumSystemVersion": "14.2",
