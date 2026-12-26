@@ -622,7 +622,7 @@ function OptionsMenu({ slug, object, current, working, onChange }: { slug: strin
         <span className={styles.name}>Visibility</span>
         <div className="segmented" role="group" aria-label="Visibility">
           <button type="button" aria-pressed={current.view.visibility === "WORKSPACE"} disabled={current.view.key === "INDEX"} onClick={() => patchNow({ visibility: "WORKSPACE" })}>
-            Workspace
+            Listed
           </button>
           <button type="button" aria-pressed={current.view.visibility === "UNLISTED"} disabled={current.view.key === "INDEX"} onClick={() => patchNow({ visibility: "UNLISTED" })}>
             Unlisted

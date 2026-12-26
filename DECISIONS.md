@@ -91,6 +91,130 @@ _2026-11-02_
 
 ---
 
+## D-101 — The slug shim: one library behind the workspace API, the boundary cleared first
+_2026-12-27 (0.13.0)_
+
+**Context** (plan v6 §0.3): some 350 commands, every module function and the AI queue took a workspace slug. Removing the slug in one change would have touched every file while the upgrade itself was being built.
+
+**Decision**:
+- **The shim (B):** `WorkspaceHub` keeps its API, but every slug means the library (`LIBRARY_SLUG = "library"`). `pool(_)` and `workspace(_)` give the library, and `list()` holds only the library. On a Mac that still has workspaces, nothing opens until the upgrade (D-100) has made the library.
+- **The boundary (N1, 0.13.0):** 348 commands lost their slug (all but the workspace ones the upgrade still needs). Their bindings and the bridge changed with them, done by codemod and checked by the compiler on both sides.
+- **The local API (K):** it accepts any workspace name in its paths as an alias, so scripts written for a workspace's slug keep working. Webhook payloads carry the library's id.
+
+**Not closed — N1b:**
+- the modules' own slug parameters;
+- the shim itself;
+- `useCurrentWorkspace`;
+- `workspace_slug` in events and the AI queue.
+
+Until N1b lands, CLAUDE.md rule 1 describes the shim. New code takes no slug.
+
+## D-100 — The library upgrade: one workspace becomes the library, losslessly, when the owner says so
+_2026-12-27 (0.13.0)_
+
+**Context**: the owner: "no workspaces", and "I don't want to start fresh with my current production app" (one workspace in use, SMIFC).
+
+**Decision** (`kernel/upgrade.rs`, `/upgrade`):
+- **Before:** a Mac that still has workspaces opens on the upgrade screen. It shows what becomes the library and what stays as it was. **Upgrade now** starts it.
+- **The run:**
+  1. A safety copy: the registry, every workspace database (through a read-only connection) and the brand folders. It also goes into the backup folder.
+  2. `VACUUM INTO library.db.partial` from the base workspace, and only that copy is migrated forward.
+  3. The base gets a tag and a brand; its meetings and projects get the tag. People get their origin, and who was in which meeting is recorded (`meeting_person`, `person_origin`, 0046).
+  4. Checks: integrity, foreign keys no worse than before, every table's row count equal, FTS integrity. Then a report.
+- **Failure:** the partial file is removed and nothing has changed.
+- **Paths** come from the data folder given, never from the registry, so a rehearsal can't reach live data.
+- **Other workspaces** are listed and left untouched. Moving their files and removing them (N3, N4) are optional and not built.
+- **Old files never move:** the attachment, export and PM file checks also accept the old workspaces' folders.
+- **Data now lives in** `registry.db` (app settings) and `library.db` (everything else). The library's folder is `<data>/library` (brands, agents, exports, recordings).
+- **Rehearsed on a copy of the production backup:** SMIFC, 125 tables equal, 49 meeting links, 14 people with an origin, 0.14 s. The old database stayed at migration 44.
+
+**Supersedes** D-002 (one SQLite file per workspace) and D-007's tenants. D-059's modules are switched on or off for the library.
+
+## D-099 — Minutes as a document: TipTap JSON on A4 sheets, printed by WebKit to PDF; DOCX gone
+_2026-12-27 (0.13.0)_
+
+**Context**: the owner: "remove docx export, I just need a rich text editor in case I need, output should be PDF only". The minutes should be edited where they're read, in the tag's brand.
+
+**Decision — the document** (`minutes`, `minutes_version`, 0047; `modules/meetings/minutes_doc.rs`):
+- The minutes are TipTap JSON, made from the summary: the old template's sections and bilingual words, in EN·VI, EN or VI.
+- The brand supplies the reference prefix, the classification and the signature.
+- Made minutes follow the summary. Edited minutes are kept, and say when they're behind it.
+- Regenerate, a labels change and Restore keep the last 10 versions, each with its brand and labels.
+
+**Decision — the canvas** (`src/modules/minutes/`):
+- One editor over the brand's sheets (`Sheet.tsx`, header, footer and page label).
+- `paginate.ts` measures the blocks:
+  - tables split by rows, with the header repeated;
+  - lists split by items;
+  - a heading keeps with what follows.
+- A `ResizeObserver` on the text lays it out again whenever its height changes.
+- Tables carry a kind: facts, attendees, decisions, actions, issues, circulation, signatures.
+- `docStyle.ts` scopes the brand's variables to `.ndDoc`.
+- `scripts/check-paginate.ts` checks the layout.
+
+**Decision — the PDF** (M1's spike, route 1 of 3):
+- `print.ts` lays the canvas's plan onto real sheets. The bundled `newdawn-pdf` helper (`helpers/pdf.swift`) prints it with WebKit's `NSPrintOperation` in an off-screen `WKWebView`.
+- It loads file URLs only, under New Dawn's CSP.
+- Result: exact A4, vector text that can be selected, fonts embedded, 10 pages in about 0.5 s, identical over 5 runs.
+- Not taken: `createPDF` per sheet with a PDFKit join (scaling to A4), and Chrome's `printToPDF` (it needs Chrome).
+- Exports land in `library/exports` (`document_export` rows).
+- **Email…** attaches the newest PDF made since the minutes last changed. The subject is "[Tag] Title — date".
+
+**Removed:** the DOCX engine, the templates (per workspace and per type), the Word/LibreOffice/Pages converter chain, `rebrand.rs`, `minutes-base.docx` and the bundled VIFC template. Meeting types keep their name, language and default.
+
+**Supersedes** D-006, D-023, D-024, D-028's templates and D-040's template.
+
+## D-098 — Brands as data, like email signatures
+_2026-12-27 (0.13.0)_
+
+**Context**: a brand belonged to a workspace (a pack folder with a template made from it). The owner wants brands like email signatures: several, one picked per tag.
+
+**Decision** (`kernel/brand/brands.rs`, `brand` table from 0045). A brand row's `tokens_json` (schema 3) is the source. It holds:
+- the logo, and the white logo made from it; the logo's position and height;
+- the primary and text colours (the document palette is derived from them);
+- the heading and body fonts: one of New Dawn's bundled fonts (OFL, Latin + Vietnamese: Be Vietnam Pro, Inter, Noto Serif, Playfair Display), one of this Mac's, or a file kept with the brand;
+- two header lines;
+- the footer, left and right (`{organisation}`, `{date}`);
+- the signature name and title;
+- the labels (EN·VI, EN, VI);
+- the classification and the reference prefix.
+
+How brands work:
+- Files live in `library/brands/<id>/`.
+- One brand is the default. Deleting a brand is refused while a tag uses it, and the last brand can't be deleted.
+- At the first open, the old brand pack becomes the first brand.
+- The editor is `/brands` in the main window: groups saved as you type, beside a live first page. Settings → Brands lists the brands.
+- **A brand styles only the document** (canvas, preview, PDF) through `.ndDoc`-scoped variables. D-033 stands: the UI is Majoris on glass.
+- The owner's title and organisation in prompts come from the meeting's brand (`profile::owner(hub, Some(meeting))`).
+
+**Supersedes** D-040 (a template made from a brand) and the workspace Brand page. D-009's import is gone with the templates.
+
+## D-097 — Tags: one per meeting, each with a brand; people and companies derive theirs
+_2026-12-27 (0.13.0)_
+
+**Context**: workspaces were how one company's work was told from another's: a database each, a switcher, a brand each. The owner: "One [tag per meeting] and attach to brand", and a Tags column for people.
+
+**Decision** (`modules/tags.rs`, `tag` from 0045):
+- **The tag:** a name, a colour (`tag-1…8`), a brand, a default meeting type, and archived or not. A tag is archived, never deleted.
+- **One tag per meeting** (`meeting.tag_id`) **and per project** (`project.tag_id`). A task shows its meeting's tag, else its own (`task.tag_id`, 0048).
+- **Merge** moves meetings, projects, tasks and people's origins, then archives the merged tag.
+- **People and companies are never tagged by hand** (`people::refresh_tags`, 0048):
+  - a person's tags are those of the meetings they're in (`meeting_person`) plus their origin (`person_origin`);
+  - a company's tags are its people's;
+  - archived tags drop out.
+  - It is a read-only MULTI_SELECT standard field, so the CRM's filters work. It is refreshed when meeting people change, when a meeting's tag changes, when a tag is edited or merged, after a people merge and at every open.
+- **What the tag decides:** the minutes' brand, the owner's title and organisation in prompts, the topic line in the summary prompt, and the mail subject "[Tag] Title — date".
+- **UI:**
+  - the `--tag-1…8` palette (dots and chips, never a wash), `TagChip` and `TagPicker`;
+  - Settings → Tags;
+  - `?tag=` filters on Meetings, Tasks and Projects;
+  - the Tag field in New recording and Import audio (the last one used is preselected);
+  - the Welcome's "Your brand" step.
+
+**Not built:** the Possible duplicates review (one workspace was upgraded, so there are no cross-workspace duplicates), and work items inheriting their project's tag in PM views.
+
+**Means for future work:** the calendar plan's accounts map to tags.
+
 ## D-096 — The notetaker: a bot that records a Google Meet or Teams meeting for the owner, from this Mac
 _2026-12-22, revised 2026-12-23 before release_
 
@@ -610,6 +734,8 @@ _2026-11-02_
 ## D-066 — Emails and calendar from local sources: Apple Mail answers for a record's addresses, meetings are the calendar
 _2026-11-02_
 
+_Since 0.13.0 accounts belong to the one library; the calendar plan maps them to tags (D-097)._
+
 **Context** (plan v4 §3.5, 0.10.9): Twenty connects a mailbox and a calendar and shows, on people, companies and opportunities, the threads whose participants match the record's addresses (a company: anyone at its domain) and the meetings matched by attendees — with a visibility level, contact auto-creation and a blocklist under Settings → Accounts. New Dawn has no sync: Mail on this Mac and the meetings already here.
 
 **Decision — Mail is asked, never synced** (`modules/mailbox.rs`, D-056's way): when a record's Emails tab opens, one AppleScript asks Mail for the inbox messages from the record's addresses (the newest hundred each) and the newest sent messages to any of them; Mail must be running (never launched by New Dawn) and allowed under Automation; the addresses travel as the script's arguments, never inside it; what is read follows the visibility setting (who and when · the subject too · the first words as well). Mail is asked for each property of a whole list in one event — never one event a message — bounded by a year back, the newest hundred an address kept; the inbox rows carry no recipients (that would be an event a message), the sent rows do. The answer is kept — `message_thread` by subject (Re:, Fwd: and their kin stripped) and the other side's domains, a message without a subject a thread of its own; `message` by Message-ID; `message_participant` by address — and shown from there until the next read, ten minutes later or on Refresh. A message opens in Mail by its `message:` URL; Send email is a `mailto:` draft. A received time is Mail's local time (no zone), ordered among its kind only.
@@ -722,6 +848,8 @@ _2026-11-01_
 
 ## D-059 — Modules per workspace: Projects and CRM, on by default; off hides, pauses and keeps
 _2026-11-01_
+
+_Since 0.13.0 (D-100) the modules are switched for the one library._
 
 **Context** (plan v4 §3, §5.1): the owner works for several companies, and not every workspace needs project management or a CRM — and both are about to grow into Twenty's and Plane's full shape (D-058). People becomes the CRM module's first page.
 
@@ -1107,6 +1235,8 @@ _2026-10-26_
 ## D-040 — A brand from a logo, a slogan and a colour; the minutes template is made from it
 _2026-10-26_
 
+_Superseded by D-098/D-099 (0.13.0): brands are data; no template is made._
+
 **Decision** (user: "simplify the brand: in the wizard I give the original logo → the white version is made; a slogan in EN → AI translates to VI; the primary colour — that's all. Then create a default DOCX template for me, learning from the uploaded template"):
 - **White logo, made exactly** (`kernel/brand/logo.rs`): SVG → every fill, stroke and stop colour white, opacity kept (the official VIFC white SVG is reproduced pixel for pixel); PNG → white with its alpha kept, or the background removed first when the PNG is opaque. Written whenever the main logo is set (`logo/logo-white-*`, `logo.on_dark`); a new or removed logo deletes only a white version the app generated, never an official one or one the user picked. An SVG logo can't open any file it names (`<image href>` to local paths is refused; embedded `data:` images still draw). New dependency **resvg 0.47** (pure Rust, offline; `rust-version` 1.87) to rasterise SVG logos for Word.
 - **Translation agent** (`Agent::Translate`, guide `agents/translate.md`, model picker in Workspace → Agents): one Qwen call, thinking off, EN → VI, answer cleaned to one line. Translate buttons on the Brand page and in the wizard (which translates once by itself when a new English slogan is left with no Vietnamese).
@@ -1249,6 +1379,8 @@ _2026-10-24_
 ## D-028 — Meeting types own their templates; people memory
 _2026-10-24_
 
+_Templates superseded by D-099 (0.13.0): a meeting type keeps name, language and default; the brand styles the minutes. People memory stands (one library)._
+
 **Decision** (user-approved; "the template I gave you is just the weekly meeting"):
 - **One Word template per meeting type**: `<workspace>/brand/templates/meeting-minutes/<type id>.docx` (type ids are checked to be one plain file name). Minutes use the meeting's type template → the default type's → the older single `template.docx` (D-027) → the bundled starter. `document_template` stays unused; the type id is the link.
 - **First use seeds "Weekly meeting"** (default, spoken language Auto) for a workspace without types: from its own `template.docx` (moved; a copy goes to the Trash) or the starter pack; serialised so two windows can't seed twice. A workspace keeps at least one type (deleting the last would only re-seed it). Deleting a type: its meetings keep everything but lose the type (FK `SET NULL`), its template goes to the Trash, and the default moves to the first remaining type.
@@ -1301,6 +1433,8 @@ _2026-10-24_
 ## D-024 — Minutes export: structured summary, PDF only on request, converter chain
 _2026-10-24_
 
+_Superseded by D-099 (0.13.0): PDF only, from the minutes canvas._
+
 **Decision** (user-approved D2 for P3.2; "PDF is an option, never forced"):
 - **One summary call, richer JSON**: attendees (organisation, job title, attendance), discussion per topic, decisions with `decided_by` / `condition`, open issues with `who` / `by`, `next_focus`. The email's Key points / Decisions / Action items / Open questions sections are rendered from these lists (Key points now grouped by topic). Older summaries still load (decisions stored as plain strings are read as `{text}`). Live: 42 s for the test meeting (was 24 s).
 - **Model** `kernel/export/model.rs` maps meeting + summary onto the template fields (docs/document-export.md §2.2): local-time date line "Friday, 24/10/2026 — 10:00–11:30" (chrono `Local`), reference `BB-DDMMYYYY-NN` where NN is the meeting's position among meetings held the same local day (no stored counter), attendees grouped by organisation. Numbering prefixes ("3.", "QĐ-", "CV-") live in the template; data gives `n` and `nn`.
@@ -1315,6 +1449,8 @@ _2026-10-24_
 
 ## D-023 — Minutes DOCX: template engine, VIFC placeholder template, unknown fields stay as hints
 _2026-10-24_
+
+_Superseded by D-099 (0.13.0): the DOCX engine is gone._
 
 **Decision** (user-approved D1–D4 for P3.2):
 - **Engine** `kernel/export/docx.rs`: a minimal DOM over quick-xml that keeps every tag's raw source, so everything the engine doesn't fill is written back byte for byte. Template language in plain Word text: `{{field}}` (newlines → line breaks) and `{{#list}} … {{/list}}` blocks — a paragraph repeats when both markers are in it, a row when they're in different cells, a range of paragraphs/rows when they're in different elements; tables never repeat as a unit; empty/missing lists remove the block; blocks nest. Placeholders split across runs are merged first (the run where the placeholder starts keeps its formatting). Document, headers and footers are filled; other zip entries are raw-copied; output written to a temp file then renamed.
@@ -1536,6 +1672,8 @@ _2026-10-23_
 ## D-007 — v1 scope: tenants + the meeting machine; AI kept simple; no live transcription
 _2026-10-23_
 
+_Tenants superseded by D-097/D-100 (0.13.0): one library, a tag per meeting._
+
 **Decision**: v1 = tenant setup (brand, meeting types, templates) + record (mic + system audio, no bot) → batch transcript after Stop → executive summary as email body → branded minutes DOCX/PDF. One Whisper model and one Ollama model (`qwen3.5:9b`, thinking on), run one job at a time; no tiers, no scheduler, no live transcription. Tasks/cockpit, notes, knowledge modules, research, speaker labels and bundled Ollama are deferred.
 
 **Amends D-004** (superseded by D-033 for the UI typeface, now DM Sans): Be Vietnam Pro remains the only UI typeface; a tenant's `document_fonts` (heading/body) apply only to exported documents.
@@ -1546,6 +1684,8 @@ _2026-10-23_
 
 ## D-006 — Document export: fill the workspace's designed .docx template, convert to PDF with whatever Office app is installed
 _2026-10-23_
+
+_Superseded by D-099 (0.13.0): minutes are edited on A4 sheets and printed to PDF by WebKit; no DOCX, no converters._
 
 **Decision**: Meeting minutes (and later dossiers and briefs) are produced by filling the tenant's own designed `.docx` template in Rust (zip + XML, run-merging, repeating rows, Markdown → template styles), then converted to PDF through a runtime chain — Microsoft Word via AppleScript, else LibreOffice headless, else Pages; a Typst-rendered fallback comes later. House style: English first, Vietnamese second, one line each in headers and footers.
 
@@ -1590,6 +1730,8 @@ _2026-10-23_
 
 ## D-002 — One SQLite file per workspace, plus registry.db
 _2026-10-23_
+
+_Superseded by D-100 (0.13.0): `registry.db` for app settings + one `library.db`._
 
 **Decision**: Each workspace lives in `~/Library/Application Support/co.majorisdigital.newdawn/workspaces/<slug>/workspace.db` with its attachments and brand pack beside it. A small `registry.db` lists workspaces. Every workspace DB has the identical schema (`migrations/workspace/`); the registry has its own (`migrations/registry/`). Cross-workspace views fan out across open pools in `kernel/hub.rs`.
 

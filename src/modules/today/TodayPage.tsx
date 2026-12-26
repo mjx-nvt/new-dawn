@@ -49,7 +49,7 @@ export default function TodayPage() {
     <div className="page">
       <PageHeader eyebrow={longDay(today.data?.day)} title="Today" />
       <p className={`fieldHint ${styles.lead}`}>
-        What needs you{many ? ` across your ${days.length} workspaces` : ""}: what's due, what's near and what waits for your decision.
+        What needs you: what's due, what's near and what waits for your decision.
       </p>
       {today.error && (
         <p className="formError" role="alert">
@@ -170,7 +170,6 @@ export default function TodayPage() {
         {more > 0 && (
           <p className={`fieldHint ${styles.more}`}>
             {plural(more, "more open commitment")} in <Link to="/crm" search={{ tab: "commitments" }}>CRM</Link>
-            {many ? " (each workspace's own)" : ""}
           </p>
         )}
       </Section>

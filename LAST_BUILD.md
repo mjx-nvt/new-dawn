@@ -1,3 +1,85 @@
+# Last Build — One library: tags, brands, minutes on A4 → PDF · release 0.13.0
+_2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v6-releases.md`) — its three releases built as one (§0.5)_
+
+## What changed
+- **No more workspaces (D-100).** At first launch on a Mac that has them, New Dawn opens on **Upgrade to one library**:
+  - It shows what becomes the library (your SMIFC workspace and its tag) and what stays as it was.
+  - **Upgrade now** shows each step's progress, then a report: the counts, every table checked, people in meetings, files not on disk, and the safety copy with Show in Finder.
+  - If it fails, your data is unchanged and you can Try again.
+  - Your old databases and files are never changed or moved. A safety copy also goes into your backup folder.
+- **Tags (D-097).** Each meeting has one tag (what it's about), and each tag has a brand and a default meeting type.
+  - New recording and Import audio ask for a **Tag** (the last one is preselected; it brings its meeting type).
+  - The tag shows on the meeting page (click to change), in the meetings list (filter by tag), on Today, on Tasks (a task shows its meeting's tag, or one of your own) and on Projects (each project's menu sets it; filter by tag).
+  - **CRM → People and Companies have a Tags column** that New Dawn keeps itself: a person's tags are those of their meetings, a company's those of its people.
+  - **Settings → Tags:** add, name, colour, brand, default meeting type, merge, archive.
+- **Brands like email signatures (D-098).** **Settings → Brands** lists them; **Edit** opens the brand editor beside a live first page. A brand holds:
+  - the logo (the white version is made for you), its position and size;
+  - the colours;
+  - the heading and body fonts: four bundled fonts that cover Vietnamese, this Mac's fonts, or a font file;
+  - two header lines and the footer, left and right;
+  - the signature name and title;
+  - the labels (EN · VI, EN or VI), the classification and the reference prefix.
+  - Your title and organisation in summaries and emails come from the meeting's brand.
+  - Your old brand pack became the first brand.
+- **Minutes are a document on A4 sheets (D-099).** The Minutes tab shows them page by page in the tag's brand.
+  - Edit in place: tables split across pages with their header repeated, and headings stay with what follows.
+  - Zoom, brand, labels, versions (Regenerate, a labels change and Restore keep the last 10).
+  - If the summary changes after you edited, a banner says so and nothing is overwritten.
+  - **Export PDF** prints exactly what you see: A4, fonts embedded, text selectable, about half a second for 10 pages.
+  - **Email…** attaches the newest PDF, with the subject "[Tag] Title — date".
+  - **DOCX is gone**: Word templates, the Word/LibreOffice/Pages converters and the template wizard. Earlier DOCX and PDF exports stay listed under Files on the Minutes tab.
+- **Settings in one place.**
+  - The workspace switcher, the Workspace menu and the Workspace page are gone.
+  - Settings has Tags, Brands, and a Meetings group (Meeting types, People, Vocabulary, Agents). General has Modules (Projects, CRM on/off).
+  - CRM settings and Projects settings stay in their modules.
+  - ⌘1–7 open the sidebar's modules.
+  - Welcome's first step is **Your brand**.
+- **Backup says what it did** (your "backup didn't work"): the backup had worked, it just never said so.
+  - **Back up now** confirms with the time and size ("7.6 MB — settings, library and brands") and Show in Finder.
+  - A protected folder that refuses says where to allow it.
+  - Every run is logged.
+- **Local API:** old `/api/v1/workspaces/<slug>/…` paths and keys keep working (the name is an alias for the library).
+- **For the code:**
+  - migrations 0045–0048 (tags and brands, meeting_person, minutes, tags on lists), each reviewed by `migration-safety`;
+  - 348 commands no longer take a workspace slug (D-101);
+  - removed: the DOCX engine, rebrand, the templates and the bundled VIFC template;
+  - new bundled `newdawn-pdf` helper (`helpers/pdf.swift`) and fonts in `resources/fonts` (OFL, about 1 MB);
+  - version 0.13.0.
+
+## Checked
+- Automated (2026-12-27):
+  - `cargo clippy --all-targets -D warnings` clean;
+  - `cargo test --lib` all passed, including the upgrade, failed upgrade, backup, tags, owner-from-brand and task-tag tests;
+  - `pnpm tsc --noEmit` clean;
+  - localhost check passed;
+  - `check-paginate` ok.
+- **Upgrade rehearsed on a copy of your production backup:** SMIFC, every table's rows equal (125), 49 meeting links, 14 people with an origin, under 0.2 s. The old database stayed at migration 44.
+- **The dev app on the upgraded dev data:**
+  - the upgrade screen ran: VIFC became the library and Majoris was left as it was;
+  - tags in the new-recording sheet, meeting page, list, Today, Tasks and Projects;
+  - Settings → Tags and Brands, and the brand editor's live page;
+  - the minutes canvas paginating, with every block inside its sheet;
+  - a 7-page PDF: A4, fonts embedded, the table header repeated across the break, the work folder cleaned;
+  - the CRM Tags column;
+  - the old Workspace links opening Settings.
+
+## Not yet checked — for you before release
+- Light, dark and Reduce Transparency on the new screens: the screen captures came out blank at night, so these were checked by reading the CSS (tokens only).
+- **Email…** with the PDF attached: not clicked, to keep Mail closed on your screen. The attachment rule was checked by reading the code.
+- The upgrade on your real data happens when you open 0.13.0. The rehearsal used the same code on a copy.
+- The notetaker recording into a tag; two different brands side by side on real meetings; the brand editor with an uploaded font.
+
+## Not built (deferred)
+- **N1b:** the slug inside the modules, the hub's shim, `useCurrentWorkspace`, and `workspace_slug` in events and the AI queue. Nothing changes for you; CLAUDE.md rule 1 describes the shim.
+- **N3 Tidy storage / N4 Remove old workspace data:** both optional and acting on your files, so they're left for you to ask for. Your old `workspaces/` folders stay where they are and New Dawn reads files from them.
+- The Possible duplicates review (one workspace was upgraded, so there are none across workspaces). Work items inheriting their project's tag inside PM views.
+
+## Manual steps
+- None to install. On first launch of 0.13.0: read the upgrade screen, click **Upgrade now**, and read the report. The safety copy is under `backup-before-library/` and in your backup folder.
+- **Rollback:** reinstalling 0.12.10 opens your old workspace as it was before the upgrade. Anything done after the upgrade isn't in it.
+
+---
+
 # Last Build — The notetaker: paste a Meet or Teams link, it joins the meeting and records it · release 0.12.10
 _2026-12-22, revised 2026-12-23_
 

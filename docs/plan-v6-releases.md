@@ -1,6 +1,6 @@
 # Plan v6 — release by release (0.13.0 · 0.13.1 · 0.13.2)
 
-_2026-12-26 · the detailed build plan behind `docs/plan-v6.md` (the what and why, with the owner's decisions in §11). Each release is a list of work packages in build order. Each package has its goal, what changes (files), the details that matter, its tests, and when it is done. Nothing is published before its release's acceptance list passes; 0.13.0 also needs the rehearsal on a copy of the production data (§0)._
+_2026-12-26 · the detailed build plan behind `docs/plan.md` (plan v6) (the what and why, with the owner's decisions in §11). Each release is a list of work packages in build order. Each package has its goal, what changes (files), the details that matter, its tests, and when it is done. Nothing is published before its release's acceptance list passes; 0.13.0 also needs the rehearsal on a copy of the production data (§0)._
 
 ---
 

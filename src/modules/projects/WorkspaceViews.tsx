@@ -55,7 +55,7 @@ export default function WorkspaceViews() {
     <div className="page">
       <PageHeader eyebrow="Projects" title="Views" meta="The work items of every open project, as each view's filters say — open a saved one here or from Favorites." />
       <div className={styles.viewsSplit}>
-        <nav className={styles.viewList} aria-label="Workspace views">
+        <nav className={styles.viewList} aria-label="Views">
           {BUILT_IN.map((b) => (
             <button key={b.key} type="button" className={styles.viewLink} aria-current={current === b.key} onClick={() => set({ view: b.key === "all" ? undefined : b.key, f: undefined, peek: undefined })}>
               {b.label}
