@@ -114,6 +114,8 @@ const brandsRoute = createRoute({
 const tasksRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/tasks",
+  // The tag filter (D-097): a tag's id, or "none".
+  validateSearch: (search: Record<string, unknown>): { tag?: string } => (typeof search.tag === "string" && search.tag ? { tag: search.tag } : {}),
   component: TasksPage,
   staticData: { title: "Tasks" },
 });
@@ -123,7 +125,8 @@ const projectsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/projects",
   // Plane's list (D-073): the layout, the order and the filters are URL state.
-  validateSearch: (search: Record<string, unknown>): { new?: true; layout?: "list"; sort?: "name" | "created" | "identifier"; network?: "private" | "public"; archived?: true } => ({
+  validateSearch: (search: Record<string, unknown>): { new?: true; layout?: "list"; sort?: "name" | "created" | "identifier"; network?: "private" | "public"; archived?: true; tag?: string } => ({
+    ...(typeof search.tag === "string" && search.tag ? { tag: search.tag } : {}),
     ...(search.new === true ? { new: true as const } : {}),
     ...(search.layout === "list" ? { layout: "list" as const } : {}),
     ...(search.sort === "name" || search.sort === "created" || search.sort === "identifier" ? { sort: search.sort } : {}),

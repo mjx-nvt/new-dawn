@@ -4500,6 +4500,8 @@ export type PmProject_Deserialize = {
 	archived_at?: string | null,
 	created_at: string,
 	updated_at: string,
+	/**  What it is about (D-097); its work items carry it in views. */
+	tag_id?: string | null,
 };
 
 export type PmProject_Serialize = {
@@ -4527,6 +4529,8 @@ export type PmProject_Serialize = {
 	archived_at: string | null,
 	created_at: string,
 	updated_at: string,
+	/**  What it is about (D-097); its work items carry it in views. */
+	tag_id: string | null,
 };
 
 export type PmQuickLink = {
@@ -5776,6 +5780,8 @@ export type TaskPatch_Deserialize = {
 	done?: boolean | null,
 	/**  0 (none) to 3 (high). */
 	priority?: number | null,
+	/**  The task's own tag (a task from a meeting shows the meeting's); `null` removes it. */
+	tag_id?: string | null,
 };
 
 /**  What `update` changes; a field left out stays as it is. */
@@ -5786,6 +5792,8 @@ export type TaskPatch_Serialize = {
 	done: boolean | null,
 	/**  0 (none) to 3 (high). */
 	priority: number | null,
+	/**  The task's own tag (a task from a meeting shows the meeting's); `null` removes it. */
+	tag_id: string | null,
 };
 
 export type TaskView = TaskView_Serialize | TaskView_Deserialize;
@@ -5806,6 +5814,8 @@ export type TaskView_Deserialize = {
 	reason: string,
 	/**  Reminders' levels: 0 none, 1 low (!), 2 medium (!!), 3 high (!!!). */
 	priority: number,
+	/**  Its meeting's tag, else its own (D-097). */
+	tag_id?: string | null,
 };
 
 export type TaskView_Serialize = {
@@ -5824,6 +5834,8 @@ export type TaskView_Serialize = {
 	reason: string,
 	/**  Reminders' levels: 0 none, 1 low (!), 2 medium (!!), 3 high (!!!). */
 	priority: number,
+	/**  Its meeting's tag, else its own (D-097). */
+	tag_id: string | null,
 };
 
 /**  What holds or waits for a turn, for the AI activity list. */

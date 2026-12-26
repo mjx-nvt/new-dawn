@@ -59,6 +59,8 @@ pub struct TaskView {
     pub reason: String,
     /// Reminders' levels: 0 none, 1 low (!), 2 medium (!!), 3 high (!!!).
     pub priority: u8,
+    /// Its meeting's tag, else its own (D-097).
+    pub tag_id: Option<String>,
 }
 
 /// The list in Reminders' order ("Highest first").
@@ -85,6 +87,10 @@ pub struct TaskPatch {
     pub done: Option<bool>,
     /// 0 (none) to 3 (high).
     pub priority: Option<u8>,
+    /// The task's own tag (a task from a meeting shows the meeting's); `null` removes it.
+    #[serde(default, deserialize_with = "present")]
+    #[specta(type = Option<String>)]
+    pub tag_id: Option<Option<String>>,
 }
 
 /// A field that is there, even as `null` (`Some(None)`); left out, serde's default (`None`).
@@ -106,6 +112,7 @@ struct Row {
     meeting_id: Option<String>,
     meeting_title: Option<String>,
     meeting_held_on: Option<String>,
+    tag_id: Option<String>,
 }
 
 impl From<Row> for TaskView {
@@ -125,6 +132,7 @@ impl From<Row> for TaskView {
             origin: r.origin,
             reason: r.reason,
             priority: r.priority,
+            tag_id: r.tag_id,
         }
     }
 }
@@ -133,7 +141,8 @@ impl From<Row> for TaskView {
 fn select(rest: &'static str) -> sqlx::AssertSqlSafe<String> {
     sqlx::AssertSqlSafe(format!(
         "SELECT t.id, t.title, t.owner, t.due_text, t.due_on, t.done_at, t.origin, t.reason, t.priority, \
-         m.id AS meeting_id, m.title AS meeting_title, m.held_on AS meeting_held_on \
+         m.id AS meeting_id, m.title AS meeting_title, m.held_on AS meeting_held_on, \
+         coalesce(m.tag_id, t.tag_id) AS tag_id \
          FROM task t LEFT JOIN meeting m ON m.id = t.meeting_id {rest}"
     ))
 }
@@ -296,6 +305,7 @@ pub async fn update(pool: &SqlitePool, id: &str, patch: TaskPatch) -> Result<Tas
              WHEN ?4 THEN coalesce(done_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END, \
            status = CASE WHEN ?4 IS NULL THEN status WHEN ?4 THEN 'DONE' ELSE 'TODO' END, \
            priority = coalesce(?6, priority), \
+           tag_id = CASE WHEN ?7 THEN ?8 ELSE tag_id END, \
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
          WHERE id = ?5 AND deleted_at IS NULL",
     )
@@ -305,6 +315,8 @@ pub async fn update(pool: &SqlitePool, id: &str, patch: TaskPatch) -> Result<Tas
     .bind(patch.done)
     .bind(id)
     .bind(patch.priority)
+    .bind(patch.tag_id.is_some())
+    .bind(patch.tag_id.flatten().filter(|t| !t.is_empty()))
     .execute(pool)
     .await?;
     if done.rows_affected() == 0 {
@@ -716,6 +728,7 @@ mod tests {
                 due_on,
                 done,
                 priority: None,
+                tag_id: None,
             };
             update(&pool, &mine, patch(Some(Some(day(-1))), None))
                 .await
@@ -803,6 +816,7 @@ mod tests {
                 due_on: None,
                 done: None,
                 priority: None,
+                tag_id: None,
             };
             assert!(update(&pool, &minh, rename).await.is_err());
             assert!(delete(&pool, "nope").await.is_err());
@@ -813,6 +827,31 @@ mod tests {
             hub.close_all().await;
         });
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_task_shows_its_meetings_tag_else_its_own() {
+        use crate::modules::tags::{self, TagInput};
+        let root = std::env::temp_dir().join(format!("newdawn-tasks-{}", uuid::Uuid::now_v7()));
+        tauri::async_runtime::block_on(async {
+            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
+            hub.create_workspace("", "").await.unwrap();
+            let pool = hub.pool("").unwrap();
+            let input = |name: &str| TagInput { name: name.into(), color: String::new(), brand_id: None, meeting_type_id: None };
+            let (vifc, smifc) = (tags::create(&pool, input("VIFC")).await.unwrap(), tags::create(&pool, input("SMIFC")).await.unwrap());
+            let typed = add(&pool, "Call the bank").await.unwrap();
+            assert_eq!(typed.tag_id, None);
+            let tag = |id: Option<&str>| TaskPatch { title: None, due_on: None, done: None, priority: None, tag_id: Some(id.map(Into::into)) };
+            assert_eq!(update(&pool, &typed.id, tag(Some(&vifc.id))).await.unwrap().tag_id.as_deref(), Some(vifc.id.as_str()));
+            assert_eq!(update(&pool, &typed.id, tag(None)).await.unwrap().tag_id, None, "removed");
+
+            sqlx::query("INSERT INTO meeting (id, title, held_on, tag_id) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z', ?)").bind(&smifc.id).execute(&pool).await.unwrap();
+            sqlx::query("UPDATE task SET meeting_id = 'm1', tag_id = ? WHERE id = ?").bind(&vifc.id).bind(&typed.id).execute(&pool).await.unwrap();
+            let listed = list(&pool).await.unwrap().no_date.into_iter().find(|t| t.id == typed.id).unwrap();
+            assert_eq!(listed.tag_id.as_deref(), Some(smifc.id.as_str()), "the meeting's tag wins");
+            hub.close_all().await;
+        });
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -844,6 +883,7 @@ mod tests {
                     due_on: due.map(|d| Some(day(d))),
                     done: None,
                     priority: Some(priority),
+                    tag_id: None,
                 };
                 assert_eq!(
                     update(&pool, &t.id, patch).await.unwrap().priority,

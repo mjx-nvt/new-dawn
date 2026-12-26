@@ -7,6 +7,15 @@
   margin-top: var(--space-5);
 }
 
+/* The add field and the tag filter on one line. */
+.filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.filters > :first-child { flex: 1; }
+
 .section { margin-top: var(--space-5); } /* + the board's gap: 32 between sections */
 
 /* Section titles; Completed's is the <summary> of a disclosure (collapsed by default, ⇧⌘H). */

@@ -1,14 +1,18 @@
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useProfile } from "../../kernel/bridge/profile";
 import { useAddTask, useDeleteTask, useTasks, useUpdateTask, type TaskPatch, type TaskView } from "../../kernel/bridge/tasks";
 import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
+import { useTags, type Tag } from "../../kernel/bridge/tags";
+import { TagChip, TagPicker } from "../../kernel/shell/TagChip";
 import DangerButton from "../../kernel/shell/DangerButton";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { dueLabel, isPast, quickDue, shortDate } from "./due";
 import styles from "./TasksPage.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
+
+const route = getRouteApi("/shell/tasks");
 
 const NO_NAME = "Add your name in Settings → General so New Dawn can find your tasks in your meetings.";
 
@@ -31,8 +35,14 @@ const focusBack = (back: RefObject<boolean>) => (el: HTMLElement | null) => {
 export default function TasksPage() {
   const { data: workspace } = useCurrentWorkspace();
   const slug = workspace?.slug ?? "";
-  const tasks = useTasks(workspace?.slug);
+  const all = useTasks(workspace?.slug);
   const profile = useProfile();
+  // The tag filter (D-097), in the URL: a tag's id, or "none".
+  const { tag } = route.useSearch();
+  const navigate = useNavigate();
+  const tags = useTags().data ?? [];
+  const keep = (list: TaskView[]) => (tag ? list.filter((t) => (tag === "none" ? !t.tag_id : t.tag_id === tag)) : list);
+  const tasks = { ...all, data: all.data && { today: keep(all.data.today), upcoming: keep(all.data.upcoming), no_date: keep(all.data.no_date), completed: keep(all.data.completed) } };
   const [showDone, setShowDone] = useState(false);
   const addField = useRef<HTMLInputElement>(null);
 
@@ -61,7 +71,18 @@ export default function TasksPage() {
         Your tasks from meetings, emails and your own notes. <Link to="/crm" search={{ tab: "tasks" }}>Table and board by status ›</Link>
       </p>
       <div className={styles.board}>
-        <AddField slug={slug} inputRef={addField} />
+        <div className={styles.filters}>
+          <AddField slug={slug} inputRef={addField} />
+          <select className="input" aria-label="Tag" value={tag ?? ""} onChange={(e) => void navigate({ to: "/tasks", search: e.target.value ? { tag: e.target.value } : {}, replace: true })}>
+            <option value="">All tags</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+            <option value="none">No tag</option>
+          </select>
+        </div>
         {noName && !empty && <p className="fieldHint">{NO_NAME}</p>}
         {tasks.error && (
           <p className="formError" role="alert">
@@ -144,10 +165,11 @@ function Section({ title, slug, tasks, children }: { title: string; slug: string
 }
 
 function Rows({ slug, tasks }: { slug: string; tasks: TaskView[] }) {
+  const tags = useTags().data ?? [];
   return (
     <ul className={styles.list}>
       {tasks.map((task) => (
-        <Row key={task.id} slug={slug} task={task} />
+        <Row key={task.id} slug={slug} task={task} tags={tags} />
       ))}
     </ul>
   );
@@ -155,7 +177,7 @@ function Rows({ slug, tasks }: { slug: string; tasks: TaskView[] }) {
 
 /** One task: the circle, the title (click to rename), where it came from, Delete, the priority
  *  and due chips. */
-function Row({ slug, task }: { slug: string; task: TaskView }) {
+function Row({ slug, task, tags }: { slug: string; task: TaskView; tags: Tag[] }) {
   const update = useUpdateTask(slug);
   const remove = useDeleteTask(slug);
   // A tick shows at once; the task moves to Completed a moment later (useUpdateTask), so a
@@ -168,6 +190,9 @@ function Row({ slug, task }: { slug: string; task: TaskView }) {
   const why = task.reason || "Found in the meeting's action items";
   const fromEmail = task.origin === "button" && !task.meeting && !!task.reason; // added from an email (D-056)
   const error = update.error ?? remove.error;
+  // A task from a meeting shows the meeting's tag; one of your own can have its own (D-097).
+  const tag = tags.find((t) => t.id === task.tag_id);
+  const picker = !task.meeting && <TagPicker tags={tags} value={task.tag_id} onChange={(tag_id) => set({ tag_id })} disabled={update.isPending} />;
 
   return (
     <li className={done ? `${styles.row} ${styles.done}` : styles.row}>
@@ -187,8 +212,9 @@ function Row({ slug, task }: { slug: string; task: TaskView }) {
           {task.owner && <span className={styles.owner}>{task.owner}:</span>}
           <TitleField title={task.title} onSave={(title) => set({ title })} />
         </div>
-        {(task.meeting || fromEmail || said || task.origin === "auto") && (
+        {(task.meeting || fromEmail || said || task.origin === "auto" || tag) && (
           <p className={styles.meta}>
+            {tag && (task.meeting ? <TagChip tag={tag} /> : picker)}
             {task.meeting && (
               <Link to="/meetings/$meetingId" params={{ meetingId: task.meeting.id }} search={{ tab: "summary" }} className={styles.meeting}>
                 {task.meeting.title} · {shortDate(task.meeting.held_on)}
@@ -215,6 +241,7 @@ function Row({ slug, task }: { slug: string; task: TaskView }) {
         )}
       </div>
       <div className={styles.reveal}>
+        {!tag && picker}
         <DangerButton confirm="Delete task" label={`Delete “${name}”`} onConfirm={() => remove.mutate(task.id)}>
           Delete
         </DangerButton>
