@@ -38,6 +38,10 @@
           "$APPDATA/workspaces/*/exports/**",
           "$APPDATA/workspaces/*/brand/**",
           "$APPDATA/workspaces/*/files/**",
+          "$APPDATA/library/recordings/**",
+          "$APPDATA/library/exports/**",
+          "$APPDATA/library/brand/**",
+          "$APPDATA/library/files/**",
           "$RESOURCE/**"
         ]
       }

@@ -83,7 +83,11 @@ pub async fn path_of(pool: &SqlitePool, folder: &str, id: &str) -> Result<PathBu
     let record = query::get(pool, &attachment, id, false).await?;
     let path = record.get("fullPath").and_then(Value::as_str).filter(|p| !p.is_empty()).ok_or_else(|| anyhow!(AppError::not_found("No such file")))?;
     let path = PathBuf::from(path);
-    if !path.starts_with(files_dir(folder)) || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+    // The library's files folder, or an old workspace's (its files never moved, plan v6).
+    let inside = std::iter::once(files_dir(folder))
+        .chain(crate::kernel::upgrade::legacy_beside(Path::new(folder)).into_iter().map(|w| w.join("files")))
+        .any(|dir| path.starts_with(dir));
+    if !inside || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
         return Err(anyhow!(AppError::invalid("That file isn't in the workspace's files folder")));
     }
     Ok(path)

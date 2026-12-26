@@ -409,7 +409,7 @@ mod tests {
 
             let made_key = keys::create(&pool, "Zapier", "", Some(30)).await.unwrap();
             assert!(made_key.secret.starts_with("nd_") && made_key.key.prefix == made_key.secret[..10]);
-            assert_eq!(keys::find(&hub, &made_key.secret).await.unwrap(), Some(("test".into(), "Zapier".into())));
+            assert_eq!(keys::find(&hub, &made_key.secret).await.unwrap(), Some((crate::kernel::hub::LIBRARY_SLUG.into(), "Zapier".into())));
             assert!(keys::find(&hub, "nd_wrong").await.unwrap().is_none());
             keys::revoke(&pool, &made_key.key.id).await.unwrap();
             assert!(keys::find(&hub, &made_key.secret).await.unwrap().is_none(), "revoked");

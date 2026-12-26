@@ -180,13 +180,18 @@ async fn file_path(
         MinutesFile::Docx => (export.docx_path, "docx"),
         MinutesFile::Pdf => (export.pdf_path, "pdf"),
     };
-    let exports = Path::new(&hub.workspace(slug).await?.folder_path)
-        .join("exports")
-        .canonicalize()?;
+    let library = PathBuf::from(&hub.workspace(slug).await?.folder_path);
+    // The library's exports, or an old workspace's (they never moved, plan v6).
+    let exports: Vec<PathBuf> = std::iter::once(library.clone())
+        .chain(crate::kernel::upgrade::legacy_beside(&library))
+        .filter_map(|folder| folder.join("exports").canonicalize().ok())
+        .collect();
     stored
         .and_then(|p| PathBuf::from(p).canonicalize().ok())
         .filter(|p| {
-            p.is_file() && p.starts_with(&exports) && p.extension().is_some_and(|e| e == extension)
+            p.is_file()
+                && exports.iter().any(|dir| p.starts_with(dir))
+                && p.extension().is_some_and(|e| e == extension)
         })
         .ok_or_else(|| {
             AppError::not_found("The file was moved or deleted — export it again").into()

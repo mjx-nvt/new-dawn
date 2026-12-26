@@ -1267,7 +1267,16 @@ pub(crate) fn picture_addresses(from: &str, to: &str) -> (String, String) {
 /// Under the workspace's `files/`, where the window may show and open files (the asset and opener
 /// scopes).
 pub(crate) fn files_dir(folder: &str, item: &str) -> PathBuf {
-    Path::new(folder).join("files").join("pm").join(item)
+    let here = Path::new(folder).join("files").join("pm").join(item);
+    if here.exists() {
+        return here;
+    }
+    // An item from before the library keeps its files where its workspace had them (plan v6).
+    crate::kernel::upgrade::legacy_beside(Path::new(folder))
+        .into_iter()
+        .map(|w| w.join("files").join("pm").join(item))
+        .find(|p| p.exists())
+        .unwrap_or(here)
 }
 
 /// A file kept with an item (a picture in its description or a comment).

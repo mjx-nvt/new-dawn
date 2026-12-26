@@ -15,7 +15,7 @@
     "dialog:allow-save",
     {
       "identifier": "opener:allow-open-path",
-      "allow": [{ "path": "$APPDATA/workspaces/*/files/**" }]
+      "allow": [{ "path": "$APPDATA/workspaces/*/files/**" }, { "path": "$APPDATA/library/files/**" }]
     },
     {
       "identifier": "opener:allow-open-url",

@@ -194,6 +194,7 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let hub = WorkspaceHub::open(root.join("data")).await.unwrap();
             let ws = hub.create_workspace("VIFC", "vifc").await.unwrap();
+            std::fs::create_dir_all(Path::new(&ws.folder_path).join("brand")).unwrap();
             std::fs::write(Path::new(&ws.folder_path).join("brand/tokens.json"), "{}").unwrap();
             assert!(run(&hub).await.is_err(), "off until a folder is chosen");
             assert!(set_folder(&hub, Some("relative/path")).await.is_err());
@@ -214,8 +215,8 @@ mod tests {
             assert!(done.last_at.is_some() && done.last_error.is_none());
             let today = dest.join(format!("New Dawn {}", Local::now().format("%Y-%m-%d")));
             assert!(today.join("registry.db").is_file());
-            assert!(today.join("workspaces/vifc/workspace.db").is_file());
-            assert!(today.join("workspaces/vifc/brand/tokens.json").is_file());
+            assert!(today.join("library.db").is_file());
+            assert!(today.join("library/brand/tokens.json").is_file());
             run(&hub).await.unwrap(); // same day: replaced, not duplicated
 
             let mut kept: Vec<String> = std::fs::read_dir(&dest)

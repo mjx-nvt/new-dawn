@@ -145,6 +145,12 @@ pub struct FormatsChanged {
     pub formats: crate::kernel::formats::Formats,
 }
 
+/// The upgrade to one library reached a step: safety, library, tags, people, checks, done (D-100).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct UpgradeProgress {
+    pub step: String,
+}
+
 /// A workspace's brand pack changed (colours, logo, reset): every window re-applies it.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct BrandChanged {

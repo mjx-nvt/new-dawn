@@ -11,10 +11,6 @@
 //! One workspace becomes the library; any others stay untouched in their folders and are listed in
 //! the report as not imported (the owner's data has one; merging several is built if ever needed).
 
-// ponytail: the startup gate and the upgrade screen (0.13.0's B and C) call this; until they land
-// only the tests do.
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -45,6 +41,16 @@ pub fn library_db(root: &Path) -> PathBuf {
 
 pub fn library_dir(root: &Path) -> PathBuf {
     root.join(LIBRARY_DIR)
+}
+
+/// The old workspaces' folders beside the library's folder (`<data>/workspaces/*`): the library's
+/// rows still point at their files (recordings, exports, attachments), which never moved.
+pub fn legacy_beside(library: &Path) -> Vec<PathBuf> {
+    library
+        .parent()
+        .and_then(|root| std::fs::read_dir(root.join("workspaces")).ok())
+        .map(|dir| dir.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()).collect())
+        .unwrap_or_default()
 }
 
 /// A workspace's folder under this data folder (never the registry's stored path).
@@ -460,8 +466,6 @@ fn remove_db(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
-    use crate::kernel::registry::WorkspacePatch;
     use crate::modules::meetings::summarise::{Attendee, SummaryDoc};
     use crate::modules::meetings::{self, MeetingStatus, NewMeeting};
     use crate::modules::people::{self, PersonInput};
@@ -473,15 +477,13 @@ mod tests {
     /// A workspace as 0.12.x left it: a meeting with Lan attending and Minh involved, a person
     /// nobody's meeting names, the owner's title.
     async fn workspace(root: &Path) {
-        let hub = WorkspaceHub::open(root.to_path_buf()).await.unwrap();
-        hub.create_workspace("SMIFC", "smifc").await.unwrap();
-        hub.update_workspace(
-            "smifc",
-            WorkspacePatch { name: None, archived: None, owner_title: Some("Growth Manager".into()) },
-        )
-        .await
-        .unwrap();
-        let pool = hub.pool("smifc").unwrap();
+        let registry = Registry::open(root).await.unwrap();
+        registry.create("SMIFC", "smifc").await.unwrap();
+        registry.set_title("smifc", "Growth Manager").await.unwrap();
+        let pool = hub::open_pool(&workspace_dir(root, "smifc").join("workspace.db"), &WORKSPACE_MIGRATOR)
+            .await
+            .unwrap();
+        crate::kernel::records::prepare(&pool, "Tien Nguyen").await.unwrap();
         for name in ["Lan Tran", "Minh Le", "Quiet Person"] {
             people::save(
                 &pool,
@@ -514,7 +516,8 @@ mod tests {
         meetings::save_summary(&pool, "m1", &serde_json::to_string(&doc).unwrap(), "", "", None, false, None)
             .await
             .unwrap();
-        hub.close_all().await;
+        hub::checkpoint_and_close(pool).await;
+        registry.close().await;
     }
 
     #[test]

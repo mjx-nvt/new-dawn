@@ -575,6 +575,12 @@ export const commands = {
 	/**  `None` turns daily backups off. */
 	setBackupFolder: (folder: string | null) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("set_backup_folder", { folder })),
 	backupNow: () => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("backup_now")),
+	/**  Whether the library still has to be made from the workspaces (plan v6, D-100). */
+	upgradeStatus: () => typedError<UpgradeStatus, AppError>(__TAURI_INVOKE("upgrade_status")),
+	/**  Makes the library (`UpgradeProgress` tells each step), then opens it as a launch would. */
+	runUpgrade: () => typedError<UpgradeReport, AppError>(__TAURI_INVOKE("run_upgrade")),
+	/**  The report of the upgrade that made the library, if one did. */
+	upgradeReport: () => typedError<UpgradeReport | null, AppError>(__TAURI_INVOKE("upgrade_report")),
 	getOnboardingDone: () => typedError<boolean, AppError>(__TAURI_INVOKE("get_onboarding_done")),
 	setOnboardingDone: (done: boolean) => typedError<null, AppError>(__TAURI_INVOKE("set_onboarding_done", { done })),
 	getProfile: () => typedError<Profile, AppError>(__TAURI_INVOKE("get_profile")),
@@ -680,6 +686,7 @@ export const events = {
 	summaryProgress: makeEvent<SummaryProgress, SummaryProgress>("summary-progress"),
 	transcriptionFinished: makeEvent<TranscriptionFinished_Serialize, TranscriptionFinished_Deserialize>("transcription-finished"),
 	transcriptionProgress: makeEvent<TranscriptionProgress, TranscriptionProgress>("transcription-progress"),
+	upgradeProgress: makeEvent<UpgradeProgress, UpgradeProgress>("upgrade-progress"),
 	voicesFound: makeEvent<VoicesFound, VoicesFound>("voices-found"),
 	workspacesChanged: makeEvent<WorkspacesChanged, WorkspacesChanged>("workspaces-changed"),
 };
@@ -2242,6 +2249,16 @@ export type Formats_Serialize = {
 	time: TimeFormat,
 	number: NumberFormat,
 	weekStart: WeekStart,
+};
+
+export type FoundWorkspace = {
+	slug: string,
+	name: string,
+	archived: boolean,
+	meetings: number,
+	people: number,
+	/**  The one that becomes the library. */
+	base: boolean,
 };
 
 export type GlassStatus = "liquid_glass" | "vibrancy" | "none";
@@ -5462,6 +5479,11 @@ export type Table = {
 	rows: string[][],
 };
 
+export type TableRows = {
+	table: string,
+	rows: number,
+};
+
 export type Tally = {
 	candidate: number,
 	baseline: number,
@@ -5875,6 +5897,36 @@ export type UpdateField =
 "comment";
 
 export type UpdateStatus = "proposed" | "applied" | "dismissed";
+
+/**  The upgrade to one library reached a step: safety, library, tags, people, checks, done (D-100). */
+export type UpgradeProgress = {
+	step: string,
+};
+
+export type UpgradeReport = {
+	at: string,
+	/**  The workspace that became the library, and the tag and brand it became. */
+	workspace: string,
+	tag: string,
+	brand: string,
+	/**  Every table's rows, the same in the library as in the workspace. */
+	tables: TableRows[],
+	meeting_people: number,
+	people_with_origin: number,
+	/**  Other workspaces, left as they are. */
+	not_imported: string[],
+	/**  Files the data points at that aren't there (expected in a rehearsal without recordings). */
+	missing_files: string[],
+	/**  Checks that found something worth a look but didn't stop the upgrade. */
+	warnings: string[],
+	safety_copy: string,
+	seconds: number | null,
+};
+
+export type UpgradeStatus = {
+	needed: boolean,
+	workspaces: FoundWorkspace[],
+};
 
 /**  A version as the UI reads it. */
 export type Version = {

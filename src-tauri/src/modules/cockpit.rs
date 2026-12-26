@@ -318,14 +318,12 @@ mod tests {
                     .await
                     .unwrap();
             }
-            // A second workspace, made current: it comes first.
-            hub.create_workspace("Majoris", "other").await.unwrap();
-            hub.set_current_workspace("other").await.unwrap();
+            // One library: one day to read.
             let today = today(&hub).await.unwrap();
             let slugs: Vec<&str> = today.workspaces.iter().map(|d| d.slug.as_str()).collect();
-            assert_eq!(slugs, ["other", "test"], "the current workspace first");
+            assert_eq!(slugs, [crate::kernel::hub::LIBRARY_SLUG]);
             assert!(today.unread.is_empty());
-            let d = &today.workspaces[1];
+            let d = &today.workspaces[0];
             let titles: Vec<&str> = d.tasks.iter().map(|t| t.title.as_str()).collect();
             assert_eq!(titles.len(), 2, "due today or earlier: {titles:?}");
             let names: Vec<&str> = d.projects.iter().map(|p| p.name.as_str()).collect();

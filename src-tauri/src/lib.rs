@@ -92,6 +92,7 @@ mod recorder {
 
 mod commands {
     pub mod agents;
+    pub mod upgrade;
     pub mod backup;
     pub mod brand;
     pub mod cockpit;
@@ -521,6 +522,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::backup::get_backup_status,
             commands::backup::set_backup_folder,
             commands::backup::backup_now,
+            commands::upgrade::upgrade_status,
+            commands::upgrade::run_upgrade,
+            commands::upgrade::upgrade_report,
             commands::onboarding::get_onboarding_done,
             commands::onboarding::set_onboarding_done,
             commands::profile::get_profile,
@@ -583,9 +587,53 @@ fn specta_builder() -> Builder<tauri::Wry> {
             events::OllamaPullProgress,
             events::OllamaPullFinished,
             events::BrandChanged,
+            events::UpgradeProgress,
             events::FormatsChanged,
             events::SummaryFinished,
         ])
+}
+
+/// Makes the library from the workspaces (each step told by `UpgradeProgress`), opens it and picks
+/// up what a quit interrupted, as a launch does (D-100).
+pub(crate) async fn upgrade_and_open(app: &tauri::AppHandle) -> anyhow::Result<kernel::upgrade::UpgradeReport> {
+    use tauri::Manager;
+    use tauri_specta::Event;
+    let hub = app.state::<WorkspaceHub>();
+    let report = kernel::upgrade::run(hub.root(), hub.registry(), |step| {
+        let _ = events::UpgradeProgress { step: step.to_owned() }.emit(app);
+    })
+    .await?;
+    hub.open_library().await?;
+    let interrupted = recover_library(&hub).await;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for (slug, jobs) in interrupted {
+            modules::meetings::resume_interrupted(&handle, &slug, jobs).await;
+        }
+    });
+    Ok(report)
+}
+
+/// Jobs a quit interrupted (recordings, model checks, transcriptions and summaries), found once the
+/// library is open (D-048): at launch, and after the upgrade made it. A failure is logged; the app
+/// still starts.
+pub(crate) async fn recover_library(
+    hub: &WorkspaceHub,
+) -> Vec<(String, Vec<modules::meetings::Interrupted>)> {
+    let recovered = async {
+        let pool = hub.pool(kernel::hub::LIBRARY_SLUG)?;
+        recorder::session::recover(&pool).await?;
+        modules::model_check::recover(&pool).await?;
+        modules::meetings::recover_interrupted(&pool).await
+    }
+    .await;
+    match recovered {
+        Ok(jobs) => vec![(kernel::hub::LIBRARY_SLUG.to_owned(), jobs)],
+        Err(err) => {
+            tracing::warn!("recovery skipped for the library: {err:#}");
+            Vec::new()
+        }
+    }
 }
 
 fn export_bindings(builder: &Builder<tauri::Wry>) {
@@ -696,30 +744,18 @@ pub fn run() {
             #[cfg(debug_assertions)]
             app.asset_protocol_scope()
                 .allow_directory(root.join("workspaces"), true)?;
-            // ponytail: opens + migrates every active workspace before the window paints; fine for a
-            // handful of tenants, move to a background task with a "hub ready" state if startup slows.
+            #[cfg(debug_assertions)]
+            app.asset_protocol_scope()
+                .allow_directory(root.join(kernel::upgrade::LIBRARY_DIR), true)?;
+            // The library opens before the window paints (plan v6); on a Mac that still has
+            // workspaces it stays closed until the upgrade screen has made it.
             let hub = tauri::async_runtime::block_on(async {
                 let hub = WorkspaceHub::open(root).await?;
-                hub.open_all_active().await?;
-                // Jobs a quit interrupted, resumed once the app's state is in place (D-048).
-                let mut interrupted = Vec::new();
-                for workspace in hub.list().await?.iter().filter(|w| !w.archived) {
-                    // One damaged workspace must not stop the app from starting.
-                    let recovered = async {
-                        let pool = hub.pool(&workspace.slug)?;
-                        recorder::session::recover(&pool).await?;
-                        modules::model_check::recover(&pool).await?;
-                        modules::meetings::recover_interrupted(&pool).await
-                    }
-                    .await;
-                    match recovered {
-                        Ok(jobs) => interrupted.push((workspace.slug.clone(), jobs)),
-                        Err(err) => tracing::warn!(
-                            "recovery skipped for workspace {}: {err:#}",
-                            workspace.slug
-                        ),
-                    }
-                }
+                let interrupted = if hub.open_library().await? {
+                    recover_library(&hub).await
+                } else {
+                    Vec::new()
+                };
                 if let Some(model) = hub.app_setting(kernel::ai::ollama::MODEL_SETTING).await? {
                     kernel::ai::ollama::use_model(&model);
                 }

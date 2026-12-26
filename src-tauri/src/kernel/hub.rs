@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::time::Duration;
@@ -10,7 +9,6 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use crate::error::AppError;
 use crate::kernel::registry::{Registry, Workspace, WorkspacePatch};
 
-const CURRENT_WORKSPACE_KEY: &str = "current_workspace";
 const ONBOARDING_DONE: &str = "onboarding_done";
 
 pub(crate) static WORKSPACE_MIGRATOR: Migrator = sqlx::migrate!("./migrations/workspace");
@@ -74,11 +72,20 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Owns the registry and one pool per open workspace. All data access goes through here.
+/// The slug every caller passes and gets until the slug leaves the code (0.13.2): it names the
+/// library, the only place data lives (plan v6, D-101). Whatever slug a caller passes, it means this.
+pub const LIBRARY_SLUG: &str = "library";
+
+/// Owns the registry (app settings) and the library's pool (plan v6): all data access goes through
+/// here. Its workspace API is a shim for this release: every slug is the library, `workspace()` is
+/// the library as a workspace (its folder `<data>/library`), and the list holds only it.
 pub struct WorkspaceHub {
     registry: Registry,
-    pools: RwLock<HashMap<String, SqlitePool>>,
-    /// One workspace opens at a time: the engine's first-open carry-overs (D-060) run once.
+    root: PathBuf,
+    library: RwLock<Option<SqlitePool>>,
+    /// What content called the workspace until tags and brands say it (0.13.0 H): the default
+    /// brand's organisation, else "New Dawn".
+    name: RwLock<String>,
     opening: tokio::sync::Mutex<()>,
 }
 
@@ -88,33 +95,71 @@ impl WorkspaceHub {
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
         Ok(Self {
             registry: Registry::open(&root).await?,
-            pools: RwLock::default(),
+            root,
+            library: RwLock::default(),
+            name: RwLock::new("New Dawn".into()),
             opening: tokio::sync::Mutex::new(()),
         })
     }
 
-    /// Opens (and migrates) every active workspace. One that fails is logged and left closed —
-    /// its screens say so — instead of stopping the app from starting.
-    pub async fn open_all_active(&self) -> Result<()> {
-        for workspace in self.registry.list().await?.iter().filter(|w| !w.archived) {
-            if let Err(err) = self.open_workspace(workspace).await {
-                tracing::error!("workspace {} could not be opened: {err:#}", workspace.slug);
-            }
-        }
-        Ok(())
+    pub fn registry(&self) -> &Registry {
+        &self.registry
     }
 
-    pub fn pool(&self, slug: &str) -> Result<SqlitePool> {
-        let pools = self.pools.read().expect("hub lock poisoned");
-        Ok(pools
-            .get(slug)
-            .cloned()
-            .ok_or_else(|| {
-                AppError::not_found(format!(
-                    "Workspace '{slug}' is not open (if it failed to open at launch, the log in ~/Library/Logs/{} says why)",
-                    crate::kernel::storage::LOG_FOLDER
-                ))
-            })?)
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Opens the library (making it on a new Mac). False when the upgrade has to make it first:
+    /// then nothing opens and every data call says so.
+    pub async fn open_library(&self) -> Result<bool> {
+        if crate::kernel::upgrade::status(&self.root, &self.registry).await?.needed {
+            return Ok(false);
+        }
+        let _opening = self.opening.lock().await;
+        let open = self.library.read().expect("hub lock poisoned").is_some();
+        if open {
+            return Ok(true);
+        }
+        let path = crate::kernel::upgrade::library_db(&self.root);
+        let fresh = !path.exists();
+        let pool = open_pool(&path, &WORKSPACE_MIGRATOR).await?;
+        let folder = crate::kernel::upgrade::library_dir(&self.root);
+        for dir in ["recordings", "exports", "files"] {
+            std::fs::create_dir_all(folder.join(dir))
+                .with_context(|| format!("creating {}", folder.join(dir).display()))?;
+        }
+        if fresh {
+            sqlx::query("INSERT OR IGNORE INTO brand (id, name, is_default) VALUES (?, 'Default', 1)")
+                .bind(uuid::Uuid::now_v7().to_string())
+                .execute(&pool)
+                .await?;
+        }
+        // The record engine's metadata and backfills (D-060); a failure is logged, the library
+        // still opens (its CRM pages say what is wrong).
+        let owner = self.registry.setting("owner_name").await?.unwrap_or_default();
+        if let Err(err) = crate::kernel::records::prepare(&pool, &owner).await {
+            tracing::error!("record engine of the library: {err:#}");
+        }
+        let organisation: Option<(String,)> = sqlx::query_as(
+            "SELECT organisation FROM brand WHERE is_default = 1 AND organisation <> ''",
+        )
+        .fetch_optional(&pool)
+        .await?;
+        if let Some((organisation,)) = organisation {
+            *self.name.write().expect("hub lock poisoned") = organisation;
+        }
+        *self.library.write().expect("hub lock poisoned") = Some(pool);
+        Ok(true)
+    }
+
+    pub fn pool(&self, _slug: &str) -> Result<SqlitePool> {
+        Ok(self
+            .library
+            .read()
+            .expect("hub lock poisoned")
+            .clone()
+            .ok_or_else(|| AppError::not_found("New Dawn's library isn't open yet — the upgrade makes it first"))?)
     }
 
     /// App-wide setting from `registry.db`.
@@ -137,251 +182,198 @@ impl WorkspaceHub {
             .await
     }
 
-    pub async fn workspace(&self, slug: &str) -> Result<Workspace> {
-        self.registry.get(slug).await
+    /// The library, as the workspace every caller used to get.
+    pub async fn workspace(&self, _slug: &str) -> Result<Workspace> {
+        // Read before any await: a lock guard can't cross one.
+        let name = self.name.read().expect("hub lock poisoned").clone();
+        Ok(Workspace {
+            id: LIBRARY_SLUG.into(),
+            slug: LIBRARY_SLUG.into(),
+            name,
+            folder_path: crate::kernel::upgrade::library_dir(&self.root).display().to_string(),
+            archived: false,
+            last_opened_at: None,
+            created_at: String::new(),
+            updated_at: String::new(),
+            owner_title: self
+                .registry
+                .setting(crate::kernel::upgrade::OWNER_TITLE)
+                .await?
+                .unwrap_or_default(),
+        })
     }
 
-    /// The open workspace whose database a pool is (for a listener that holds only the pool:
-    /// Plane's webhooks, D-084).
-    pub async fn workspace_of(&self, pool: &SqlitePool) -> Result<Option<Workspace>> {
-        let file = pool.connect_options().get_filename().to_path_buf();
-        let slug = {
-            let pools = self.pools.read().expect("hub lock poisoned");
-            pools.iter().find(|(_, p)| p.connect_options().get_filename() == file).map(|(slug, _)| slug.clone())
-        };
-        match slug {
-            Some(slug) => Ok(Some(self.workspace(&slug).await?)),
-            None => Ok(None),
-        }
+    /// The library, whatever pool is given (Plane's webhooks, D-084).
+    pub async fn workspace_of(&self, _pool: &SqlitePool) -> Result<Option<Workspace>> {
+        Ok(Some(self.workspace(LIBRARY_SLUG).await?))
     }
 
+    /// The library alone once it is open; nothing before (so the background jobs wait for it).
     pub async fn list(&self) -> Result<Vec<Workspace>> {
-        self.registry.list().await
+        let open = self.library.read().expect("hub lock poisoned").is_some();
+        if !open {
+            return Ok(Vec::new());
+        }
+        Ok(vec![self.workspace(LIBRARY_SLUG).await?])
     }
 
-    /// The workspace named by `setting.current_workspace`; if that is unset, missing or archived,
-    /// the first active workspace; `None` when there is none.
     pub async fn current_workspace(&self) -> Result<Option<Workspace>> {
-        let all = self.registry.list().await?;
-        let wanted = self.registry.setting(CURRENT_WORKSPACE_KEY).await?;
-        let is_wanted = |w: &&Workspace| !w.archived && Some(&w.slug) == wanted.as_ref();
-        Ok(all
-            .iter()
-            .find(is_wanted)
-            .or_else(|| all.iter().find(|w| !w.archived))
-            .cloned())
+        Ok(self.list().await?.into_iter().next())
     }
 
-    pub async fn set_current_workspace(&self, slug: &str) -> Result<Workspace> {
-        if self.registry.get(slug).await?.archived {
-            anyhow::bail!(AppError::invalid(format!("Workspace '{slug}' is archived")));
+    pub async fn set_current_workspace(&self, _slug: &str) -> Result<Workspace> {
+        self.workspace(LIBRARY_SLUG).await
+    }
+
+    /// The library (made if it isn't there yet) — what "a new workspace" means now.
+    pub async fn create_workspace(&self, _name: &str, _slug: &str) -> Result<Workspace> {
+        if !self.open_library().await? {
+            anyhow::bail!(AppError::invalid("New Dawn's library is made by the upgrade first"));
         }
-        self.registry
-            .set_setting(CURRENT_WORKSPACE_KEY, slug)
-            .await?;
-        self.registry.touch_opened(slug).await?;
-        self.registry.get(slug).await
+        self.workspace(LIBRARY_SLUG).await
     }
 
-    pub async fn create_workspace(&self, name: &str, slug: &str) -> Result<Workspace> {
-        let workspace = self.registry.create(name, slug).await?;
-        if let Err(err) = self.open_workspace(&workspace).await {
-            // Leave no registry row pointing at a database that failed to open.
-            self.registry.remove(slug).await?;
-            return Err(err);
+    /// Only the owner's title still applies (app-wide until brands carry it, 0.13.1).
+    pub async fn update_workspace(&self, _slug: &str, patch: WorkspacePatch) -> Result<Workspace> {
+        if let Some(title) = patch.owner_title {
+            self.registry
+                .set_setting(crate::kernel::upgrade::OWNER_TITLE, title.trim())
+                .await?;
         }
-        Ok(workspace)
+        self.workspace(LIBRARY_SLUG).await
     }
 
-    pub async fn update_workspace(&self, slug: &str, patch: WorkspacePatch) -> Result<Workspace> {
-        let workspace = self.registry.update(slug, patch).await?;
-        if workspace.archived {
-            self.close_workspace(slug).await;
-        } else {
-            self.open_workspace(&workspace).await?;
-        }
-        Ok(workspace)
+    pub async fn delete_workspace(&self, _slug: &str) -> Result<()> {
+        anyhow::bail!(AppError::invalid("Workspaces are gone: everything is in one library now"))
     }
 
-    /// Closes the pool, moves the folder to the Trash (recoverable), then forgets the workspace.
-    pub async fn delete_workspace(&self, slug: &str) -> Result<()> {
-        let workspace = self.registry.get(slug).await?;
-        self.close_workspace(slug).await;
-        if Path::new(&workspace.folder_path).exists() {
-            trash::delete(&workspace.folder_path)
-                .with_context(|| format!("moving {} to the Trash", workspace.folder_path))?;
-        }
-        self.registry.remove(slug).await
-    }
-
-    /// Copies `registry.db`, every `workspace.db` and each workspace's `brand/` folder (template,
-    /// tokens, logos) into `dir` (`workspaces/<slug>/`). Open databases are copied with VACUUM
-    /// INTO; archived workspaces are closed, so their file (and any WAL a failed checkpoint left)
-    /// is copied as is.
+    /// Copies `registry.db` and the library (`library.db` and its `brand/` folder: the brand pack,
+    /// logos, minutes templates, agent guides) into `dir`. Before the upgrade has made the library,
+    /// every old workspace's database and brand folder instead.
     pub async fn snapshot_into(&self, dir: &Path) -> Result<()> {
         self.registry.vacuum_into(&dir.join("registry.db")).await?;
+        let library = self.library.read().expect("hub lock poisoned").clone();
+        if let Some(pool) = library {
+            vacuum_into(&pool, &dir.join(crate::kernel::upgrade::LIBRARY_DB)).await?;
+            copy_dir(
+                &crate::kernel::upgrade::library_dir(&self.root).join("brand"),
+                &dir.join(crate::kernel::upgrade::LIBRARY_DIR).join("brand"),
+            )?;
+            return Ok(());
+        }
         for workspace in self.registry.list().await? {
+            let folder = self.root.join("workspaces").join(&workspace.slug);
             let target = dir.join("workspaces").join(&workspace.slug);
             std::fs::create_dir_all(&target)
                 .with_context(|| format!("creating {}", target.display()))?;
-            let out = target.join("workspace.db");
-            let open = self
-                .pools
-                .read()
-                .expect("hub lock poisoned")
-                .get(&workspace.slug)
-                .cloned();
-            match open {
-                Some(pool) => vacuum_into(&pool, &out).await?,
-                None => {
-                    for file in ["workspace.db", "workspace.db-wal"] {
-                        let source = Path::new(&workspace.folder_path).join(file);
-                        if source.is_file() {
-                            std::fs::copy(&source, target.join(file))
-                                .with_context(|| format!("copying {}", source.display()))?;
-                        }
-                    }
+            for file in ["workspace.db", "workspace.db-wal"] {
+                let source = folder.join(file);
+                if source.is_file() {
+                    std::fs::copy(&source, target.join(file))
+                        .with_context(|| format!("copying {}", source.display()))?;
                 }
             }
-            copy_dir(
-                &Path::new(&workspace.folder_path).join("brand"),
-                &target.join("brand"),
-            )?;
+            copy_dir(&folder.join("brand"), &target.join("brand"))?;
         }
         Ok(())
     }
 
-    /// Checkpoints and closes every pool, registry last. Called on app exit.
+    /// Checkpoints and closes the library, then the registry. Called on app exit.
     pub async fn close_all(&self) {
-        let pools: Vec<SqlitePool> = self
-            .pools
-            .write()
-            .expect("hub lock poisoned")
-            .drain()
-            .map(|(_, p)| p)
-            .collect();
-        for pool in pools {
+        let library = self.library.write().expect("hub lock poisoned").take();
+        if let Some(pool) = library {
             checkpoint_and_close(pool).await;
         }
         self.registry.close().await;
-    }
-
-    async fn open_workspace(&self, workspace: &Workspace) -> Result<SqlitePool> {
-        if let Some(pool) = self
-            .pools
-            .read()
-            .expect("hub lock poisoned")
-            .get(&workspace.slug)
-        {
-            return Ok(pool.clone());
-        }
-        let _opening = self.opening.lock().await;
-        if let Some(pool) = self.pools.read().expect("hub lock poisoned").get(&workspace.slug) {
-            return Ok(pool.clone()); // opened while we waited
-        }
-        let path = Path::new(&workspace.folder_path).join("workspace.db");
-        let pool = open_pool(&path, &WORKSPACE_MIGRATOR).await?;
-        // The record engine's metadata and backfills (D-060); a failure is logged, the
-        // workspace still opens (its CRM pages say what is wrong).
-        let owner = self.registry.setting("owner_name").await?.unwrap_or_default();
-        if let Err(err) = crate::kernel::records::prepare(&pool, &owner).await {
-            tracing::error!("record engine of {}: {err:#}", workspace.slug);
-        }
-        let existing = {
-            let mut pools = self.pools.write().expect("hub lock poisoned");
-            match pools.get(&workspace.slug) {
-                Some(existing) => existing.clone(),
-                None => {
-                    pools.insert(workspace.slug.clone(), pool.clone());
-                    return Ok(pool);
-                }
-            }
-        };
-        // Another caller opened it first; close our duplicate cleanly.
-        checkpoint_and_close(pool).await;
-        Ok(existing)
-    }
-
-    async fn close_workspace(&self, slug: &str) {
-        let pool = self.pools.write().expect("hub lock poisoned").remove(slug);
-        if let Some(pool) = pool {
-            checkpoint_and_close(pool).await;
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::WorkspaceHub;
+    use super::{LIBRARY_SLUG, WorkspaceHub};
+    use crate::kernel::registry::WorkspacePatch;
 
-    /// Create → tables exist → close → reopen (an app restart) → still listed and open.
+    fn temp_root() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("newdawn-hub-test-{}", uuid::Uuid::now_v7()))
+    }
+
+    /// A new Mac: the library is made (tables, folders, a default brand), and after a restart it
+    /// opens again as the only "workspace".
     #[test]
-    fn workspace_survives_restart() {
-        let root = std::env::temp_dir().join(format!("newdawn-hub-test-{}", uuid::Uuid::now_v7()));
+    fn library_survives_restart() {
+        let root = temp_root();
         tauri::async_runtime::block_on(async {
             let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            let created = hub.create_workspace("VIFC", "vifc").await.unwrap();
-            assert!(root.join("workspaces/vifc/workspace.db").exists());
-            for dir in ["brand", "recordings", "exports"] {
-                assert!(root.join("workspaces/vifc").join(dir).is_dir(), "{dir}");
+            assert!(hub.current_workspace().await.unwrap().is_none(), "nothing before it opens");
+            assert!(hub.open_library().await.unwrap());
+            assert!(root.join("library.db").exists());
+            for dir in ["recordings", "exports", "files"] {
+                assert!(root.join("library").join(dir).is_dir(), "{dir}");
             }
-            assert!(
-                hub.create_workspace("Again", "vifc").await.is_err(),
-                "duplicate slug"
-            );
             hub.close_all().await;
 
             let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.open_all_active().await.unwrap();
+            assert!(hub.open_library().await.unwrap());
             let listed = hub.list().await.unwrap();
             assert_eq!(listed.len(), 1);
-            assert_eq!(listed[0].id, created.id);
-
-            let pool = hub.pool("vifc").unwrap();
+            assert_eq!(listed[0].slug, LIBRARY_SLUG);
+            let pool = hub.pool("whatever").unwrap();
             let (tables,): (i64,) = sqlx::query_as(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN \
-                 ('meeting_type', 'document_template', 'meeting', 'transcript_segment', 'summary', \
-                  'document_export', 'ai_log', 'setting', 'transcript_fts', 'summary_fts')",
+                 ('meeting', 'transcript_segment', 'summary', 'transcript_fts', 'tag', 'brand', 'meeting_person')",
             )
             .fetch_one(&pool)
             .await
             .unwrap();
-            assert_eq!(tables, 10);
+            assert_eq!(tables, 7);
+            let (brands,): (i64,) = sqlx::query_as("SELECT count(*) FROM brand WHERE is_default = 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(brands, 1, "one default brand, made once");
             hub.close_all().await;
         });
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Every slug is the library; the title is app-wide; nothing can be deleted as a workspace.
     #[test]
-    fn current_workspace_falls_back() {
-        let root = std::env::temp_dir().join(format!("newdawn-hub-test-{}", uuid::Uuid::now_v7()));
+    fn every_slug_is_the_library() {
+        let root = temp_root();
         tauri::async_runtime::block_on(async {
             let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            assert!(hub.current_workspace().await.unwrap().is_none());
-
-            hub.create_workspace("Acme", "acme").await.unwrap();
-            hub.create_workspace("VIFC", "vifc").await.unwrap();
-            // Nothing chosen yet: first by name.
-            assert_eq!(hub.current_workspace().await.unwrap().unwrap().slug, "acme");
-
-            hub.set_current_workspace("vifc").await.unwrap();
-            let current = hub.current_workspace().await.unwrap().unwrap();
-            assert_eq!(current.slug, "vifc");
-            assert!(current.last_opened_at.is_some());
-
-            // Archiving the current one falls back; archived ones can't be chosen.
+            let made = hub.create_workspace("VIFC", "vifc").await.unwrap();
+            assert_eq!(made.slug, LIBRARY_SLUG);
+            assert_eq!(made.folder_path, root.join("library").display().to_string());
+            assert_eq!(hub.workspace("acme").await.unwrap().slug, LIBRARY_SLUG);
             hub.update_workspace(
-                "vifc",
-                crate::kernel::registry::WorkspacePatch {
-                    name: None,
-                    archived: Some(true),
-                    owner_title: None,
-                },
+                "acme",
+                WorkspacePatch { name: None, archived: None, owner_title: Some("Director".into()) },
             )
             .await
             .unwrap();
-            assert_eq!(hub.current_workspace().await.unwrap().unwrap().slug, "acme");
-            assert!(hub.set_current_workspace("vifc").await.is_err());
+            assert_eq!(hub.workspace("vifc").await.unwrap().owner_title, "Director");
+            assert!(hub.delete_workspace("vifc").await.is_err());
+            hub.close_all().await;
+        });
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A Mac with workspaces and no library: nothing opens until the upgrade has run.
+    #[test]
+    fn nothing_opens_before_the_upgrade() {
+        let root = temp_root();
+        tauri::async_runtime::block_on(async {
+            let registry = crate::kernel::registry::Registry::open(&root).await.unwrap();
+            registry.create("SMIFC", "smifc").await.unwrap();
+            let db = root.join("workspaces/smifc/workspace.db");
+            super::open_pool(&db, &super::WORKSPACE_MIGRATOR).await.unwrap().close().await;
+            registry.close().await;
+
+            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
+            assert!(!hub.open_library().await.unwrap());
+            assert!(hub.pool(LIBRARY_SLUG).is_err());
+            assert!(hub.list().await.unwrap().is_empty());
             hub.close_all().await;
         });
         std::fs::remove_dir_all(&root).unwrap();
