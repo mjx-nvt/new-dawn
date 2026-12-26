@@ -136,10 +136,8 @@ async fn gate(State(app): State<AppHandle>, mut req: Request, next: Next) -> Res
         Ok(None) => return PlaneError::detail(StatusCode::UNAUTHORIZED, "Given API token is not valid").into_response(),
         Err(e) => return PlaneError::from(e).into_response(),
     };
-    // /api/v1/workspaces/{slug}/…: a key opens its own workspace only.
-    if req.uri().path().split('/').nth(4) != Some(slug.as_str()) {
-        return PlaneError::detail(StatusCode::FORBIDDEN, "This API token isn't for that workspace.").into_response();
-    }
+    // /api/v1/workspaces/{any}/…: one library (plan v6), so the name in the path is an alias —
+    // scripts written for a workspace's slug keep working.
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (go, left, reset) = take(&keys::sha256_hex(&key), now);
     let mut answer = if !go {
@@ -151,7 +149,7 @@ async fn gate(State(app): State<AppHandle>, mut req: Request, next: Next) -> Res
             let pool = hub.pool(&slug)?;
             // The module turned off in this workspace (D-059): its paths aren't served.
             if !crate::modules::switches::enabled(&pool).await?.projects {
-                anyhow::bail!(AppError::not_found("The Projects module is off in this workspace."));
+                anyhow::bail!(AppError::not_found("The Projects module is off."));
             }
             let w = hub.workspace(&slug).await?;
             anyhow::Ok(Caller { pool, workspace_id: w.id, folder: w.folder_path, actor: format!("{name} (API)") })
