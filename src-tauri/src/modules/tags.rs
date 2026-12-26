@@ -156,10 +156,11 @@ pub async fn update(pool: &SqlitePool, id: &str, patch: TagPatch) -> Result<Tag>
     .execute(pool)
     .await
     .map_err(|e| named_twice(e, &name))?;
+    crate::modules::people::refresh_tags(pool).await?;
     get(pool, id).await
 }
 
-/// `from`'s meetings, projects and people's origins become `into`'s; `from` is archived.
+/// `from`'s meetings, projects, tasks and people's origins become `into`'s; `from` is archived.
 pub async fn merge(pool: &SqlitePool, from: &str, into: &str) -> Result<Tag> {
     if from == into {
         bail!(invalid("Pick another tag to merge into"));
@@ -167,7 +168,7 @@ pub async fn merge(pool: &SqlitePool, from: &str, into: &str) -> Result<Tag> {
     get(pool, from).await?;
     get(pool, into).await?;
     let mut tx = pool.begin().await?;
-    for table in ["meeting", "project"] {
+    for table in ["meeting", "project", "task"] {
         sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET tag_id = ?1 WHERE tag_id = ?2")))
             .bind(into)
             .bind(from)
@@ -185,6 +186,7 @@ pub async fn merge(pool: &SqlitePool, from: &str, into: &str) -> Result<Tag> {
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    crate::modules::people::refresh_tags(pool).await?;
     get(pool, into).await
 }
 
@@ -203,7 +205,7 @@ pub async fn set_meeting(pool: &SqlitePool, meeting_id: &str, tag_id: Option<&st
     if done.rows_affected() == 0 {
         bail!(AppError::not_found("No such meeting"));
     }
-    Ok(())
+    crate::modules::people::refresh_tags(pool).await
 }
 
 /// A project's tag (its PM side too: a PM project is its project).

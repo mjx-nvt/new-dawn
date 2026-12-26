@@ -484,7 +484,7 @@ The Today rows lose `via(slug)` (no switching). Search, Tasks and ⌘K work on e
 **N2. Tags on more lists.** Size M.
 - **Tasks:**
   - a task from a meeting shows that meeting's tag;
-  - a new `task.tag_id` for others (migration 0049, reviewed);
+  - a new `task.tag_id` for others (migration 0048, reviewed — with People's and Companies' `tags`);
   - a filter.
 - **PM projects:** a filter on the projects list, and items inherit their project's tag in views.
 - **CRM Companies:** a derived `tags` field like people's (the union of their people's tags).

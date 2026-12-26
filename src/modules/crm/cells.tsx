@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { asRecord, selectOptions, useRecords, type FieldMeta, type RecordJson } from "../../kernel/bridge/records";
 import { richExcerpt } from "../../kernel/editor/plain";
 import { formatDateTime, formatNumber as formatNumeral } from "../../kernel/format/format";
+import { TagChip } from "../../kernel/shell/TagChip";
 import { formatDay } from "../projects/format";
 import styles from "./Crm.module.css";
 
@@ -61,6 +62,7 @@ export function CellView({ field, record }: { field: FieldMeta; record: RecordJs
         <span className={styles.chips}>
           {chosen.map((v) => {
             const option = selectOptions(field).find((o) => o.value === v);
+            if (option?.color.startsWith("tag-")) return <TagChip key={v} tag={{ name: option.label, color: option.color }} />;
             return (
               <span key={v} className={`${styles.chip} ${chipClass(option?.color ?? "")}`}>
                 {option?.label ?? v}
@@ -144,9 +146,16 @@ export function editsInPlace(field: FieldMeta): boolean {
   return field.type === "BOOLEAN";
 }
 
-/** Never edited in a table: the engine's own fields, and a rich text (its editor is on the page). */
+/** Never edited in a table: the engine's own fields, a rich text (its editor is on the page), and
+ *  People's and Companies' Tags (New Dawn keeps them from their meetings, D-097). */
 export function readOnly(field: FieldMeta): boolean {
-  return field.type === "ACTOR" || field.type === "UUID" || field.type === "POSITION" || field.type === "RICH_TEXT";
+  return (
+    field.type === "ACTOR" ||
+    field.type === "UUID" ||
+    field.type === "POSITION" ||
+    field.type === "RICH_TEXT" ||
+    (field.name === "tags" && !field.is_custom && field.type === "MULTI_SELECT")
+  );
 }
 
 interface EditorProps {

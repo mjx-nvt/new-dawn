@@ -400,8 +400,56 @@ pub async fn merge(pool: &SqlitePool, keep: &str, other: &str) -> Result<Person>
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    refresh_tags(pool).await?;
     crate::kernel::records::reindex(pool, "person", &k.id).await?;
     get(pool, &k.id).await
+}
+
+/// People's and Companies' Tags (D-097): a person's are the tags of the meetings they are in and
+/// of the workspace they came from, a company's its people's; archived (merged) tags drop out. The
+/// CRM field's options are the tags, so the cells read their names. Run whenever these change, and
+/// at every open.
+pub async fn refresh_tags(pool: &SqlitePool) -> Result<()> {
+    use crate::kernel::records::types::{FieldOptions, SelectOption};
+    let tags = crate::modules::tags::list(pool, false).await?;
+    let options = FieldOptions {
+        select: tags
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| SelectOption { value: t.id, label: t.name, color: t.color, position: i as f64 })
+            .collect(),
+        ..FieldOptions::default()
+    };
+    let options = serde_json::to_string(&options)?;
+    sqlx::query(
+        "UPDATE field_meta SET options_json = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE name = 'tags' AND is_custom = 0 AND options_json IS NOT ?1 \
+         AND object_id IN (SELECT id FROM object_meta WHERE name_singular IN ('person', 'company'))",
+    )
+    .bind(&options)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "WITH derived AS (SELECT p.id, (SELECT json_group_array(tag_id) FROM ( \
+             SELECT m.tag_id FROM meeting_person mp JOIN meeting m ON m.id = mp.meeting_id \
+             JOIN tag t ON t.id = m.tag_id WHERE mp.person_id = p.id AND t.archived = 0 \
+             UNION SELECT o.tag_id FROM person_origin o JOIN tag t ON t.id = o.tag_id \
+             WHERE o.person_id = p.id AND t.archived = 0 ORDER BY 1)) AS tags FROM person p) \
+         UPDATE person SET tags = derived.tags FROM derived \
+         WHERE derived.id = person.id AND person.tags IS NOT derived.tags",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "WITH derived AS (SELECT c.id, (SELECT json_group_array(tag_id) FROM ( \
+             SELECT DISTINCT j.value AS tag_id FROM person p, json_each(p.tags) j \
+             WHERE p.company_id = c.id AND p.deleted_at IS NULL ORDER BY 1)) AS tags FROM company c) \
+         UPDATE company SET tags = derived.tags FROM derived \
+         WHERE derived.id = company.id AND company.tags IS NOT derived.tags",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// The memory with the app's owner first (their name, their title here and the workspace):
@@ -767,6 +815,61 @@ mod tests {
             1
         );
         assert_eq!(doc.sections[0].markdown, "Nguyễn Văn Tiến spoke.");
+    }
+
+    #[test]
+    fn tags_follow_meetings_origins_and_merges() {
+        use crate::modules::tags::{self, TagInput};
+        let root = std::env::temp_dir().join(format!("newdawn-people-tags-{}", uuid::Uuid::now_v7()));
+        tauri::async_runtime::block_on(async {
+            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
+            hub.create_workspace("", "").await.unwrap();
+            let pool = hub.pool("").unwrap();
+            let input = |name: &str| TagInput { name: name.into(), color: String::new(), brand_id: None, meeting_type_id: None };
+            let vifc = tags::create(&pool, input("VIFC")).await.unwrap();
+            let smifc = tags::create(&pool, input("SMIFC")).await.unwrap();
+            for sql in [
+                "INSERT INTO company (id, name) VALUES ('c1', 'Hub')",
+                "INSERT INTO person (id, name, company_id) VALUES ('p1', 'Lan', 'c1')",
+                "INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z')",
+                "INSERT INTO meeting_person (meeting_id, person_id, role) VALUES ('m1', 'p1', 'attendee')",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            sqlx::query("INSERT INTO person_origin (person_id, tag_id) VALUES ('p1', ?)").bind(&smifc.id).execute(&pool).await.unwrap();
+            tags::set_meeting(&pool, "m1", Some(&vifc.id)).await.unwrap();
+
+            let read = |table: &'static str, id: &'static str| {
+                let pool = pool.clone();
+                async move {
+                    let (json,): (String,) = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT tags FROM {table} WHERE id = ?")))
+                        .bind(id)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                    let mut ids: Vec<String> = serde_json::from_str(&json).unwrap();
+                    ids.sort();
+                    ids
+                }
+            };
+            let mut both = vec![vifc.id.clone(), smifc.id.clone()];
+            both.sort();
+            assert_eq!(read("person", "p1").await, both, "the meeting's tag and the origin");
+            assert_eq!(read("company", "c1").await, both, "its people's");
+
+            tags::merge(&pool, &smifc.id, &vifc.id).await.unwrap();
+            assert_eq!(read("person", "p1").await, vec![vifc.id.clone()], "the merged tag drops out");
+            let (options,): (String,) = sqlx::query_as(
+                "SELECT f.options_json FROM field_meta f JOIN object_meta o ON o.id = f.object_id \
+                 WHERE o.name_singular = 'person' AND f.name = 'tags'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert!(options.contains("\"VIFC\"") && !options.contains("SMIFC"), "{options}");
+            hub.close_all().await;
+        });
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

@@ -12,7 +12,8 @@ use crate::modules::people::{self, Person};
 /// Rebuilds one meeting's rows from its summary and its voices.
 pub async fn refresh(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
     let known = people::list(pool).await?;
-    refresh_with(pool, meeting_id, &known).await
+    refresh_with(pool, meeting_id, &known).await?;
+    people::refresh_tags(pool).await
 }
 
 /// Rebuilds every meeting's rows; the number of rows made.
@@ -22,6 +23,7 @@ pub async fn refresh_all(pool: &SqlitePool) -> Result<u32> {
     for (id,) in &ids {
         refresh_with(pool, id, &known).await?;
     }
+    people::refresh_tags(pool).await?;
     let (rows,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM meeting_person").fetch_one(pool).await?;
     Ok(rows as u32)
 }
