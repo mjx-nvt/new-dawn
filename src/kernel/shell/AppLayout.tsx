@@ -160,6 +160,9 @@ export default function AppLayout() {
       case "open_tenant_setup":
         void navigate({ to: "/setup", search: { step: "identity" } });
         break;
+      case "open_brands":
+        void navigate({ to: "/brands" });
+        break;
       case "open_workspace":
         void navigate({ to: "/workspace", search: { tab: "overview" } });
         break;

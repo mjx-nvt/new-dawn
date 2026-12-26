@@ -12,6 +12,7 @@ import { SUMMARY_LANGS } from "./modules/meetings/format";
 import { SORTS, STATUS_FILTERS, WHEN_FILTERS } from "./modules/meetings/listing";
 import WelcomePage, { WELCOME_STEPS, type WelcomeStep } from "./modules/onboarding/WelcomePage";
 import UpgradePage from "./modules/upgrade/UpgradePage";
+import BrandsPage from "./modules/brands/BrandsPage";
 import TasksPage from "./modules/tasks/TasksPage";
 import ProjectsPage from "./modules/projects/ProjectsPage";
 import ProjectPage from "./modules/projects/ProjectPage";
@@ -102,6 +103,15 @@ const liveRoute = createRoute({
 });
 
 // Your to-dos: from meetings' action items and typed (D-042).
+// Brands (D-098): the look of every document a meeting makes.
+const brandsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/brands",
+  validateSearch: (search: Record<string, unknown>): { id?: string } => (typeof search.id === "string" && search.id ? { id: search.id } : {}),
+  component: BrandsPage,
+  staticData: { title: "Brands" },
+});
+
 const tasksRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/tasks",
@@ -406,7 +416,8 @@ const settingsRoute = createRoute({
 
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
-    shellRoute.addChildren([indexRoute, todayRoute, meetingsRoute, meetingRoute, liveRoute, tasksRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, workspaceViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, workspaceRoute, setupRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
+    shellRoute.addChildren([indexRoute, todayRoute, meetingsRoute, meetingRoute, liveRoute, tasksRoute,
+      brandsRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, workspaceViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, workspaceRoute, setupRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
     welcomeRoute,
     upgradeRoute,
     settingsRoute,

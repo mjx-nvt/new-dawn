@@ -575,6 +575,24 @@ export const commands = {
 	/**  `None` turns daily backups off. */
 	setBackupFolder: (folder: string | null) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("set_backup_folder", { folder })),
 	backupNow: () => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("backup_now")),
+	/**  The brands (D-098), the default first. */
+	listBrands: () => typedError<Brand_Serialize[], AppError>(__TAURI_INVOKE("list_brands")),
+	createBrand: (name: string) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("create_brand", { name })),
+	duplicateBrand: (id: string) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("duplicate_brand", { id })),
+	saveBrand: (id: string, patch: BrandEdit_Deserialize) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("save_brand", { id, patch })),
+	deleteBrand: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_brand", { id })),
+	setDefaultBrand: (id: string) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("set_default_brand", { id })),
+	/**  A logo file for the brand (None removes it); `white`: the white logo itself. */
+	pickBrandLogo: (id: string, path: string | null, white: boolean) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("pick_brand_logo", { id, path, white })),
+	/**  A font file kept with the brand for its headings or its body. */
+	pickBrandFont: (id: string, path: string, heading: boolean) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("pick_brand_font", { id, path, heading })),
+	/**  The brand editor in the main window (from Settings → Brands). */
+	openBrands: () => typedError<null, AppError>(__TAURI_INVOKE("open_brands")),
+	/**
+	 *  The `@font-face` rules a document in this brand needs (absolute paths; the window turns them
+	 *  into asset URLs).
+	 */
+	brandFontCss: (id: string) => typedError<string, AppError>(__TAURI_INVOKE("brand_font_css", { id })),
 	/**  The tags (D-097); archived ones too when asked. */
 	listTags: (archived: boolean) => typedError<Tag_Serialize[], AppError>(__TAURI_INVOKE("list_tags", { archived })),
 	createTag: (input: TagInput_Deserialize) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("create_tag", { input })),
@@ -1109,9 +1127,25 @@ export type Blocked = {
 	created_at: string,
 };
 
+export type Brand = Brand_Serialize | Brand_Deserialize;
+
 /**  A workspace's brand pack changed (colours, logo, reset): every window re-applies it. */
 export type BrandChanged = {
 	slug: string,
+};
+
+export type BrandEdit = BrandEdit_Serialize | BrandEdit_Deserialize;
+
+export type BrandEdit_Deserialize = {
+	name?: string | null,
+	organisation?: string | null,
+	tokens?: BrandTokens_Deserialize | null,
+};
+
+export type BrandEdit_Serialize = {
+	name: string | null,
+	organisation: string | null,
+	tokens: BrandTokens_Serialize | null,
 };
 
 /**
@@ -1168,6 +1202,56 @@ export type BrandPatch_Serialize = {
 	font_body: string | null,
 };
 
+export type BrandTokens = BrandTokens_Serialize | BrandTokens_Deserialize;
+
+export type BrandTokens_Deserialize = {
+	/**  File names in the brand's folder. */
+	logo?: string | null,
+	logo_white?: string | null,
+	logo_position?: LogoPosition,
+	logo_height_mm?: number | null,
+	/**  `#RRGGBB`. */
+	primary?: string,
+	text?: string,
+	heading_font?: FontChoice_Deserialize,
+	body_font?: FontChoice_Deserialize,
+	/**  Under the logo or beside it (the slogans, in two languages). */
+	header_lines?: string[],
+	/**  The footer's left and right blocks (several lines each); the page number is the minutes'. */
+	footer_left?: string,
+	footer_right?: string,
+	/**  The minute-taker as the minutes sign it ("" = the owner's name in Settings). */
+	signature_name?: string,
+	signature_title?: string,
+	labels?: Labels,
+	classification?: string,
+	reference_prefix?: string,
+};
+
+export type BrandTokens_Serialize = {
+	/**  File names in the brand's folder. */
+	logo: string | null,
+	logo_white: string | null,
+	logo_position: LogoPosition,
+	logo_height_mm: number | null,
+	/**  `#RRGGBB`. */
+	primary: string,
+	text: string,
+	heading_font: FontChoice_Serialize,
+	body_font: FontChoice_Serialize,
+	/**  Under the logo or beside it (the slogans, in two languages). */
+	header_lines: string[],
+	/**  The footer's left and right blocks (several lines each); the page number is the minutes'. */
+	footer_left: string,
+	footer_right: string,
+	/**  The minute-taker as the minutes sign it ("" = the owner's name in Settings). */
+	signature_name: string,
+	signature_title: string,
+	labels: Labels,
+	classification: string,
+	reference_prefix: string,
+};
+
 /**  What the UI gets: every value resolved, logos as absolute paths (asset protocol). */
 export type BrandView = BrandView_Serialize | BrandView_Deserialize;
 
@@ -1215,6 +1299,32 @@ export type BrandView_Serialize = {
 	logo_on_dark: string | null,
 	/**  Changes whenever a logo file is replaced (its name carries a timestamp): cache-busting. */
 	logo_version: string,
+};
+
+export type Brand_Deserialize = {
+	id: string,
+	name: string,
+	organisation: string,
+	is_default: boolean,
+	tokens: BrandTokens_Deserialize,
+	palette: Palette,
+	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
+	folder: string,
+	/**  Tags that use it. */
+	tags: number,
+};
+
+export type Brand_Serialize = {
+	id: string,
+	name: string,
+	organisation: string,
+	is_default: boolean,
+	tokens: BrandTokens_Serialize,
+	palette: Palette,
+	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
+	folder: string,
+	/**  Tags that use it. */
+	tags: number,
 };
 
 export type BurnDay = BurnDay_Serialize | BurnDay_Deserialize;
@@ -2209,6 +2319,32 @@ export type FiltersInput_Serialize = {
 	filters: FilterInput_Serialize[],
 };
 
+export type FontChoice = FontChoice_Serialize | FontChoice_Deserialize;
+
+export type FontChoice_Deserialize = {
+	kind?: FontKind,
+	/**  The family name CSS uses. */
+	family?: string,
+	/**  Bundled: the font's id; file: the file's name in the brand's `fonts/`. */
+	source?: string,
+};
+
+export type FontChoice_Serialize = {
+	kind: FontKind,
+	/**  The family name CSS uses. */
+	family: string,
+	/**  Bundled: the font's id; file: the file's name in the brand's `fonts/`. */
+	source: string,
+};
+
+export type FontKind = 
+/**  Installed on this Mac (Palatino, Arial…), by family name. */
+"system" | 
+/**  One of `BUNDLED_FONTS`, by id. */
+"bundled" | 
+/**  A file kept with the brand (`fonts/<file>`). */
+"file";
+
 export type Fonts = Fonts_Serialize | Fonts_Deserialize;
 
 export type Fonts_Deserialize = {
@@ -2568,6 +2704,9 @@ export type LabelInput_Serialize = {
 	parent_id: string | null,
 };
 
+/**  Which language the document's labels are in. */
+export type Labels = "en_vi" | "en" | "vi";
+
 /**  Priority order: a lower lane waits for every higher one. */
 export type Lane = 
 /**  The owner is waiting for it (Corrections, Rewrite email, a slogan's translation). */
@@ -2710,6 +2849,8 @@ export type LiveStatus_Serialize = {
 	 */
 	overheard: number,
 };
+
+export type LogoPosition = "left" | "center" | "right";
 
 /**  Twenty's mailbox settings, for this workspace. */
 export type MailSettings = {
@@ -2981,7 +3122,9 @@ export type MenuAction = "switch_workspace" | "toggle_sidebar" | "open_tenant_se
 /**  View → Back / Forward (⌘[ / ⌘]): in-app history. */
 "go_back" | "go_forward" | 
 /**  File → New Live Translation… (⇧⌘R): the Live page's start sheet (D-041). */
-"new_live";
+"new_live" | 
+/**  Settings → Brands → Edit…: the brand editor in the main window (D-098). */
+"open_brands";
 
 export type MetIn = {
 	id: string,
@@ -3643,6 +3786,16 @@ export type Pair_Serialize = {
 	a: string,
 	b: string,
 	pick: Pick | null,
+};
+
+/**  The colours a document uses, made from the primary (`#RRGGBB`): see `tokens::document_palette`. */
+export type Palette = {
+	accent: string,
+	deep: string,
+	tint97: string,
+	tint93: string,
+	tint88: string,
+	tint78: string,
 };
 
 export type Participant = Participant_Serialize | Participant_Deserialize;
@@ -5138,7 +5291,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "tags" | "workspaces" | "models" | "converters" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "tags" | "brands" | "workspaces" | "models" | "converters" | "backup" | "storage" | "about";
 
 export type Share = {
 	key: string,

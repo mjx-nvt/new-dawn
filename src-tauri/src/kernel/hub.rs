@@ -141,6 +141,11 @@ impl WorkspaceHub {
         if let Err(err) = crate::kernel::records::prepare(&pool, &owner).await {
             tracing::error!("record engine of the library: {err:#}");
         }
+        // The old brand pack becomes the first brand's look (plan v6, D-098), once.
+        let title = self.registry.setting(crate::kernel::upgrade::OWNER_TITLE).await?.unwrap_or_default();
+        if let Err(err) = crate::kernel::brand::brands::adopt_pack(&pool, &folder, &title).await {
+            tracing::warn!("couldn't carry the brand pack over: {err:#}");
+        }
         let organisation: Option<(String,)> = sqlx::query_as(
             "SELECT organisation FROM brand WHERE is_default = 1 AND organisation <> ''",
         )

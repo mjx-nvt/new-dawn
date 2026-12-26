@@ -30,7 +30,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost blob:; frame-src asset: http://asset.localhost http://localhost:* http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost; worker-src blob:",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data: asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost blob:; frame-src asset: http://asset.localhost http://localhost:* http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost; worker-src blob:",
       "assetProtocol": {
         "enable": true,
         "scope": [
@@ -42,6 +42,7 @@
           "$APPDATA/library/exports/**",
           "$APPDATA/library/brand/**",
           "$APPDATA/library/files/**",
+          "$APPDATA/library/brands/**",
           "$RESOURCE/**"
         ]
       }
@@ -63,9 +64,13 @@
       "../brands/": "brands/",
       "icons/Assets.car": "Assets.car",
       "resources/models/ggml-silero-v5.1.2.bin": "models/ggml-silero-v5.1.2.bin",
-      "resources/models/voices/": "models/voices/"
+      "resources/models/voices/": "models/voices/",
+      "resources/fonts/": "fonts/"
     },
-    "externalBin": ["binaries/newdawn-translate", "binaries/newdawn-voices"],
+    "externalBin": [
+      "binaries/newdawn-translate",
+      "binaries/newdawn-voices"
+    ],
     "macOS": {
       "minimumSystemVersion": "14.2",
       "entitlements": "entitlements.plist",

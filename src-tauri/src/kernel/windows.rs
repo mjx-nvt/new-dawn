@@ -15,6 +15,7 @@ pub enum SettingsTab {
     General,
     Accounts,
     Tags,
+    Brands,
     Workspaces,
     Models,
     Converters,
@@ -29,6 +30,7 @@ impl SettingsTab {
             Self::General => "general",
             Self::Accounts => "accounts",
             Self::Tags => "tags",
+            Self::Brands => "brands",
             Self::Workspaces => "workspaces",
             Self::Backup => "backup",
             Self::Storage => "storage",
@@ -162,6 +164,13 @@ pub fn dev_open(app: &AppHandle) -> Result<()> {
             }
         })?;
     }
+    Ok(())
+}
+
+/// The brand editor (D-098) in the main window, brought forward.
+pub fn open_brands(app: &AppHandle) -> Result<()> {
+    show_main(app);
+    crate::events::MenuAction::OpenBrands.emit_to(app, MAIN_LABEL)?;
     Ok(())
 }
 

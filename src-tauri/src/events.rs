@@ -30,6 +30,8 @@ pub enum MenuAction {
     GoForward,
     /// File → New Live Translation… (⇧⌘R): the Live page's start sheet (D-041).
     NewLive,
+    /// Settings → Brands → Edit…: the brand editor in the main window (D-098).
+    OpenBrands,
 }
 
 /// Ask an already-open Settings window to show a tab.

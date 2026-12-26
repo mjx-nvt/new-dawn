@@ -34,6 +34,7 @@ mod kernel {
     }
     pub mod backup;
     pub mod brand {
+        pub mod brands;
         pub mod logo;
         pub mod tokens;
     }
@@ -96,6 +97,7 @@ mod commands {
     pub mod tags;
     pub mod upgrade;
     pub mod backup;
+    pub mod brands;
     pub mod brand;
     pub mod cockpit;
     pub mod crm;
@@ -524,6 +526,16 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::backup::get_backup_status,
             commands::backup::set_backup_folder,
             commands::backup::backup_now,
+            commands::brands::list_brands,
+            commands::brands::create_brand,
+            commands::brands::duplicate_brand,
+            commands::brands::save_brand,
+            commands::brands::delete_brand,
+            commands::brands::set_default_brand,
+            commands::brands::pick_brand_logo,
+            commands::brands::pick_brand_font,
+            commands::brands::open_brands,
+            commands::brands::brand_font_css,
             commands::tags::list_tags,
             commands::tags::create_tag,
             commands::tags::update_tag,
