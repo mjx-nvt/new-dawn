@@ -300,6 +300,15 @@ pub async fn merge(pool: &SqlitePool, keep: &str, other: &str) -> Result<Person>
         .bind(&o.id)
         .execute(&mut *tx)
         .await?;
+    // The meetings they were in and where they came from (D-097) go with them; a row the kept
+    // person has already stays behind and leaves with the other (ON DELETE CASCADE).
+    for table in ["meeting_person", "person_origin"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE OR IGNORE {table} SET person_id = ?1 WHERE person_id = ?2")))
+            .bind(&k.id)
+            .bind(&o.id)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query("UPDATE OR IGNORE pm_reaction SET created_by = ?1 WHERE created_by = ?2")
         .bind(&k.id)
         .bind(&o.id)

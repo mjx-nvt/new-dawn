@@ -50,6 +50,7 @@ mod kernel {
     pub mod registry;
     pub mod storage;
     pub mod tray;
+    pub mod upgrade;
     pub mod windows;
 }
 
@@ -68,6 +69,7 @@ mod modules {
     pub mod workflows;
     pub mod lessons;
     pub mod meetings;
+    pub mod meeting_people;
     pub mod memory;
     pub mod model_check;
     pub mod owner_voice;

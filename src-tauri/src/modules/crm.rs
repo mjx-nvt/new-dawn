@@ -102,7 +102,7 @@ const NOBODY: [&str; 6] = [
 
 /// The person `name` means: by name or another spelling, else the one person the summary's rule
 /// calls the same ("Chi" and "Chị Chi"; never a family name alone). None when unsure.
-fn match_person<'a>(known: &'a [Person], name: &str) -> Option<&'a Person> {
+pub(crate) fn match_person<'a>(known: &'a [Person], name: &str) -> Option<&'a Person> {
     people::find(known, name).or_else(|| {
         let mut same = known.iter().filter(|p| {
             summarise::same_person(name, &p.name)

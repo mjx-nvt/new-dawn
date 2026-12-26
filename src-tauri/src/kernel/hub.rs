@@ -13,7 +13,7 @@ use crate::kernel::registry::{Registry, Workspace, WorkspacePatch};
 const CURRENT_WORKSPACE_KEY: &str = "current_workspace";
 const ONBOARDING_DONE: &str = "onboarding_done";
 
-static WORKSPACE_MIGRATOR: Migrator = sqlx::migrate!("./migrations/workspace");
+pub(crate) static WORKSPACE_MIGRATOR: Migrator = sqlx::migrate!("./migrations/workspace");
 
 /// The only place a SQLite file is opened (rule 1): WAL, foreign keys, then migrations.
 pub(crate) async fn open_pool(path: &Path, migrator: &Migrator) -> Result<SqlitePool> {
@@ -56,7 +56,7 @@ pub(crate) async fn checkpoint_and_close(pool: SqlitePool) {
 }
 
 /// Copies a folder tree (files and sub-folders; nothing when `from` doesn't exist).
-fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     if !from.is_dir() {
         return Ok(());
     }
