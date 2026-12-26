@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@tanstack/react-router";
 import { getOnboardingDone } from "./kernel/bridge/onboarding";
+import { getUpgradeStatus } from "./kernel/bridge/upgrade";
 import type { SettingsTab } from "./kernel/bridge/settings";
 import type { SummaryLang } from "./kernel/bridge/summary";
 import AppLayout from "./kernel/shell/AppLayout";
@@ -10,6 +11,7 @@ import MeetingsPage, { type MeetingsSearch } from "./modules/meetings/MeetingsPa
 import { SUMMARY_LANGS } from "./modules/meetings/format";
 import { SORTS, STATUS_FILTERS, WHEN_FILTERS } from "./modules/meetings/listing";
 import WelcomePage, { WELCOME_STEPS, type WelcomeStep } from "./modules/onboarding/WelcomePage";
+import UpgradePage from "./modules/upgrade/UpgradePage";
 import TasksPage from "./modules/tasks/TasksPage";
 import ProjectsPage from "./modules/projects/ProjectsPage";
 import ProjectPage from "./modules/projects/ProjectPage";
@@ -42,6 +44,9 @@ const indexRoute = createRoute({
   path: "/",
   // First launch (or after New Dawn → Run Setup…): the welcome steps; otherwise the meetings.
   beforeLoad: async () => {
+    // Workspaces still to become the library (0.13.0, D-100): nothing else opens before.
+    const upgrade = await getUpgradeStatus().catch(() => null);
+    if (upgrade?.needed) throw redirect({ to: "/upgrade" });
     const done = await getOnboardingDone().catch(() => true);
     throw done ? redirect({ to: "/meetings" }) : redirect({ to: "/welcome", search: { step: "welcome" } });
   },
@@ -381,6 +386,13 @@ const welcomeRoute = createRoute({
   component: WelcomePage,
 });
 
+// The upgrade to one library: its own layout, like the welcome (D-100).
+const upgradeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/upgrade",
+  component: UpgradePage,
+});
+
 // Settings window: its own layout, tab kept in the URL (?tab=).
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -395,6 +407,7 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     shellRoute.addChildren([indexRoute, todayRoute, meetingsRoute, meetingRoute, liveRoute, tasksRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, workspaceViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, workspaceRoute, setupRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
     welcomeRoute,
+    upgradeRoute,
     settingsRoute,
   ]),
 });

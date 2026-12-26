@@ -1,0 +1,27 @@
+/* The upgrade to one library (D-100): the welcome window's layout, grouped rows for its steps. */
+.waiting {
+  color: var(--ink-3);
+}
+
+.ghost {
+  border: 0.5px dashed var(--hair);
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.files ul {
+  margin-top: var(--space-2);
+  padding-left: var(--space-4);
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  word-break: break-all;
+}
+
+.done {
+  display: flex;
+  flex-direction: column;
+}
