@@ -280,7 +280,12 @@ fn system_prompt(
         if !o.organisation.is_empty() {
             who.push_str(&format!(" at {}", o.organisation));
         }
-        format!("- The meeting owner, who recorded it, is {who}: spell their name exactly so.\n")
+        let about = match (o.topic.is_empty(), o.organisation.is_empty()) {
+            (true, _) => String::new(),
+            (false, true) => format!("- This is a meeting about {}.\n", o.topic),
+            (false, false) => format!("- This is a meeting about {} ({}).\n", o.topic, o.organisation),
+        };
+        format!("- The meeting owner, who recorded it, is {who}: spell their name exactly so.\n{about}")
     });
     let examples = if examples.is_empty() {
         String::new()
@@ -1574,7 +1579,7 @@ pub async fn trial(
     let pool = hub.pool(slug)?;
     let workspace = hub.workspace(slug).await?;
     let settings = profile::get(&hub).await?;
-    let owner = profile::owner(&hub, slug).await?;
+    let owner = profile::owner(&hub, Some(meeting_id)).await?;
     let meeting = super::get(&pool, meeting_id).await?;
     let segments = super::transcript(&pool, meeting_id).await?;
     if segments.is_empty() {
@@ -1703,7 +1708,7 @@ async fn run(
         let workspace = hub.workspace(slug).await?;
         // Who attends by default, and the owner (who recorded it) — read once for the run.
         let settings = profile::get(&hub).await?;
-        let owner = profile::owner(&hub, slug).await?;
+        let owner = profile::owner(&hub, Some(&meeting.id)).await?;
         // Before reading the transcript: a correction made during the run still shows as newer.
         let generated_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         // Fresh: notes saved just before Re-run, a rename during the run.
@@ -2234,6 +2239,7 @@ mod tests {
             name: "Nguyễn Văn Tiến".into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
+            topic: String::new(),
         };
         let doc_with = |names: &[&str]| SummaryDoc {
             attendees: names
@@ -2682,7 +2688,7 @@ pub async fn rewrite_email(app: &AppHandle, slug: &str, meeting_id: &str) -> Res
     let current = view(&pool, meeting_id)
         .await?
         .ok_or_else(|| AppError::not_found("This meeting has no summary yet"))?;
-    let owner = profile::owner(&hub, slug).await?;
+    let owner = profile::owner(&hub, Some(meeting_id)).await?;
     let label = crate::modules::tags::label(&pool, &meeting.id).await?;
     let ctx = EmailContext {
         label: &label,

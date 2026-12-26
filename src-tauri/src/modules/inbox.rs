@@ -383,7 +383,7 @@ async fn read(app: &AppHandle, slug: &str, email: Email, source: EmailSource) ->
     }
 
     let folder = hub.workspace(slug).await?.folder_path;
-    let owner = profile::owner(&hub, slug).await?;
+    let owner = profile::owner(&hub, None).await?;
     // A module that's off proposes nothing (D-059): its projects stay out of the prompt too.
     let modules = crate::modules::switches::enabled(&pool).await?;
     let open = if modules.projects { projects::open(&pool).await? } else { Vec::new() };

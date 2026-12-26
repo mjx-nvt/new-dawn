@@ -593,7 +593,7 @@ async fn store(pool: &SqlitePool, said: &Said, p: &Proposed, model: &str) -> Res
 /// Asks the model about one source and keeps what holds up. How many it proposed.
 async fn read_and_store(hub: &WorkspaceHub, slug: &str, pool: &SqlitePool, session: TextSession<'_>, said: &Said) -> Result<u32> {
     let folder = hub.workspace(slug).await?.folder_path;
-    let owner = profile::owner(hub, slug).await?.map(|o| o.name).unwrap_or_default();
+    let owner = profile::owner(hub, None).await?.map(|o| o.name).unwrap_or_default();
     let all = format!("{}\n{}", said.heading, said.text);
     let crm = Crm::named_in(pool, &words(&all)).await?;
     let stages = stages(pool).await?;

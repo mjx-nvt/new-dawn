@@ -176,7 +176,7 @@ pub async fn learn(pool: &SqlitePool, pairs: &[(String, String)]) -> Result<usiz
 /// What Whisper is told before the next transcription (the title is a placeholder).
 pub async fn preview(hub: &WorkspaceHub, slug: &str) -> Result<String> {
     let pool = hub.pool(slug)?;
-    let owner = crate::kernel::profile::owner(hub, slug).await?;
+    let owner = crate::kernel::profile::owner(hub, None).await?;
     let people = people::with_owner(people::list(&pool).await?, owner.as_ref());
     let terms = list(&pool).await?;
     Ok(whisper_prompt(
@@ -467,6 +467,7 @@ mod tests {
             name: "Nguyễn Văn Tiến".into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
+            topic: String::new(),
         };
         let with_me = people::with_owner(people.clone(), Some(&owner));
         assert_eq!(

@@ -232,7 +232,7 @@ pub async fn sync(hub: &WorkspaceHub, slug: &str, meeting_id: &str) -> Result<u3
     };
     let doc: SummaryDoc =
         serde_json::from_str(&summary.sections_json).context("reading the stored summary")?;
-    let owner = profile::owner(hub, slug).await?;
+    let owner = profile::owner(hub, Some(meeting_id)).await?;
     let known = people::list(&pool).await?;
     follow_doc(&pool, meeting_id, &doc, owner.as_ref(), &known).await
 }
@@ -241,7 +241,7 @@ pub async fn sync(hub: &WorkspaceHub, slug: &str, meeting_id: &str) -> Result<u3
 /// isn't proposed again). Returns how many were added.
 pub async fn collect(hub: &WorkspaceHub, slug: &str) -> Result<u32> {
     let pool = hub.pool(slug)?;
-    let owner = profile::owner(hub, slug).await?;
+    let owner = profile::owner(hub, None).await?;
     let known = people::list(&pool).await?;
     let rows: Vec<(String, String)> =
         sqlx::query_as("SELECT meeting_id, sections_json FROM summary")
@@ -409,7 +409,7 @@ pub async fn calendar(pool: &SqlitePool, person_ids: &[String]) -> Result<Vec<Ca
 /// and their commitments open or waiting.
 pub async fn people(hub: &WorkspaceHub, slug: &str) -> Result<Vec<PersonCard>> {
     let pool = hub.pool(slug)?;
-    let owner = profile::owner(hub, slug).await?;
+    let owner = profile::owner(hub, None).await?;
     let mut known = people::list(&pool).await?;
     if let Some(me) = owner
         .as_ref()

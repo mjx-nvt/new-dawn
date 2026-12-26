@@ -614,6 +614,7 @@ mod tests {
             name: name.into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
+            topic: String::new(),
         }
     }
 
@@ -1093,6 +1094,7 @@ mod live_tests {
                 name: "Tien Nguyen".into(),
                 title: "Head of Hub".into(),
                 organisation: "VIFC".into(),
+                topic: String::new(),
             };
             let queue = AiQueue::default();
             let mut session = TextSession::for_test(

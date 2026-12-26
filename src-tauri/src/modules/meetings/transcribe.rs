@@ -240,7 +240,7 @@ async fn run(
     let outcome: Result<()> = async {
         // The workspace vocabulary guides Whisper and corrects the result (D-036); the owner's
         // name leads the people.
-        let owner = crate::kernel::profile::owner(&app.state::<WorkspaceHub>(), slug).await?;
+        let owner = crate::kernel::profile::owner(&app.state::<WorkspaceHub>(), Some(&meeting.id)).await?;
         let people = crate::modules::people::with_owner(
             crate::modules::people::list(&pool).await?,
             owner.as_ref(),

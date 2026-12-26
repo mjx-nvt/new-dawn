@@ -463,7 +463,7 @@ pub async fn add_from_item(
         .get(index)
         .cloned()
         .ok_or_else(|| AppError::invalid("No such action item"))?;
-    let owner = profile::owner(hub, slug).await?;
+    let owner = profile::owner(hub, Some(meeting_id)).await?;
     let people = people::list(&pool).await?;
     let who = owner.as_ref().map(|o| Who::new(o, &people, &doc.attendees));
     let mut tx = pool.begin().await?;

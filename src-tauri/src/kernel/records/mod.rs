@@ -83,7 +83,7 @@ pub async fn owner_actor(pool: &SqlitePool, owner_name: &str) -> Result<Actor> {
 /// The owner, writing by hand in a workspace (Twenty's actor on the record and its activities):
 /// the profile's name on the workspace's member.
 pub async fn actor_of(hub: &crate::kernel::hub::WorkspaceHub, slug: &str) -> Result<Actor> {
-    let name = crate::kernel::profile::owner(hub, slug).await?.map(|o| o.name).unwrap_or_default();
+    let name = crate::kernel::profile::owner(hub, None).await?.map(|o| o.name).unwrap_or_default();
     owner_actor(&hub.pool(slug)?, &name).await
 }
 

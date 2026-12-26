@@ -24,7 +24,7 @@ pub struct EmailContext<'a> {
     pub owner: Option<&'a Owner>,
 }
 
-/// "Head of Hub · VIFC": the owner's title and workspace, the parts that are set.
+/// "Head of Hub · VIFC": the owner's title and organisation, the parts that are set.
 fn role(owner: &Owner, separator: &str) -> String {
     [owner.title.as_str(), owner.organisation.as_str()]
         .into_iter()
@@ -339,6 +339,7 @@ mod tests {
             name: "Nguyễn Văn Tiến".into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
+            topic: String::new(),
         };
         let (_, vi) = render(
             &doc(),

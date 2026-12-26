@@ -429,7 +429,7 @@ async fn session(
     let pool = hub.pool(&meeting.slug)?;
     let folder = PathBuf::from(hub.workspace(&meeting.slug).await?.folder_path);
     // The workspace vocabulary guides Whisper and corrects each line (D-036), owner first.
-    let owner = crate::kernel::profile::owner(&hub, &meeting.slug).await?;
+    let owner = crate::kernel::profile::owner(&hub, meeting.id.as_deref()).await?;
     let people = people::with_owner(people::list(&pool).await?, owner.as_ref());
     let terms = vocabulary::list(&pool).await?;
     let prompts = Prompts::new(

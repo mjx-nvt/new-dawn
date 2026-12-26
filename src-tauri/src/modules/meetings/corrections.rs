@@ -317,7 +317,7 @@ pub async fn apply(
         .map(|s| s.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    let owner = profile::owner(&hub, slug).await?;
+    let owner = profile::owner(&hub, Some(meeting_id)).await?;
     let mut known: Vec<String> = people::with_owner(people::list(&pool).await?, owner.as_ref())
         .into_iter()
         .map(|p| p.name)

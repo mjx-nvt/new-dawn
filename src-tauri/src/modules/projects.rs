@@ -789,7 +789,7 @@ pub async fn propose(app: &AppHandle, slug: &str, meeting_id: &str, now: bool) -
     let guide = agents::guide(Path::new(&folder), Agent::Projects);
     // The projects' Plane sides and the people it may assign, read once the turn has come (D-085).
     let sides = sides(&pool, &open).await?;
-    let owner = crate::kernel::profile::owner(&hub, slug).await?;
+    let owner = crate::kernel::profile::owner(&hub, Some(meeting_id)).await?;
     let people = people::with_owner(people::list(&pool).await?, owner.as_ref());
     let answer = session
         .complete(
@@ -1522,7 +1522,7 @@ mod tests {
             let sprint = cycles::create(&pool, cycles::CycleInput { project_id: p.id.clone(), name: "Week 45".into(), description: String::new(), start_date: Some(today.to_string()), end_date: Some((today + chrono::Duration::days(6)).to_string()) }, "me", today).await.unwrap();
             let open = super::open(&pool).await.unwrap();
             let sides = sides(&pool, &open).await.unwrap();
-            let owner = crate::kernel::profile::Owner { name: "Tien Nguyen".into(), title: String::new(), organisation: "VIFC".into() };
+            let owner = crate::kernel::profile::Owner { name: "Tien Nguyen".into(), title: String::new(), organisation: "VIFC".into(), topic: String::new() };
             let people = people::with_owner(Vec::new(), Some(&owner));
             let summary = "## Action items\n- [ ] **Tien** — Compile and issue the final Defect List to the contractor by 30 November.\n## Decisions\n- Ms. Chi confirmed the defect list was sent to the contractor on 1 November.";
             let answer = r#"{"touched": [{"project": "Block B defects repair",

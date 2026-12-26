@@ -444,7 +444,7 @@ async fn speech(
     .bind(SPEECH_MEETINGS)
     .fetch_all(pool)
     .await?;
-    let owner = profile::owner(&app.state::<WorkspaceHub>(), slug).await?;
+    let owner = profile::owner(&app.state::<WorkspaceHub>(), None).await?;
     let people = people::with_owner(people::list(pool).await?, owner.as_ref());
     let terms = vocabulary::list(pool).await?;
     let mut stored = Stored::default();

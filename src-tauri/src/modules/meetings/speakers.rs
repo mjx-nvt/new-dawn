@@ -1024,7 +1024,7 @@ pub async fn name(
     let Some((n, was_person, was_owner, print, talk_ms, was_name)) = row else {
         bail!(AppError::not_found("That voice is no longer in this meeting"));
     };
-    let owner_name = crate::kernel::profile::owner(&app.state::<WorkspaceHub>(), slug)
+    let owner_name = crate::kernel::profile::owner(&app.state::<WorkspaceHub>(), Some(meeting_id))
         .await?
         .map(|o| o.name);
     let (person, owner, state) = match who {
