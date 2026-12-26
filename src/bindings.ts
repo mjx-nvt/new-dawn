@@ -32,54 +32,54 @@ export const commands = {
 	/**  Run now for a catch-up job held back by the Mac's state (the AI activity list). */
 	runAiJobNow: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("run_ai_job_now", { id })),
 	/**  The model checks of a workspace, newest first (D-050). */
-	listModelChecks: (slug: string) => typedError<ModelCheck_Serialize[], AppError>(__TAURI_INVOKE("list_model_checks", { slug })),
+	listModelChecks: () => typedError<ModelCheck_Serialize[], AppError>(__TAURI_INVOKE("list_model_checks")),
 	/**  Tries `candidate` (a Whisper catalogue id or an Ollama model) on the reference meetings. */
-	startModelCheck: (slug: string, kind: CheckKind, candidate: string) => typedError<ModelCheck_Serialize, AppError>(__TAURI_INVOKE("start_model_check", { slug, kind, candidate })),
-	cancelModelCheck: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_model_check", { slug, id })),
+	startModelCheck: (kind: CheckKind, candidate: string) => typedError<ModelCheck_Serialize, AppError>(__TAURI_INVOKE("start_model_check", { kind, candidate })),
+	cancelModelCheck: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_model_check", { id })),
 	/**  The owner's choice on one blind pair. */
-	pickModelCheck: (slug: string, id: string, pairId: string, pick: Pick) => typedError<ModelCheck_Serialize, AppError>(__TAURI_INVOKE("pick_model_check", { slug, id, pairId, pick })),
-	listReferences: (slug: string) => typedError<Reference[], AppError>(__TAURI_INVOKE("list_references", { slug })),
+	pickModelCheck: (id: string, pairId: string, pick: Pick) => typedError<ModelCheck_Serialize, AppError>(__TAURI_INVOKE("pick_model_check", { id, pairId, pick })),
+	listReferences: () => typedError<Reference[], AppError>(__TAURI_INVOKE("list_references")),
 	/**  Marks a meeting as a reference for the model check, or not. */
-	setMeetingReference: (slug: string, meetingId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_reference", { slug, meetingId, on })),
-	listMeetingTypes: (slug: string) => typedError<MeetingTypeSummary[], AppError>(__TAURI_INVOKE("list_meeting_types", { slug })),
+	setMeetingReference: (meetingId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_reference", { meetingId, on })),
+	listMeetingTypes: () => typedError<MeetingTypeSummary[], AppError>(__TAURI_INVOKE("list_meeting_types")),
 	/**  Title, transcript and summary search in one workspace (FTS5). */
-	searchMeetings: (slug: string, query: string) => typedError<MeetingHit_Serialize[], AppError>(__TAURI_INVOKE("search_meetings", { slug, query })),
+	searchMeetings: (query: string) => typedError<MeetingHit_Serialize[], AppError>(__TAURI_INVOKE("search_meetings", { query })),
 	/**  Search by meaning (D-053): the meetings closest to `query`, whatever words they used. */
-	searchByMeaning: (slug: string, query: string) => typedError<MeaningSearch_Serialize, AppError>(__TAURI_INVOKE("search_by_meaning", { slug, query })),
-	getSummary: (slug: string, meetingId: string) => typedError<SummaryView_Serialize | null, AppError>(__TAURI_INVOKE("get_summary", { slug, meetingId })),
+	searchByMeaning: (query: string) => typedError<MeaningSearch_Serialize, AppError>(__TAURI_INVOKE("search_by_meaning", { query })),
+	getSummary: (meetingId: string) => typedError<SummaryView_Serialize | null, AppError>(__TAURI_INVOKE("get_summary", { meetingId })),
 	/**
 	 *  (Re)writes the executive summary; `deep` turns Qwen's thinking on (slower, D-021);
 	 *  `keep_edits` keeps hand-edited sections (D-025).
 	 */
-	summariseMeeting: (slug: string, meetingId: string, deep: boolean, keepEdits: boolean) => typedError<null, AppError>(__TAURI_INVOKE("summarise_meeting", { slug, meetingId, deep, keepEdits })),
+	summariseMeeting: (meetingId: string, deep: boolean, keepEdits: boolean) => typedError<null, AppError>(__TAURI_INVOKE("summarise_meeting", { meetingId, deep, keepEdits })),
 	cancelSummary: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_summary", { meetingId })),
 	/**
 	 *  Applies the owner's answers to the naming agent: renames everywhere, teaches the memory,
 	 *  clears the pending list.
 	 */
-	confirmNames: (slug: string, meetingId: string, decisions: NameDecision[]) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("confirm_names", { slug, meetingId, decisions })),
+	confirmNames: (meetingId: string, decisions: NameDecision[]) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("confirm_names", { meetingId, decisions })),
 	/**  Writes the cover note again with the email agent. */
-	rewriteEmail: (slug: string, meetingId: string) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("rewrite_email", { slug, meetingId })),
+	rewriteEmail: (meetingId: string) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("rewrite_email", { meetingId })),
 	/**  The summary in `lang`, if it was translated (D-046). */
-	getSummaryTranslation: (slug: string, meetingId: string, lang: SummaryLang) => typedError<SummaryTranslation | null, AppError>(__TAURI_INVOKE("get_summary_translation", { slug, meetingId, lang })),
+	getSummaryTranslation: (meetingId: string, lang: SummaryLang) => typedError<SummaryTranslation | null, AppError>(__TAURI_INVOKE("get_summary_translation", { meetingId, lang })),
 	/**  Translates the summary into `lang` on this Mac and keeps it. */
-	translateSummary: (slug: string, meetingId: string, lang: SummaryLang) => typedError<SummaryTranslation, AppError>(__TAURI_INVOKE("translate_summary", { slug, meetingId, lang })),
+	translateSummary: (meetingId: string, lang: SummaryLang) => typedError<SummaryTranslation, AppError>(__TAURI_INVOKE("translate_summary", { meetingId, lang })),
 	/**
 	 *  Applies the owner's corrections (names, titles, terms, facts) to the summary, email and
 	 *  transcript with the corrections agent, and remembers the people and terms (D-037).
 	 */
-	applyCorrections: (slug: string, meetingId: string, text: string) => typedError<CorrectionsOutcome_Serialize, AppError>(__TAURI_INVOKE("apply_corrections", { slug, meetingId, text })),
+	applyCorrections: (meetingId: string, text: string) => typedError<CorrectionsOutcome_Serialize, AppError>(__TAURI_INVOKE("apply_corrections", { meetingId, text })),
 	/**  Drops the pending list without changing anything. */
-	dismissNames: (slug: string, meetingId: string) => typedError<SummaryView_Serialize | null, AppError>(__TAURI_INVOKE("dismiss_names", { slug, meetingId })),
-	updateSummarySection: (slug: string, meetingId: string, index: number, markdown: string) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("update_summary_section", { slug, meetingId, index, markdown })),
+	dismissNames: (meetingId: string) => typedError<SummaryView_Serialize | null, AppError>(__TAURI_INVOKE("dismiss_names", { meetingId })),
+	updateSummarySection: (meetingId: string, index: number, markdown: string) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("update_summary_section", { meetingId, index, markdown })),
 	/**  Puts the email on the clipboard as HTML, with the Markdown text as the plain-text fallback. */
-	copySummaryEmail: (slug: string, meetingId: string) => typedError<string, AppError>(__TAURI_INVOKE("copy_summary_email", { slug, meetingId })),
+	copySummaryEmail: (meetingId: string) => typedError<string, AppError>(__TAURI_INVOKE("copy_summary_email", { meetingId })),
 	/**
 	 *  A new message in Mail with the cover note and the latest minutes export attached (Apple
 	 *  Events, like the PDF converters); `mailto:` when Mail can't be driven. Returns whether a
 	 *  file was attached.
 	 */
-	openSummaryInMail: (slug: string, meetingId: string) => typedError<boolean, AppError>(__TAURI_INVOKE("open_summary_in_mail", { slug, meetingId })),
+	openSummaryInMail: (meetingId: string) => typedError<boolean, AppError>(__TAURI_INVOKE("open_summary_in_mail", { meetingId })),
 	ollamaStatus: () => typedError<OllamaStatus, AppError>(__TAURI_INVOKE("ollama_status")),
 	openOllamaApp: () => typedError<null, AppError>(__TAURI_INVOKE("open_ollama_app")),
 	/**
@@ -93,468 +93,468 @@ export const commands = {
 	/**  Drops the text model from memory now. */
 	unloadOllamaModel: () => typedError<null, AppError>(__TAURI_INVOKE("unload_ollama_model")),
 	/**  The meeting types, the default first (a first one is made if there are none). */
-	listMeetingTypeTemplates: (slug: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("list_meeting_type_templates", { slug })),
-	createMeetingType: (slug: string, name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("create_meeting_type", { slug, name, language })),
-	updateMeetingType: (slug: string, id: string, name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("update_meeting_type", { slug, id, name, language })),
-	setDefaultMeetingType: (slug: string, id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("set_default_meeting_type", { slug, id })),
-	deleteMeetingType: (slug: string, id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("delete_meeting_type", { slug, id })),
+	listMeetingTypeTemplates: () => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("list_meeting_type_templates")),
+	createMeetingType: (name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("create_meeting_type", { name, language })),
+	updateMeetingType: (id: string, name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("update_meeting_type", { id, name, language })),
+	setDefaultMeetingType: (id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("set_default_meeting_type", { id })),
+	deleteMeetingType: (id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("delete_meeting_type", { id })),
 	/**  Changes (or clears) a meeting's type. */
-	setMeetingType: (slug: string, meetingId: string, typeId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_type", { slug, meetingId, typeId })),
-	getBrand: (slug: string) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("get_brand", { slug })),
-	updateBrand: (slug: string, patch: BrandPatch_Deserialize) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("update_brand", { slug, patch })),
+	setMeetingType: (meetingId: string, typeId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_type", { meetingId, typeId })),
+	getBrand: () => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("get_brand")),
+	updateBrand: (patch: BrandPatch_Deserialize) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("update_brand", { patch })),
 	/**  A picked SVG/PNG becomes the logo (`on_dark`: the variant for dark backgrounds); `None` clears. */
-	setBrandLogo: (slug: string, path: string | null, onDark: boolean) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("set_brand_logo", { slug, path, onDark })),
-	resetBrand: (slug: string) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("reset_brand", { slug })),
+	setBrandLogo: (path: string | null, onDark: boolean) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("set_brand_logo", { path, onDark })),
+	resetBrand: () => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("reset_brand")),
 	/**  The English slogan in Vietnamese, by the Translation agent (the UI saves it). */
-	translateSlogan: (slug: string, text: string) => typedError<string, AppError>(__TAURI_INVOKE("translate_slogan", { slug, text })),
+	translateSlogan: (text: string) => typedError<string, AppError>(__TAURI_INVOKE("translate_slogan", { text })),
 	getStorageReport: () => typedError<StorageReport, AppError>(__TAURI_INVOKE("get_storage_report")),
 	/**  0 keeps recordings forever. */
 	setRetentionDays: (days: number) => typedError<null, AppError>(__TAURI_INVOKE("set_retention_days", { days })),
 	/**  Compresses every original recording in the workspace; returns how many. */
-	compressRecordings: (slug: string) => typedError<number, AppError>(__TAURI_INVOKE("compress_recordings", { slug })),
+	compressRecordings: () => typedError<number, AppError>(__TAURI_INVOKE("compress_recordings")),
 	/**  Trashes recordings of summarised meetings older than `days`; returns how many. */
-	trashOldRecordings: (slug: string, days: number) => typedError<number, AppError>(__TAURI_INVOKE("trash_old_recordings", { slug, days })),
+	trashOldRecordings: (days: number) => typedError<number, AppError>(__TAURI_INVOKE("trash_old_recordings", { days })),
 	/**  Saves corrected attendees; `remember` teaches the people memory (D-028). */
-	updateAttendees: (slug: string, meetingId: string, attendees: AttendeeEdit_Deserialize[], remember: boolean) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("update_attendees", { slug, meetingId, attendees, remember })),
+	updateAttendees: (meetingId: string, attendees: AttendeeEdit_Deserialize[], remember: boolean) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("update_attendees", { meetingId, attendees, remember })),
 	/**  The workspace's tasks: today (overdue included), upcoming, no date, completed. */
-	listTasks: (slug: string) => typedError<TaskList_Serialize, AppError>(__TAURI_INVOKE("list_tasks", { slug })),
+	listTasks: () => typedError<TaskList_Serialize, AppError>(__TAURI_INVOKE("list_tasks")),
 	/**  A task typed in Tasks (no date). */
-	addTask: (slug: string, title: string) => typedError<TaskView_Serialize, AppError>(__TAURI_INVOKE("add_task", { slug, title })),
+	addTask: (title: string) => typedError<TaskView_Serialize, AppError>(__TAURI_INVOKE("add_task", { title })),
 	/**
 	 *  Renames, dates (`due_on: null` removes the date) or ticks a task; a tick follows to the
 	 *  meeting's action item.
 	 */
-	updateTask: (slug: string, id: string, patch: TaskPatch_Deserialize) => typedError<TaskView_Serialize, AppError>(__TAURI_INVOKE("update_task", { slug, id, patch })),
+	updateTask: (id: string, patch: TaskPatch_Deserialize) => typedError<TaskView_Serialize, AppError>(__TAURI_INVOKE("update_task", { id, patch })),
 	/**  Deletes a task; "Add to Tasks" on its action item brings it back. */
-	deleteTask: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_task", { slug, id })),
+	deleteTask: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_task", { id })),
 	/**  "Add to Tasks" on action item `index` of a meeting's summary. */
-	addActionItemToTasks: (slug: string, meetingId: string, index: number) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("add_action_item_to_tasks", { slug, meetingId, index })),
+	addActionItemToTasks: (meetingId: string, index: number) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("add_action_item_to_tasks", { meetingId, index })),
 	/**  Open tasks due today or earlier: the sidebar badge. */
-	openTaskCount: (slug: string) => typedError<number, AppError>(__TAURI_INVOKE("open_task_count", { slug })),
-	listAgents: (slug: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("list_agents", { slug })),
+	openTaskCount: () => typedError<number, AppError>(__TAURI_INVOKE("open_task_count")),
+	listAgents: () => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("list_agents")),
 	/**  Saves the workspace's own guide for an agent; empty text restores the default. */
-	setAgentGuide: (slug: string, agent: Agent, text: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("set_agent_guide", { slug, agent, text })),
-	resetAgentGuide: (slug: string, agent: Agent) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("reset_agent_guide", { slug, agent })),
+	setAgentGuide: (agent: Agent, text: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("set_agent_guide", { agent, text })),
+	resetAgentGuide: (agent: Agent) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("reset_agent_guide", { agent })),
 	/**  Chooses the model an agent runs on (None = the app's selected model). */
-	setAgentModel: (slug: string, agent: Agent, model: string | null) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("set_agent_model", { slug, agent, model })),
+	setAgentModel: (agent: Agent, model: string | null) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("set_agent_model", { agent, model })),
 	/**
 	 *  "Check now": reads the owner's newest decisions about the agent's work without waiting for a
 	 *  free Mac (D-052). Returns how many lines it proposes.
 	 */
-	learnNow: (slug: string, agent: Agent) => typedError<number, AppError>(__TAURI_INVOKE("learn_now", { slug, agent })),
+	learnNow: (agent: Agent) => typedError<number, AppError>(__TAURI_INVOKE("learn_now", { agent })),
 	/**  Approve: the proposed line is added to the agent's guide. */
-	approveLesson: (slug: string, id: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("approve_lesson", { slug, id })),
+	approveLesson: (id: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("approve_lesson", { id })),
 	/**  Dismiss: the proposed line is set aside and not proposed again. */
-	dismissLesson: (slug: string, id: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("dismiss_lesson", { slug, id })),
+	dismissLesson: (id: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("dismiss_lesson", { id })),
 	/**  Stops using a line approved from "What I learned"; it isn't proposed again. */
-	forgetLearned: (slug: string, agent: Agent, line: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("forget_learned", { slug, agent, line })),
+	forgetLearned: (agent: Agent, line: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("forget_learned", { agent, line })),
 	/**  The workspace's projects: active first, then on hold, then done. */
-	listProjects: (slug: string) => typedError<Project_Serialize[], AppError>(__TAURI_INVOKE("list_projects", { slug })),
+	listProjects: () => typedError<Project_Serialize[], AppError>(__TAURI_INVOKE("list_projects")),
 	/**  A project's page: the project, the updates waiting, its history and meetings. */
-	getProject: (slug: string, id: string) => typedError<ProjectDossier_Serialize, AppError>(__TAURI_INVOKE("get_project", { slug, id })),
-	updateProject: (slug: string, id: string, patch: ProjectPatch_Deserialize) => typedError<Project_Serialize, AppError>(__TAURI_INVOKE("update_project", { slug, id, patch })),
-	deleteProject: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_project", { slug, id })),
+	getProject: (id: string) => typedError<ProjectDossier_Serialize, AppError>(__TAURI_INVOKE("get_project", { id })),
+	updateProject: (id: string, patch: ProjectPatch_Deserialize) => typedError<Project_Serialize, AppError>(__TAURI_INVOKE("update_project", { id, patch })),
+	deleteProject: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_project", { id })),
 	/**  Apply: the proposed change goes into the project. */
-	applyProjectUpdate: (slug: string, id: string) => typedError<Project_Serialize, AppError>(__TAURI_INVOKE("apply_project_update", { slug, id })),
-	dismissProjectUpdate: (slug: string, id: string) => typedError<Project_Serialize, AppError>(__TAURI_INVOKE("dismiss_project_update", { slug, id })),
+	applyProjectUpdate: (id: string) => typedError<Project_Serialize, AppError>(__TAURI_INVOKE("apply_project_update", { id })),
+	dismissProjectUpdate: (id: string) => typedError<Project_Serialize, AppError>(__TAURI_INVOKE("dismiss_project_update", { id })),
 	/**
 	 *  "Find project updates": reads a meeting's summary against the projects now. Returns how many
 	 *  updates it proposed.
 	 */
-	findProjectUpdates: (slug: string, meetingId: string) => typedError<number, AppError>(__TAURI_INVOKE("find_project_updates", { slug, meetingId })),
-	listPmProjects: (slug: string) => typedError<PmProject_Serialize[], AppError>(__TAURI_INVOKE("list_pm_projects", { slug })),
-	getPmProject: (slug: string, id: string) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("get_pm_project", { slug, id })),
-	createPmProject: (slug: string, project: NewPmProject_Deserialize) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("create_pm_project", { slug, project })),
-	updatePmProject: (slug: string, id: string, patch: PmProjectPatch_Deserialize) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("update_pm_project", { slug, id, patch })),
-	archivePmProject: (slug: string, id: string, archived: boolean) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("archive_pm_project", { slug, id, archived })),
-	listPmStates: (slug: string, projectId: string) => typedError<PmState[], AppError>(__TAURI_INVOKE("list_pm_states", { slug, projectId })),
-	createPmState: (slug: string, projectId: string, input: StateInput) => typedError<PmState[], AppError>(__TAURI_INVOKE("create_pm_state", { slug, projectId, input })),
-	updatePmState: (slug: string, id: string, patch: StatePatch_Deserialize) => typedError<PmState[], AppError>(__TAURI_INVOKE("update_pm_state", { slug, id, patch })),
-	setDefaultPmState: (slug: string, id: string) => typedError<PmState[], AppError>(__TAURI_INVOKE("set_default_pm_state", { slug, id })),
-	deletePmState: (slug: string, id: string) => typedError<PmState[], AppError>(__TAURI_INVOKE("delete_pm_state", { slug, id })),
-	movePmState: (slug: string, id: string, up: boolean) => typedError<PmState[], AppError>(__TAURI_INVOKE("move_pm_state", { slug, id, up })),
-	listPmLabels: (slug: string, projectId: string) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("list_pm_labels", { slug, projectId })),
-	createPmLabel: (slug: string, projectId: string, input: LabelInput_Deserialize) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("create_pm_label", { slug, projectId, input })),
-	updatePmLabel: (slug: string, id: string, input: LabelInput_Deserialize) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("update_pm_label", { slug, id, input })),
-	deletePmLabel: (slug: string, id: string) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("delete_pm_label", { slug, id })),
-	listPmEstimates: (slug: string, projectId: string) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("list_pm_estimates", { slug, projectId })),
-	createPmEstimate: (slug: string, projectId: string, input: EstimateInput) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("create_pm_estimate", { slug, projectId, input })),
-	updatePmEstimate: (slug: string, id: string, input: EstimateInput) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("update_pm_estimate", { slug, id, input })),
-	disablePmEstimates: (slug: string, projectId: string) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("disable_pm_estimates", { slug, projectId })),
-	listPmItems: (slug: string, projectId: string, archived: boolean) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("list_pm_items", { slug, projectId, archived })),
-	getPmItem: (slug: string, id: string) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("get_pm_item", { slug, id })),
-	listPmSubItems: (slug: string, id: string) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("list_pm_sub_items", { slug, id })),
-	createPmItem: (slug: string, input: ItemInput_Deserialize) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("create_pm_item", { slug, input })),
-	updatePmItem: (slug: string, id: string, patch: ItemPatch_Deserialize) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("update_pm_item", { slug, id, patch })),
-	archivePmItem: (slug: string, id: string, archived: boolean) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("archive_pm_item", { slug, id, archived })),
-	deletePmItem: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_item", { slug, id })),
-	copyPmItem: (slug: string, id: string, projectId: string | null) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("copy_pm_item", { slug, id, projectId })),
-	subscribePmItem: (slug: string, id: string, on: boolean) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("subscribe_pm_item", { slug, id, on })),
-	listPmActivity: (slug: string, id: string) => typedError<PmActivity_Serialize[], AppError>(__TAURI_INVOKE("list_pm_activity", { slug, id })),
-	listPmVersions: (slug: string, id: string) => typedError<PmVersion_Serialize[], AppError>(__TAURI_INVOKE("list_pm_versions", { slug, id })),
-	restorePmVersion: (slug: string, versionId: string) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("restore_pm_version", { slug, versionId })),
-	listPmComments: (slug: string, itemId: string) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("list_pm_comments", { slug, itemId })),
-	addPmComment: (slug: string, itemId: string, body: string, parentId: string | null) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("add_pm_comment", { slug, itemId, body, parentId })),
-	editPmComment: (slug: string, id: string, body: string) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("edit_pm_comment", { slug, id, body })),
-	deletePmComment: (slug: string, id: string) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("delete_pm_comment", { slug, id })),
-	togglePmReaction: (slug: string, itemId: string, commentId: string | null, emoji: string) => typedError<null, AppError>(__TAURI_INVOKE("toggle_pm_reaction", { slug, itemId, commentId, emoji })),
-	listPmItemReactions: (slug: string, itemId: string) => typedError<Reaction[], AppError>(__TAURI_INVOKE("list_pm_item_reactions", { slug, itemId })),
-	listPmDrafts: (slug: string) => typedError<PmDraft_Serialize[], AppError>(__TAURI_INVOKE("list_pm_drafts", { slug })),
-	savePmDraft: (slug: string, id: string | null, input: ItemInput_Deserialize) => typedError<PmDraft_Serialize, AppError>(__TAURI_INVOKE("save_pm_draft", { slug, id, input })),
-	copyPmDraft: (slug: string, id: string) => typedError<PmDraft_Serialize, AppError>(__TAURI_INVOKE("copy_pm_draft", { slug, id })),
-	deletePmDraft: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_draft", { slug, id })),
-	publishPmDraft: (slug: string, id: string, input: ItemInput_Deserialize) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("publish_pm_draft", { slug, id, input })),
+	findProjectUpdates: (meetingId: string) => typedError<number, AppError>(__TAURI_INVOKE("find_project_updates", { meetingId })),
+	listPmProjects: () => typedError<PmProject_Serialize[], AppError>(__TAURI_INVOKE("list_pm_projects")),
+	getPmProject: (id: string) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("get_pm_project", { id })),
+	createPmProject: (project: NewPmProject_Deserialize) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("create_pm_project", { project })),
+	updatePmProject: (id: string, patch: PmProjectPatch_Deserialize) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("update_pm_project", { id, patch })),
+	archivePmProject: (id: string, archived: boolean) => typedError<PmProject_Serialize, AppError>(__TAURI_INVOKE("archive_pm_project", { id, archived })),
+	listPmStates: (projectId: string) => typedError<PmState[], AppError>(__TAURI_INVOKE("list_pm_states", { projectId })),
+	createPmState: (projectId: string, input: StateInput) => typedError<PmState[], AppError>(__TAURI_INVOKE("create_pm_state", { projectId, input })),
+	updatePmState: (id: string, patch: StatePatch_Deserialize) => typedError<PmState[], AppError>(__TAURI_INVOKE("update_pm_state", { id, patch })),
+	setDefaultPmState: (id: string) => typedError<PmState[], AppError>(__TAURI_INVOKE("set_default_pm_state", { id })),
+	deletePmState: (id: string) => typedError<PmState[], AppError>(__TAURI_INVOKE("delete_pm_state", { id })),
+	movePmState: (id: string, up: boolean) => typedError<PmState[], AppError>(__TAURI_INVOKE("move_pm_state", { id, up })),
+	listPmLabels: (projectId: string) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("list_pm_labels", { projectId })),
+	createPmLabel: (projectId: string, input: LabelInput_Deserialize) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("create_pm_label", { projectId, input })),
+	updatePmLabel: (id: string, input: LabelInput_Deserialize) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("update_pm_label", { id, input })),
+	deletePmLabel: (id: string) => typedError<PmLabel_Serialize[], AppError>(__TAURI_INVOKE("delete_pm_label", { id })),
+	listPmEstimates: (projectId: string) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("list_pm_estimates", { projectId })),
+	createPmEstimate: (projectId: string, input: EstimateInput) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("create_pm_estimate", { projectId, input })),
+	updatePmEstimate: (id: string, input: EstimateInput) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("update_pm_estimate", { id, input })),
+	disablePmEstimates: (projectId: string) => typedError<PmEstimate_Serialize[], AppError>(__TAURI_INVOKE("disable_pm_estimates", { projectId })),
+	listPmItems: (projectId: string, archived: boolean) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("list_pm_items", { projectId, archived })),
+	getPmItem: (id: string) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("get_pm_item", { id })),
+	listPmSubItems: (id: string) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("list_pm_sub_items", { id })),
+	createPmItem: (input: ItemInput_Deserialize) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("create_pm_item", { input })),
+	updatePmItem: (id: string, patch: ItemPatch_Deserialize) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("update_pm_item", { id, patch })),
+	archivePmItem: (id: string, archived: boolean) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("archive_pm_item", { id, archived })),
+	deletePmItem: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_item", { id })),
+	copyPmItem: (id: string, projectId: string | null) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("copy_pm_item", { id, projectId })),
+	subscribePmItem: (id: string, on: boolean) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("subscribe_pm_item", { id, on })),
+	listPmActivity: (id: string) => typedError<PmActivity_Serialize[], AppError>(__TAURI_INVOKE("list_pm_activity", { id })),
+	listPmVersions: (id: string) => typedError<PmVersion_Serialize[], AppError>(__TAURI_INVOKE("list_pm_versions", { id })),
+	restorePmVersion: (versionId: string) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("restore_pm_version", { versionId })),
+	listPmComments: (itemId: string) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("list_pm_comments", { itemId })),
+	addPmComment: (itemId: string, body: string, parentId: string | null) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("add_pm_comment", { itemId, body, parentId })),
+	editPmComment: (id: string, body: string) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("edit_pm_comment", { id, body })),
+	deletePmComment: (id: string) => typedError<PmComment_Serialize[], AppError>(__TAURI_INVOKE("delete_pm_comment", { id })),
+	togglePmReaction: (itemId: string, commentId: string | null, emoji: string) => typedError<null, AppError>(__TAURI_INVOKE("toggle_pm_reaction", { itemId, commentId, emoji })),
+	listPmItemReactions: (itemId: string) => typedError<Reaction[], AppError>(__TAURI_INVOKE("list_pm_item_reactions", { itemId })),
+	listPmDrafts: () => typedError<PmDraft_Serialize[], AppError>(__TAURI_INVOKE("list_pm_drafts")),
+	savePmDraft: (id: string | null, input: ItemInput_Deserialize) => typedError<PmDraft_Serialize, AppError>(__TAURI_INVOKE("save_pm_draft", { id, input })),
+	copyPmDraft: (id: string) => typedError<PmDraft_Serialize, AppError>(__TAURI_INVOKE("copy_pm_draft", { id })),
+	deletePmDraft: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_draft", { id })),
+	publishPmDraft: (id: string, input: ItemInput_Deserialize) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("publish_pm_draft", { id, input })),
 	/**  A picture picked for an item's description or comment. */
-	addPmItemFile: (slug: string, itemId: string, path: string) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_item_file", { slug, itemId, path })),
+	addPmItemFile: (itemId: string, path: string) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_item_file", { itemId, path })),
 	/**  A picture pasted, as bytes. */
-	addPmItemFileBytes: (slug: string, itemId: string, name: string, bytes: number[]) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_item_file_bytes", { slug, itemId, name, bytes })),
+	addPmItemFileBytes: (itemId: string, name: string, bytes: number[]) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_item_file_bytes", { itemId, name, bytes })),
 	/**  Opens a work item in a window of its own. */
 	openPmItemWindow: (projectId: string, itemId: string) => typedError<null, AppError>(__TAURI_INVOKE("open_pm_item_window", { projectId, itemId })),
-	listPmRelations: (slug: string, itemId: string) => typedError<PmRelation[], AppError>(__TAURI_INVOKE("list_pm_relations", { slug, itemId })),
-	addPmRelation: (slug: string, itemId: string, kind: PmRelationKind, otherId: string) => typedError<PmRelation, AppError>(__TAURI_INVOKE("add_pm_relation", { slug, itemId, kind, otherId })),
-	removePmRelation: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_relation", { slug, id })),
+	listPmRelations: (itemId: string) => typedError<PmRelation[], AppError>(__TAURI_INVOKE("list_pm_relations", { itemId })),
+	addPmRelation: (itemId: string, kind: PmRelationKind, otherId: string) => typedError<PmRelation, AppError>(__TAURI_INVOKE("add_pm_relation", { itemId, kind, otherId })),
+	removePmRelation: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_relation", { id })),
 	/**  Work items to relate to, from every project of the workspace. */
-	searchPmItems: (slug: string, query: string, except: string | null, projectId: string | null) => typedError<PmItemRef[], AppError>(__TAURI_INVOKE("search_pm_items", { slug, query, except, projectId })),
-	listPmLinks: (slug: string, itemId: string) => typedError<PmLink[], AppError>(__TAURI_INVOKE("list_pm_links", { slug, itemId })),
-	addPmLink: (slug: string, itemId: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("add_pm_link", { slug, itemId, url, title })),
-	editPmLink: (slug: string, id: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("edit_pm_link", { slug, id, url, title })),
-	removePmLink: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_link", { slug, id })),
-	listPmAttachments: (slug: string, itemId: string) => typedError<PmAttachment[], AppError>(__TAURI_INVOKE("list_pm_attachments", { slug, itemId })),
+	searchPmItems: (query: string, except: string | null, projectId: string | null) => typedError<PmItemRef[], AppError>(__TAURI_INVOKE("search_pm_items", { query, except, projectId })),
+	listPmLinks: (itemId: string) => typedError<PmLink[], AppError>(__TAURI_INVOKE("list_pm_links", { itemId })),
+	addPmLink: (itemId: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("add_pm_link", { itemId, url, title })),
+	editPmLink: (id: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("edit_pm_link", { id, url, title })),
+	removePmLink: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_link", { id })),
+	listPmAttachments: (itemId: string) => typedError<PmAttachment[], AppError>(__TAURI_INVOKE("list_pm_attachments", { itemId })),
 	/**  Files picked or dropped, each up to the owner's limit. */
-	addPmAttachments: (slug: string, itemId: string, paths: string[]) => typedError<PmAttachment[], AppError>(__TAURI_INVOKE("add_pm_attachments", { slug, itemId, paths })),
-	removePmAttachment: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_attachment", { slug, id })),
+	addPmAttachments: (itemId: string, paths: string[]) => typedError<PmAttachment[], AppError>(__TAURI_INVOKE("add_pm_attachments", { itemId, paths })),
+	removePmAttachment: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_attachment", { id })),
 	/**  1 up, -1 down, 0 none. */
-	votePmItem: (slug: string, id: string, vote: number) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("vote_pm_item", { slug, id, vote })),
+	votePmItem: (id: string, vote: number) => typedError<PmItem_Serialize, AppError>(__TAURI_INVOKE("vote_pm_item", { id, vote })),
 	/**  The same edits on the selected items: every one checked first; how many changed. */
-	bulkUpdatePmItems: (slug: string, ids: string[], patch: ItemPatch_Deserialize) => typedError<number, AppError>(__TAURI_INVOKE("bulk_update_pm_items", { slug, ids, patch })),
-	bulkPmItems: (slug: string, ids: string[], action: PmBulkAction) => typedError<number, AppError>(__TAURI_INVOKE("bulk_pm_items", { slug, ids, action })),
-	copyPmItems: (slug: string, ids: string[], projectId: string) => typedError<number, AppError>(__TAURI_INVOKE("copy_pm_items", { slug, ids, projectId })),
-	listNotices: (slug: string, query: InboxQuery) => typedError<Notice_Serialize[], AppError>(__TAURI_INVOKE("list_notices", { slug, query })),
-	noticeCounts: (slug: string) => typedError<InboxCounts, AppError>(__TAURI_INVOKE("notice_counts", { slug })),
-	markNotice: (slug: string, id: string, read: boolean) => typedError<null, AppError>(__TAURI_INVOKE("mark_notice", { slug, id, read })),
-	markAllNotices: (slug: string, mentions: boolean) => typedError<null, AppError>(__TAURI_INVOKE("mark_all_notices", { slug, mentions })),
+	bulkUpdatePmItems: (ids: string[], patch: ItemPatch_Deserialize) => typedError<number, AppError>(__TAURI_INVOKE("bulk_update_pm_items", { ids, patch })),
+	bulkPmItems: (ids: string[], action: PmBulkAction) => typedError<number, AppError>(__TAURI_INVOKE("bulk_pm_items", { ids, action })),
+	copyPmItems: (ids: string[], projectId: string) => typedError<number, AppError>(__TAURI_INVOKE("copy_pm_items", { ids, projectId })),
+	listNotices: (query: InboxQuery) => typedError<Notice_Serialize[], AppError>(__TAURI_INVOKE("list_notices", { query })),
+	noticeCounts: () => typedError<InboxCounts, AppError>(__TAURI_INVOKE("notice_counts")),
+	markNotice: (id: string, read: boolean) => typedError<null, AppError>(__TAURI_INVOKE("mark_notice", { id, read })),
+	markAllNotices: (mentions: boolean) => typedError<null, AppError>(__TAURI_INVOKE("mark_all_notices", { mentions })),
 	/**  Until an ISO-8601 time to come, or none to bring it back. */
-	snoozeNotice: (slug: string, id: string, until: string | null) => typedError<null, AppError>(__TAURI_INVOKE("snooze_notice", { slug, id, until })),
-	archiveNotice: (slug: string, id: string, archived: boolean) => typedError<null, AppError>(__TAURI_INVOKE("archive_notice", { slug, id, archived })),
+	snoozeNotice: (id: string, until: string | null) => typedError<null, AppError>(__TAURI_INVOKE("snooze_notice", { id, until })),
+	archiveNotice: (id: string, archived: boolean) => typedError<null, AppError>(__TAURI_INVOKE("archive_notice", { id, archived })),
 	getPmPrefs: () => typedError<PmPrefs, AppError>(__TAURI_INVOKE("get_pm_prefs")),
 	setPmPrefs: (prefs: PmPrefs) => typedError<PmPrefs, AppError>(__TAURI_INVOKE("set_pm_prefs", { prefs })),
-	getPmDisplay: (slug: string, projectId: string) => typedError<PmDisplay, AppError>(__TAURI_INVOKE("get_pm_display", { slug, projectId })),
-	setPmDisplay: (slug: string, projectId: string, display: PmDisplay) => typedError<PmDisplay, AppError>(__TAURI_INVOKE("set_pm_display", { slug, projectId, display })),
+	getPmDisplay: (projectId: string) => typedError<PmDisplay, AppError>(__TAURI_INVOKE("get_pm_display", { projectId })),
+	setPmDisplay: (projectId: string, display: PmDisplay) => typedError<PmDisplay, AppError>(__TAURI_INVOKE("set_pm_display", { projectId, display })),
 	/**  Work items as the filters say — a project's, or the workspace's open projects' (none). */
-	queryPmItems: (slug: string, projectId: string | null, rules: PmRule[]) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("query_pm_items", { slug, projectId, rules })),
+	queryPmItems: (projectId: string | null, rules: PmRule[]) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("query_pm_items", { projectId, rules })),
 	/**  A project's views, or the workspace's (none). */
-	listPmViews: (slug: string, projectId: string | null) => typedError<PmView_Serialize[], AppError>(__TAURI_INVOKE("list_pm_views", { slug, projectId })),
-	createPmView: (slug: string, input: PmViewInput_Deserialize) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("create_pm_view", { slug, input })),
-	updatePmView: (slug: string, id: string, patch: PmViewPatch_Deserialize) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("update_pm_view", { slug, id, patch })),
-	duplicatePmView: (slug: string, id: string) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("duplicate_pm_view", { slug, id })),
-	deletePmView: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_view", { slug, id })),
+	listPmViews: (projectId: string | null) => typedError<PmView_Serialize[], AppError>(__TAURI_INVOKE("list_pm_views", { projectId })),
+	createPmView: (input: PmViewInput_Deserialize) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("create_pm_view", { input })),
+	updatePmView: (id: string, patch: PmViewPatch_Deserialize) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("update_pm_view", { id, patch })),
+	duplicatePmView: (id: string) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("duplicate_pm_view", { id })),
+	deletePmView: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_view", { id })),
 	/**  Into the sidebar's Favorites, or out. */
-	favoritePmView: (slug: string, id: string, on: boolean) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("favorite_pm_view", { slug, id, on })),
-	listPmCycles: (slug: string, projectId: string) => typedError<PmCycle_Serialize[], AppError>(__TAURI_INVOKE("list_pm_cycles", { slug, projectId })),
+	favoritePmView: (id: string, on: boolean) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("favorite_pm_view", { id, on })),
+	listPmCycles: (projectId: string) => typedError<PmCycle_Serialize[], AppError>(__TAURI_INVOKE("list_pm_cycles", { projectId })),
 	/**  Every open project's active cycles. */
-	listActivePmCycles: (slug: string) => typedError<PmCycle_Serialize[], AppError>(__TAURI_INVOKE("list_active_pm_cycles", { slug })),
-	createPmCycle: (slug: string, input: CycleInput_Deserialize) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("create_pm_cycle", { slug, input })),
-	updatePmCycle: (slug: string, id: string, patch: CyclePatch_Deserialize) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("update_pm_cycle", { slug, id, patch })),
+	listActivePmCycles: () => typedError<PmCycle_Serialize[], AppError>(__TAURI_INVOKE("list_active_pm_cycles")),
+	createPmCycle: (input: CycleInput_Deserialize) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("create_pm_cycle", { input })),
+	updatePmCycle: (id: string, patch: CyclePatch_Deserialize) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("update_pm_cycle", { id, patch })),
 	/**  Plane's start now (an upcoming cycle) and complete now (an active one). */
-	startPmCycle: (slug: string, id: string) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("start_pm_cycle", { slug, id })),
-	completePmCycle: (slug: string, id: string) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("complete_pm_cycle", { slug, id })),
-	addPmCycleItems: (slug: string, id: string, itemIds: string[]) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("add_pm_cycle_items", { slug, id, itemIds })),
+	startPmCycle: (id: string) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("start_pm_cycle", { id })),
+	completePmCycle: (id: string) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("complete_pm_cycle", { id })),
+	addPmCycleItems: (id: string, itemIds: string[]) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("add_pm_cycle_items", { id, itemIds })),
 	/**  A completed cycle's open work into another cycle, once; how many moved. */
-	transferPmCycle: (slug: string, id: string, to: string) => typedError<number, AppError>(__TAURI_INVOKE("transfer_pm_cycle", { slug, id, to })),
-	archivePmCycle: (slug: string, id: string, archived: boolean) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("archive_pm_cycle", { slug, id, archived })),
-	deletePmCycle: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_cycle", { slug, id })),
+	transferPmCycle: (id: string, to: string) => typedError<number, AppError>(__TAURI_INVOKE("transfer_pm_cycle", { id, to })),
+	archivePmCycle: (id: string, archived: boolean) => typedError<PmCycle_Serialize, AppError>(__TAURI_INVOKE("archive_pm_cycle", { id, archived })),
+	deletePmCycle: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_cycle", { id })),
 	/**  The details panel: burn-down and breakdowns. */
-	pmCycleDetails: (slug: string, id: string) => typedError<CycleDetails_Serialize, AppError>(__TAURI_INVOKE("pm_cycle_details", { slug, id })),
-	listPmModules: (slug: string, projectId: string) => typedError<PmModule_Serialize[], AppError>(__TAURI_INVOKE("list_pm_modules", { slug, projectId })),
-	createPmModule: (slug: string, input: ModuleInput_Deserialize) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("create_pm_module", { slug, input })),
-	updatePmModule: (slug: string, id: string, patch: ModulePatch_Deserialize) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("update_pm_module", { slug, id, patch })),
-	favoritePmModule: (slug: string, id: string, on: boolean) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("favorite_pm_module", { slug, id, on })),
-	addPmModuleItems: (slug: string, id: string, itemIds: string[]) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("add_pm_module_items", { slug, id, itemIds })),
-	archivePmModule: (slug: string, id: string, archived: boolean) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("archive_pm_module", { slug, id, archived })),
-	deletePmModule: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_module", { slug, id })),
+	pmCycleDetails: (id: string) => typedError<CycleDetails_Serialize, AppError>(__TAURI_INVOKE("pm_cycle_details", { id })),
+	listPmModules: (projectId: string) => typedError<PmModule_Serialize[], AppError>(__TAURI_INVOKE("list_pm_modules", { projectId })),
+	createPmModule: (input: ModuleInput_Deserialize) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("create_pm_module", { input })),
+	updatePmModule: (id: string, patch: ModulePatch_Deserialize) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("update_pm_module", { id, patch })),
+	favoritePmModule: (id: string, on: boolean) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("favorite_pm_module", { id, on })),
+	addPmModuleItems: (id: string, itemIds: string[]) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("add_pm_module_items", { id, itemIds })),
+	archivePmModule: (id: string, archived: boolean) => typedError<PmModule_Serialize, AppError>(__TAURI_INVOKE("archive_pm_module", { id, archived })),
+	deletePmModule: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_module", { id })),
 	/**  The details panel: progress, Needs attention, breakdowns, links. */
-	pmModuleDetails: (slug: string, id: string) => typedError<ModuleDetails, AppError>(__TAURI_INVOKE("pm_module_details", { slug, id })),
-	addPmModuleLink: (slug: string, id: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("add_pm_module_link", { slug, id, url, title })),
-	removePmModuleLink: (slug: string, linkId: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_module_link", { slug, linkId })),
-	listPmPages: (slug: string, projectId: string) => typedError<PmPage_Serialize[], AppError>(__TAURI_INVOKE("list_pm_pages", { slug, projectId })),
+	pmModuleDetails: (id: string) => typedError<ModuleDetails, AppError>(__TAURI_INVOKE("pm_module_details", { id })),
+	addPmModuleLink: (id: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("add_pm_module_link", { id, url, title })),
+	removePmModuleLink: (linkId: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_module_link", { linkId })),
+	listPmPages: (projectId: string) => typedError<PmPage_Serialize[], AppError>(__TAURI_INVOKE("list_pm_pages", { projectId })),
 	/**  A page with its document. */
-	getPmPage: (slug: string, id: string) => typedError<PmPageDoc_Serialize, AppError>(__TAURI_INVOKE("get_pm_page", { slug, id })),
-	createPmPage: (slug: string, input: PageInput_Deserialize) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("create_pm_page", { slug, input })),
-	updatePmPage: (slug: string, id: string, patch: PagePatch_Deserialize) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("update_pm_page", { slug, id, patch })),
-	archivePmPage: (slug: string, id: string, archived: boolean) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("archive_pm_page", { slug, id, archived })),
+	getPmPage: (id: string) => typedError<PmPageDoc_Serialize, AppError>(__TAURI_INVOKE("get_pm_page", { id })),
+	createPmPage: (input: PageInput_Deserialize) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("create_pm_page", { input })),
+	updatePmPage: (id: string, patch: PagePatch_Deserialize) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("update_pm_page", { id, patch })),
+	archivePmPage: (id: string, archived: boolean) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("archive_pm_page", { id, archived })),
 	/**  An archived page, with its sub-pages and their files. */
-	deletePmPage: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_page", { slug, id })),
-	favoritePmPage: (slug: string, id: string, on: boolean) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("favorite_pm_page", { slug, id, on })),
-	duplicatePmPage: (slug: string, id: string) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("duplicate_pm_page", { slug, id })),
-	listPmPageVersions: (slug: string, id: string) => typedError<PmPageVersion_Serialize[], AppError>(__TAURI_INVOKE("list_pm_page_versions", { slug, id })),
-	restorePmPageVersion: (slug: string, versionId: string) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("restore_pm_page_version", { slug, versionId })),
+	deletePmPage: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_page", { id })),
+	favoritePmPage: (id: string, on: boolean) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("favorite_pm_page", { id, on })),
+	duplicatePmPage: (id: string) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("duplicate_pm_page", { id })),
+	listPmPageVersions: (id: string) => typedError<PmPageVersion_Serialize[], AppError>(__TAURI_INVOKE("list_pm_page_versions", { id })),
+	restorePmPageVersion: (versionId: string) => typedError<PmPage_Serialize, AppError>(__TAURI_INVOKE("restore_pm_page_version", { versionId })),
 	/**  A picture for a page, from a file on this Mac. */
-	addPmPageFile: (slug: string, pageId: string, path: string) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_page_file", { slug, pageId, path })),
+	addPmPageFile: (pageId: string, path: string) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_page_file", { pageId, path })),
 	/**  A picture pasted into a page, as bytes. */
-	addPmPageFileBytes: (slug: string, pageId: string, name: string, bytes: number[]) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_page_file_bytes", { slug, pageId, name, bytes })),
+	addPmPageFileBytes: (pageId: string, name: string, bytes: number[]) => typedError<ItemFile, AppError>(__TAURI_INVOKE("add_pm_page_file_bytes", { pageId, name, bytes })),
 	/**  A page as Markdown, into the file the save dialog named. */
-	exportPmPageMarkdown: (slug: string, id: string, path: string) => typedError<null, AppError>(__TAURI_INVOKE("export_pm_page_markdown", { slug, id, path })),
+	exportPmPageMarkdown: (id: string, path: string) => typedError<null, AppError>(__TAURI_INVOKE("export_pm_page_markdown", { id, path })),
 	/**  The Mac's print sheet for the window asking (Save as PDF is in it). */
 	printWindow: () => typedError<null, AppError>(__TAURI_INVOKE("print_window")),
-	listPmIntake: (slug: string, projectId: string) => typedError<PmIntakeItem_Serialize[], AppError>(__TAURI_INVOKE("list_pm_intake", { slug, projectId })),
+	listPmIntake: (projectId: string) => typedError<PmIntakeItem_Serialize[], AppError>(__TAURI_INVOKE("list_pm_intake", { projectId })),
 	/**  How many requests wait in a project's Intake today. */
-	pmIntakeCount: (slug: string, projectId: string) => typedError<number, AppError>(__TAURI_INVOKE("pm_intake_count", { slug, projectId })),
-	createPmIntake: (slug: string, input: IntakeInput_Deserialize) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("create_pm_intake", { slug, input })),
+	pmIntakeCount: (projectId: string) => typedError<number, AppError>(__TAURI_INVOKE("pm_intake_count", { projectId })),
+	createPmIntake: (input: IntakeInput_Deserialize) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("create_pm_intake", { input })),
 	/**  Accepted into a state (the project's default when none). */
-	acceptPmIntake: (slug: string, id: string, stateId: string | null) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("accept_pm_intake", { slug, id, stateId })),
-	declinePmIntake: (slug: string, id: string) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("decline_pm_intake", { slug, id })),
-	snoozePmIntake: (slug: string, id: string, until: string) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("snooze_pm_intake", { slug, id, until })),
-	duplicatePmIntake: (slug: string, id: string, of: string) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("duplicate_pm_intake", { slug, id, of })),
-	deletePmIntake: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_intake", { slug, id })),
-	listPmStickies: (slug: string) => typedError<PmSticky_Serialize[], AppError>(__TAURI_INVOKE("list_pm_stickies", { slug })),
-	addPmSticky: (slug: string, color: string) => typedError<PmSticky_Serialize, AppError>(__TAURI_INVOKE("add_pm_sticky", { slug, color })),
+	acceptPmIntake: (id: string, stateId: string | null) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("accept_pm_intake", { id, stateId })),
+	declinePmIntake: (id: string) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("decline_pm_intake", { id })),
+	snoozePmIntake: (id: string, until: string) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("snooze_pm_intake", { id, until })),
+	duplicatePmIntake: (id: string, of: string) => typedError<PmIntakeItem_Serialize, AppError>(__TAURI_INVOKE("duplicate_pm_intake", { id, of })),
+	deletePmIntake: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_intake", { id })),
+	listPmStickies: () => typedError<PmSticky_Serialize[], AppError>(__TAURI_INVOKE("list_pm_stickies")),
+	addPmSticky: (color: string) => typedError<PmSticky_Serialize, AppError>(__TAURI_INVOKE("add_pm_sticky", { color })),
 	/**  A sticky's words (the editor's JSON text) or its colour. */
-	updatePmSticky: (slug: string, id: string, description: string | null, color: string | null) => typedError<PmSticky_Serialize, AppError>(__TAURI_INVOKE("update_pm_sticky", { slug, id, description, color })),
-	deletePmSticky: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_sticky", { slug, id })),
-	listPmQuickLinks: (slug: string) => typedError<PmQuickLink[], AppError>(__TAURI_INVOKE("list_pm_quick_links", { slug })),
-	addPmQuickLink: (slug: string, title: string, url: string) => typedError<PmQuickLink, AppError>(__TAURI_INVOKE("add_pm_quick_link", { slug, title, url })),
-	deletePmQuickLink: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_quick_link", { slug, id })),
-	pmHomeWidgets: (slug: string) => typedError<HomeWidget[], AppError>(__TAURI_INVOKE("pm_home_widgets", { slug })),
-	setPmHomeWidgets: (slug: string, widgets: HomeWidget[]) => typedError<HomeWidget[], AppError>(__TAURI_INVOKE("set_pm_home_widgets", { slug, widgets })),
+	updatePmSticky: (id: string, description: string | null, color: string | null) => typedError<PmSticky_Serialize, AppError>(__TAURI_INVOKE("update_pm_sticky", { id, description, color })),
+	deletePmSticky: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_sticky", { id })),
+	listPmQuickLinks: () => typedError<PmQuickLink[], AppError>(__TAURI_INVOKE("list_pm_quick_links")),
+	addPmQuickLink: (title: string, url: string) => typedError<PmQuickLink, AppError>(__TAURI_INVOKE("add_pm_quick_link", { title, url })),
+	deletePmQuickLink: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_pm_quick_link", { id })),
+	pmHomeWidgets: () => typedError<HomeWidget[], AppError>(__TAURI_INVOKE("pm_home_widgets")),
+	setPmHomeWidgets: (widgets: HomeWidget[]) => typedError<HomeWidget[], AppError>(__TAURI_INVOKE("set_pm_home_widgets", { widgets })),
 	/**  The Projects section's items that are hidden. */
-	pmHiddenNavigation: (slug: string) => typedError<string[], AppError>(__TAURI_INVOKE("pm_hidden_navigation", { slug })),
-	setPmNavigation: (slug: string, key: string, hidden: boolean) => typedError<string[], AppError>(__TAURI_INVOKE("set_pm_navigation", { slug, key, hidden })),
+	pmHiddenNavigation: () => typedError<string[], AppError>(__TAURI_INVOKE("pm_hidden_navigation")),
+	setPmNavigation: (key: string, hidden: boolean) => typedError<string[], AppError>(__TAURI_INVOKE("set_pm_navigation", { key, hidden })),
 	/**  Opened now: first in Recents. */
-	visitPm: (slug: string, kind: RecentKind, id: string) => typedError<null, AppError>(__TAURI_INVOKE("visit_pm", { slug, kind, id })),
-	listPmRecents: (slug: string, kind: RecentKind | null) => typedError<PmRecent[], AppError>(__TAURI_INVOKE("list_pm_recents", { slug, kind })),
-	pmArchives: (slug: string) => typedError<PmArchives, AppError>(__TAURI_INVOKE("pm_archives", { slug })),
-	pmMyActivity: (slug: string) => typedError<MyActivity[], AppError>(__TAURI_INVOKE("pm_my_activity", { slug })),
+	visitPm: (kind: RecentKind, id: string) => typedError<null, AppError>(__TAURI_INVOKE("visit_pm", { kind, id })),
+	listPmRecents: (kind: RecentKind | null) => typedError<PmRecent[], AppError>(__TAURI_INVOKE("list_pm_recents", { kind })),
+	pmArchives: () => typedError<PmArchives, AppError>(__TAURI_INVOKE("pm_archives")),
+	pmMyActivity: () => typedError<MyActivity[], AppError>(__TAURI_INVOKE("pm_my_activity")),
 	/**  ⌘K: projects, cycles, modules and pages by name. */
-	searchPm: (slug: string, query: string) => typedError<PmHit[], AppError>(__TAURI_INVOKE("search_pm", { slug, query })),
-	pmOverview: (slug: string, projectId: string | null) => typedError<PmOverview, AppError>(__TAURI_INVOKE("pm_overview", { slug, projectId })),
+	searchPm: (query: string) => typedError<PmHit[], AppError>(__TAURI_INVOKE("search_pm", { query })),
+	pmOverview: (projectId: string | null) => typedError<PmOverview, AppError>(__TAURI_INVOKE("pm_overview", { projectId })),
 	/**  Each day from `from` to `to`: the work items made and resolved. */
-	pmCreatedVsResolved: (slug: string, projectId: string | null, from: string, to: string) => typedError<DayCount[], AppError>(__TAURI_INVOKE("pm_created_vs_resolved", { slug, projectId, from, to })),
-	pmInsights: (slug: string, projectId: string | null, axis: string) => typedError<Share[], AppError>(__TAURI_INVOKE("pm_insights", { slug, projectId, axis })),
+	pmCreatedVsResolved: (projectId: string | null, from: string, to: string) => typedError<DayCount[], AppError>(__TAURI_INVOKE("pm_created_vs_resolved", { projectId, from, to })),
+	pmInsights: (projectId: string | null, axis: string) => typedError<Share[], AppError>(__TAURI_INVOKE("pm_insights", { projectId, axis })),
 	/**  Work items as the rules keep them, into the file the save dialog named. */
-	exportPmItems: (slug: string, projectId: string | null, rules: PmRule[], format: ExportFormat, path: string, label: string) => typedError<PmExportReport, AppError>(__TAURI_INVOKE("export_pm_items", { slug, projectId, rules, format, path, label })),
+	exportPmItems: (projectId: string | null, rules: PmRule[], format: ExportFormat, path: string, label: string) => typedError<PmExportReport, AppError>(__TAURI_INVOKE("export_pm_items", { projectId, rules, format, path, label })),
 	/**  What a Plane CSV holds, before it comes into a project. */
-	previewPmImport: (slug: string, projectId: string, path: string) => typedError<PmImportPreview, AppError>(__TAURI_INVOKE("preview_pm_import", { slug, projectId, path })),
-	importPmItems: (slug: string, projectId: string, path: string) => typedError<PmImportSummary, AppError>(__TAURI_INVOKE("import_pm_items", { slug, projectId, path })),
+	previewPmImport: (projectId: string, path: string) => typedError<PmImportPreview, AppError>(__TAURI_INVOKE("preview_pm_import", { projectId, path })),
+	importPmItems: (projectId: string, path: string) => typedError<PmImportSummary, AppError>(__TAURI_INVOKE("import_pm_items", { projectId, path })),
 	/**  The People page: everyone in the people memory, with last contact and commitments. */
-	listPeopleCards: (slug: string) => typedError<PersonCard_Serialize[], AppError>(__TAURI_INVOKE("list_people_cards", { slug })),
+	listPeopleCards: () => typedError<PersonCard_Serialize[], AppError>(__TAURI_INVOKE("list_people_cards")),
 	/**  Commitments from new summaries, waiting for the owner. */
-	listWaitingCommitments: (slug: string) => typedError<Commitment_Serialize[], AppError>(__TAURI_INVOKE("list_waiting_commitments", { slug })),
+	listWaitingCommitments: () => typedError<Commitment_Serialize[], AppError>(__TAURI_INVOKE("list_waiting_commitments")),
 	/**  A person's page: meetings, commitments, notes. */
-	getPerson: (slug: string, id: string) => typedError<PersonDossier_Serialize, AppError>(__TAURI_INVOKE("get_person", { slug, id })),
+	getPerson: (id: string) => typedError<PersonDossier_Serialize, AppError>(__TAURI_INVOKE("get_person", { id })),
 	/**  Confirm, kept, dropped or dismissed. */
-	setCommitmentStatus: (slug: string, id: string, status: CommitmentStatus) => typedError<Commitment_Serialize, AppError>(__TAURI_INVOKE("set_commitment_status", { slug, id, status })),
-	setPersonNotes: (slug: string, id: string, notes: string) => typedError<null, AppError>(__TAURI_INVOKE("set_person_notes", { slug, id, notes })),
+	setCommitmentStatus: (id: string, status: CommitmentStatus) => typedError<Commitment_Serialize, AppError>(__TAURI_INVOKE("set_commitment_status", { id, status })),
+	setPersonNotes: (id: string, notes: string) => typedError<null, AppError>(__TAURI_INVOKE("set_person_notes", { id, notes })),
 	/**  "Look through earlier meetings": their others' action items become commitments to confirm. */
-	collectCommitments: (slug: string) => typedError<number, AppError>(__TAURI_INVOKE("collect_commitments", { slug })),
+	collectCommitments: () => typedError<number, AppError>(__TAURI_INVOKE("collect_commitments")),
 	/**  Confirmed commitments of someone the people memory doesn't know (an organisation, a name). */
-	listUnlinkedCommitments: (slug: string) => typedError<Commitment_Serialize[], AppError>(__TAURI_INVOKE("list_unlinked_commitments", { slug })),
+	listUnlinkedCommitments: () => typedError<Commitment_Serialize[], AppError>(__TAURI_INVOKE("list_unlinked_commitments")),
 	/**  The newest dismissed, for Undo. */
-	listDismissedCommitments: (slug: string) => typedError<Commitment_Serialize[], AppError>(__TAURI_INVOKE("list_dismissed_commitments", { slug })),
+	listDismissedCommitments: () => typedError<Commitment_Serialize[], AppError>(__TAURI_INVOKE("list_dismissed_commitments")),
 	/**  The CRM agent's proposals waiting for the owner — all, or those about one record (D-072). */
-	listCrmProposals: (slug: string, about: string | null) => typedError<CrmProposal_Serialize[], AppError>(__TAURI_INVOKE("list_crm_proposals", { slug, about })),
+	listCrmProposals: (about: string | null) => typedError<CrmProposal_Serialize[], AppError>(__TAURI_INVOKE("list_crm_proposals", { about })),
 	/**  Writes a proposal into the CRM, as the agent (once). */
-	applyCrmProposal: (slug: string, id: string) => typedError<CrmProposal_Serialize, AppError>(__TAURI_INVOKE("apply_crm_proposal", { slug, id })),
-	dismissCrmProposal: (slug: string, id: string) => typedError<CrmProposal_Serialize, AppError>(__TAURI_INVOKE("dismiss_crm_proposal", { slug, id })),
+	applyCrmProposal: (id: string) => typedError<CrmProposal_Serialize, AppError>(__TAURI_INVOKE("apply_crm_proposal", { id })),
+	dismissCrmProposal: (id: string) => typedError<CrmProposal_Serialize, AppError>(__TAURI_INVOKE("dismiss_crm_proposal", { id })),
 	/**  A meeting's ⋯ → Find CRM proposals: reads its summary now. How many it proposed. */
-	findCrmProposals: (slug: string, meetingId: string) => typedError<number, AppError>(__TAURI_INVOKE("find_crm_proposals", { slug, meetingId })),
+	findCrmProposals: (meetingId: string) => typedError<number, AppError>(__TAURI_INVOKE("find_crm_proposals", { meetingId })),
 	/**  The emails read, newest first, with what came of each. */
-	listEmails: (slug: string) => typedError<EmailItem_Serialize[], AppError>(__TAURI_INVOKE("list_emails", { slug })),
+	listEmails: () => typedError<EmailItem_Serialize[], AppError>(__TAURI_INVOKE("list_emails")),
 	/**  Reads an .eml file the owner chose (D-056). */
-	readEmailFile: (slug: string, path: string) => typedError<EmailItem_Serialize, AppError>(__TAURI_INVOKE("read_email_file", { slug, path })),
+	readEmailFile: (path: string) => typedError<EmailItem_Serialize, AppError>(__TAURI_INVOKE("read_email_file", { path })),
 	/**  Reads the email selected in Apple Mail. */
-	readMailSelection: (slug: string) => typedError<EmailItem_Serialize, AppError>(__TAURI_INVOKE("read_mail_selection", { slug })),
+	readMailSelection: () => typedError<EmailItem_Serialize, AppError>(__TAURI_INVOKE("read_mail_selection")),
 	/**  Forgets an email: its text and the proposals still waiting. */
-	forgetEmail: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("forget_email", { slug, id })),
+	forgetEmail: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("forget_email", { id })),
 	/**  Add to Tasks: an email's proposed task becomes the owner's. */
-	addEmailTask: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("add_email_task", { slug, id })),
+	addEmailTask: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("add_email_task", { id })),
 	/**  Dismisses an email's proposed task. */
-	dismissEmailTask: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("dismiss_email_task", { slug, id })),
+	dismissEmailTask: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("dismiss_email_task", { id })),
 	/**  The record's threads from the cache, read from Mail again when `refresh` or when stale. */
-	listEmailThreads: (slug: string, object: string, id: string, refresh: boolean) => typedError<EmailThreads_Serialize, AppError>(__TAURI_INVOKE("list_email_threads", { slug, object, id, refresh })),
-	listEmailMessages: (slug: string, threadId: string) => typedError<EmailMessage[], AppError>(__TAURI_INVOKE("list_email_messages", { slug, threadId })),
-	mailSettings: (slug: string) => typedError<MailSettings, AppError>(__TAURI_INVOKE("mail_settings", { slug })),
-	setMailSettings: (slug: string, settings: MailSettings) => typedError<null, AppError>(__TAURI_INVOKE("set_mail_settings", { slug, settings })),
-	listBlocklist: (slug: string) => typedError<Blocked[], AppError>(__TAURI_INVOKE("list_blocklist", { slug })),
-	blockHandle: (slug: string, handle: string) => typedError<Blocked, AppError>(__TAURI_INVOKE("block_handle", { slug, handle })),
-	unblockHandle: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("unblock_handle", { slug, id })),
+	listEmailThreads: (object: string, id: string, refresh: boolean) => typedError<EmailThreads_Serialize, AppError>(__TAURI_INVOKE("list_email_threads", { object, id, refresh })),
+	listEmailMessages: (threadId: string) => typedError<EmailMessage[], AppError>(__TAURI_INVOKE("list_email_messages", { threadId })),
+	mailSettings: () => typedError<MailSettings, AppError>(__TAURI_INVOKE("mail_settings")),
+	setMailSettings: (settings: MailSettings) => typedError<null, AppError>(__TAURI_INVOKE("set_mail_settings", { settings })),
+	listBlocklist: () => typedError<Blocked[], AppError>(__TAURI_INVOKE("list_blocklist")),
+	blockHandle: (handle: string) => typedError<Blocked, AppError>(__TAURI_INVOKE("block_handle", { handle })),
+	unblockHandle: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("unblock_handle", { id })),
 	/**  A person the CRM didn't know, from a thread's participant. */
-	addPersonFromEmail: (slug: string, handle: string, name: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_person_from_email", { slug, handle, name })),
-	calendarEvents: (slug: string, object: string, id: string) => typedError<CalendarEvent_Serialize[], AppError>(__TAURI_INVOKE("calendar_events", { slug, object, id })),
+	addPersonFromEmail: (handle: string, name: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_person_from_email", { handle, name })),
+	calendarEvents: (object: string, id: string) => typedError<CalendarEvent_Serialize[], AppError>(__TAURI_INVOKE("calendar_events", { object, id })),
 	/**  Whether Mail is running (the Accounts pane's status). */
 	mailRunning: () => typedError<boolean, AppError>(__TAURI_INVOKE("mail_running")),
 	/**  What needs the owner today, across every open workspace (D-057). */
 	cockpitToday: () => typedError<Today_Serialize, AppError>(__TAURI_INVOKE("cockpit_today")),
 	/**  Which modules the workspace has on — Projects, CRM (D-059). */
-	getModules: (slug: string) => typedError<Modules, AppError>(__TAURI_INVOKE("get_modules", { slug })),
+	getModules: () => typedError<Modules, AppError>(__TAURI_INVOKE("get_modules")),
 	/**
 	 *  Turns the workspace's modules on or off. Off hides the module and pauses its agents; its data
 	 *  stays.
 	 */
-	setModules: (slug: string, modules: Modules) => typedError<Modules, AppError>(__TAURI_INVOKE("set_modules", { slug, modules })),
+	setModules: (modules: Modules) => typedError<Modules, AppError>(__TAURI_INVOKE("set_modules", { modules })),
 	/**  Every object of the workspace's CRM, system ones included (D-060). */
-	listObjects: (slug: string) => typedError<ObjectMeta_Serialize[], AppError>(__TAURI_INVOKE("list_objects", { slug })),
+	listObjects: () => typedError<ObjectMeta_Serialize[], AppError>(__TAURI_INVOKE("list_objects")),
 	/**  An object with its fields, by singular name, plural name or id. */
-	getObject: (slug: string, object: string) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("get_object", { slug, object })),
-	listRecords: (slug: string, object: string, query: Query_Deserialize) => typedError<Page, AppError>(__TAURI_INVOKE("list_records", { slug, object, query })),
-	getRecord: (slug: string, object: string, id: string) => typedError<Json, AppError>(__TAURI_INVOKE("get_record", { slug, object, id })),
-	createRecord: (slug: string, object: string, data: Json) => typedError<Json, AppError>(__TAURI_INVOKE("create_record", { slug, object, data })),
-	updateRecord: (slug: string, object: string, id: string, data: Json) => typedError<Json, AppError>(__TAURI_INVOKE("update_record", { slug, object, id, data })),
+	getObject: (object: string) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("get_object", { object })),
+	listRecords: (object: string, query: Query_Deserialize) => typedError<Page, AppError>(__TAURI_INVOKE("list_records", { object, query })),
+	getRecord: (object: string, id: string) => typedError<Json, AppError>(__TAURI_INVOKE("get_record", { object, id })),
+	createRecord: (object: string, data: Json) => typedError<Json, AppError>(__TAURI_INVOKE("create_record", { object, data })),
+	updateRecord: (object: string, id: string, data: Json) => typedError<Json, AppError>(__TAURI_INVOKE("update_record", { object, id, data })),
 	/**  A soft delete: the record waits under Deleted records. */
-	deleteRecord: (slug: string, object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_record", { slug, object, id })),
-	restoreRecord: (slug: string, object: string, id: string) => typedError<Json, AppError>(__TAURI_INVOKE("restore_record", { slug, object, id })),
+	deleteRecord: (object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_record", { object, id })),
+	restoreRecord: (object: string, id: string) => typedError<Json, AppError>(__TAURI_INVOKE("restore_record", { object, id })),
 	/**  Deletes for good. */
-	destroyRecord: (slug: string, object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("destroy_record", { slug, object, id })),
+	destroyRecord: (object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("destroy_record", { object, id })),
 	/**  Records of every object whose words match, best first (`/`). */
-	searchRecords: (slug: string, text: string, limit: number) => typedError<Hit[], AppError>(__TAURI_INVOKE("search_records", { slug, text, limit })),
+	searchRecords: (text: string, limit: number) => typedError<Hit[], AppError>(__TAURI_INVOKE("search_records", { text, limit })),
 	/**  An object's views, the default "All <X>" first (made if missing). */
-	listViews: (slug: string, object: string) => typedError<ViewRow_Serialize[], AppError>(__TAURI_INVOKE("list_views", { slug, object })),
-	getView: (slug: string, id: string) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("get_view", { slug, id })),
+	listViews: (object: string) => typedError<ViewRow_Serialize[], AppError>(__TAURI_INVOKE("list_views", { object })),
+	getView: (id: string) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("get_view", { id })),
 	/**  The engine's query for a saved view (its filters and sorts), for kanban and calendar pages. */
-	viewQuery: (slug: string, id: string) => typedError<Query_Serialize, AppError>(__TAURI_INVOKE("view_query", { slug, id })),
-	createView: (slug: string, object: string, name: string, icon: string, viewType: string) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("create_view", { slug, object, name, icon, viewType })),
-	updateView: (slug: string, id: string, patch: ViewPatch_Deserialize) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("update_view", { slug, id, patch })),
-	deleteView: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_view", { slug, id })),
-	duplicateView: (slug: string, id: string, name: string | null) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("duplicate_view", { slug, id, name })),
-	reorderViews: (slug: string, object: string, ids: string[]) => typedError<null, AppError>(__TAURI_INVOKE("reorder_views", { slug, object, ids })),
+	viewQuery: (id: string) => typedError<Query_Serialize, AppError>(__TAURI_INVOKE("view_query", { id })),
+	createView: (object: string, name: string, icon: string, viewType: string) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("create_view", { object, name, icon, viewType })),
+	updateView: (id: string, patch: ViewPatch_Deserialize) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("update_view", { id, patch })),
+	deleteView: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_view", { id })),
+	duplicateView: (id: string, name: string | null) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("duplicate_view", { id, name })),
+	reorderViews: (object: string, ids: string[]) => typedError<null, AppError>(__TAURI_INVOKE("reorder_views", { object, ids })),
 	/**  Everything "Update view" writes — fields, filters, sorts, groups, grouping — in one transaction. */
-	saveView: (slug: string, id: string, input: SaveInput_Deserialize) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("save_view", { slug, id, input })),
-	setViewFields: (slug: string, id: string, fields: ViewFieldInput_Deserialize[]) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_fields", { slug, id, fields })),
-	setViewFilters: (slug: string, id: string, input: FiltersInput_Deserialize) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_filters", { slug, id, input })),
-	setViewSorts: (slug: string, id: string, sorts: SortInput_Deserialize[]) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_sorts", { slug, id, sorts })),
-	setViewGroups: (slug: string, id: string, groups: GroupValueInput[]) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_groups", { slug, id, groups })),
+	saveView: (id: string, input: SaveInput_Deserialize) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("save_view", { id, input })),
+	setViewFields: (id: string, fields: ViewFieldInput_Deserialize[]) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_fields", { id, fields })),
+	setViewFilters: (id: string, input: FiltersInput_Deserialize) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_filters", { id, input })),
+	setViewSorts: (id: string, sorts: SortInput_Deserialize[]) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_sorts", { id, sorts })),
+	setViewGroups: (id: string, groups: GroupValueInput[]) => typedError<ViewDef_Serialize, AppError>(__TAURI_INVOKE("set_view_groups", { id, groups })),
 	/**  Aggregates over the records a query lists (a view's footer, a group's header). */
-	aggregateRecords: (slug: string, object: string, query: Query_Deserialize, ops: AggregateInput_Deserialize[]) => typedError<AggregateValue[], AppError>(__TAURI_INVOKE("aggregate_records", { slug, object, query, ops })),
+	aggregateRecords: (object: string, query: Query_Deserialize, ops: AggregateInput_Deserialize[]) => typedError<AggregateValue[], AppError>(__TAURI_INVOKE("aggregate_records", { object, query, ops })),
 	/**  How many records a query lists per value of a select field (a grouped table's headers). */
-	groupCounts: (slug: string, object: string, query: Query_Deserialize, field: string) => typedError<GroupCount[], AppError>(__TAURI_INVOKE("group_counts", { slug, object, query, field })),
+	groupCounts: (object: string, query: Query_Deserialize, field: string) => typedError<GroupCount[], AppError>(__TAURI_INVOKE("group_counts", { object, query, field })),
 	/**  The object's record page layout — tabs of widgets — made from Twenty's default when missing. */
-	getRecordLayout: (slug: string, object: string) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("get_record_layout", { slug, object })),
+	getRecordLayout: (object: string) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("get_record_layout", { object })),
 	/**  The layout editor's Save: every tab and widget, in one transaction. */
-	saveRecordLayout: (slug: string, object: string, input: LayoutInput) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("save_record_layout", { slug, object, input })),
-	resetRecordLayout: (slug: string, object: string) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("reset_record_layout", { slug, object })),
+	saveRecordLayout: (object: string, input: LayoutInput) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("save_record_layout", { object, input })),
+	resetRecordLayout: (object: string) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("reset_record_layout", { object })),
 	/**  A record's timeline, newest first, with the field labels on each change. */
-	listTimeline: (slug: string, object: string, id: string, limit: number) => typedError<TimelineEvent[], AppError>(__TAURI_INVOKE("list_timeline", { slug, object, id, limit })),
+	listTimeline: (object: string, id: string, limit: number) => typedError<TimelineEvent[], AppError>(__TAURI_INVOKE("list_timeline", { object, id, limit })),
 	/**  The records before and after this one, for ‹ › on the page. */
-	recordNeighbours: (slug: string, object: string, id: string) => typedError<Neighbours_Serialize, AppError>(__TAURI_INVOKE("record_neighbours", { slug, object, id })),
+	recordNeighbours: (object: string, id: string) => typedError<Neighbours_Serialize, AppError>(__TAURI_INVOKE("record_neighbours", { object, id })),
 	/**  The tasks or notes (`kind`) that target a record, newest first. */
-	listLinked: (slug: string, object: string, id: string, kind: string) => typedError<Json[], AppError>(__TAURI_INVOKE("list_linked", { slug, object, id, kind })),
+	listLinked: (object: string, id: string, kind: string) => typedError<Json[], AppError>(__TAURI_INVOKE("list_linked", { object, id, kind })),
 	/**  A new task or note with this title, targeting the record. */
-	addLinked: (slug: string, object: string, id: string, kind: string, title: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_linked", { slug, object, id, kind, title })),
-	listAttachments: (slug: string, object: string, id: string) => typedError<Attachment[], AppError>(__TAURI_INVOKE("list_attachments", { slug, object, id })),
-	createObject: (slug: string, input: ObjectInput_Deserialize) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("create_object", { slug, input })),
-	updateObject: (slug: string, id: string, patch: ObjectPatch_Deserialize) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("update_object", { slug, id, patch })),
-	setObjectActive: (slug: string, id: string, active: boolean) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("set_object_active", { slug, id, active })),
-	deleteObject: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_object", { slug, id })),
-	createField: (slug: string, object: string, input: FieldInput_Deserialize) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("create_field", { slug, object, input })),
-	updateField: (slug: string, object: string, id: string, patch: FieldPatch_Deserialize) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("update_field", { slug, object, id, patch })),
-	setFieldActive: (slug: string, object: string, id: string, active: boolean) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("set_field_active", { slug, object, id, active })),
-	deleteField: (slug: string, object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_field", { slug, object, id })),
+	addLinked: (object: string, id: string, kind: string, title: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_linked", { object, id, kind, title })),
+	listAttachments: (object: string, id: string) => typedError<Attachment[], AppError>(__TAURI_INVOKE("list_attachments", { object, id })),
+	createObject: (input: ObjectInput_Deserialize) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("create_object", { input })),
+	updateObject: (id: string, patch: ObjectPatch_Deserialize) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("update_object", { id, patch })),
+	setObjectActive: (id: string, active: boolean) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("set_object_active", { id, active })),
+	deleteObject: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_object", { id })),
+	createField: (object: string, input: FieldInput_Deserialize) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("create_field", { object, input })),
+	updateField: (object: string, id: string, patch: FieldPatch_Deserialize) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("update_field", { object, id, patch })),
+	setFieldActive: (object: string, id: string, active: boolean) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("set_field_active", { object, id, active })),
+	deleteField: (object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_field", { object, id })),
 	/**  Copies a file into the workspace and attaches it to the record. */
-	addAttachment: (slug: string, object: string, id: string, path: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_attachment", { slug, object, id, path })),
+	addAttachment: (object: string, id: string, path: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_attachment", { object, id, path })),
 	/**  A picture pasted or dropped into the editor, as bytes. */
-	addAttachmentBytes: (slug: string, object: string, id: string, name: string, bytes: number[]) => typedError<Json, AppError>(__TAURI_INVOKE("add_attachment_bytes", { slug, object, id, name, bytes })),
+	addAttachmentBytes: (object: string, id: string, name: string, bytes: number[]) => typedError<Json, AppError>(__TAURI_INVOKE("add_attachment_bytes", { object, id, name, bytes })),
 	/**  Copies an attachment's file to where the owner chose. */
-	saveAttachment: (slug: string, id: string, to: string) => typedError<null, AppError>(__TAURI_INVOKE("save_attachment", { slug, id, to })),
+	saveAttachment: (id: string, to: string) => typedError<null, AppError>(__TAURI_INVOKE("save_attachment", { id, to })),
 	/**  The attachment's file on disk (for Open and Reveal in Finder). */
-	attachmentPath: (slug: string, id: string) => typedError<string, AppError>(__TAURI_INVOKE("attachment_path", { slug, id })),
-	deleteAttachment: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_attachment", { slug, id })),
-	listFavorites: (slug: string) => typedError<Favorites_Serialize, AppError>(__TAURI_INVOKE("list_favorites", { slug })),
+	attachmentPath: (id: string) => typedError<string, AppError>(__TAURI_INVOKE("attachment_path", { id })),
+	deleteAttachment: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_attachment", { id })),
+	listFavorites: () => typedError<Favorites_Serialize, AppError>(__TAURI_INVOKE("list_favorites")),
 	/**  Pins a record or a view; returns the favorite's id. */
-	addFavorite: (slug: string, target: FavoriteTarget_Deserialize) => typedError<string, AppError>(__TAURI_INVOKE("add_favorite", { slug, target })),
-	removeFavorite: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_favorite", { slug, id })),
-	moveFavorite: (slug: string, id: string, folderId: string | null, position: number | null) => typedError<null, AppError>(__TAURI_INVOKE("move_favorite", { slug, id, folderId, position })),
-	createFavoriteFolder: (slug: string, name: string) => typedError<FavoriteFolder, AppError>(__TAURI_INVOKE("create_favorite_folder", { slug, name })),
-	renameFavoriteFolder: (slug: string, id: string, name: string) => typedError<null, AppError>(__TAURI_INVOKE("rename_favorite_folder", { slug, id, name })),
-	deleteFavoriteFolder: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_favorite_folder", { slug, id })),
+	addFavorite: (target: FavoriteTarget_Deserialize) => typedError<string, AppError>(__TAURI_INVOKE("add_favorite", { target })),
+	removeFavorite: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_favorite", { id })),
+	moveFavorite: (id: string, folderId: string | null, position: number | null) => typedError<null, AppError>(__TAURI_INVOKE("move_favorite", { id, folderId, position })),
+	createFavoriteFolder: (name: string) => typedError<FavoriteFolder, AppError>(__TAURI_INVOKE("create_favorite_folder", { name })),
+	renameFavoriteFolder: (id: string, name: string) => typedError<null, AppError>(__TAURI_INVOKE("rename_favorite_folder", { id, name })),
+	deleteFavoriteFolder: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_favorite_folder", { id })),
 	/**  The Workspace section: every record object's place, hidden ones included. */
-	listNavigation: (slug: string) => typedError<NavItem[], AppError>(__TAURI_INVOKE("list_navigation", { slug })),
-	setNavigation: (slug: string, items: NavItemInput_Deserialize[]) => typedError<null, AppError>(__TAURI_INVOKE("set_navigation", { slug, items })),
+	listNavigation: () => typedError<NavItem[], AppError>(__TAURI_INVOKE("list_navigation")),
+	setNavigation: (items: NavItemInput_Deserialize[]) => typedError<null, AppError>(__TAURI_INVOKE("set_navigation", { items })),
 	/**  Every view of every record object, for ⌘K. */
-	listAllViews: (slug: string) => typedError<ViewEntry[], AppError>(__TAURI_INVOKE("list_all_views", { slug })),
-	noteVisit: (slug: string, object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("note_visit", { slug, object, id })),
-	listRecents: (slug: string, limit: number) => typedError<Recent[], AppError>(__TAURI_INVOKE("list_recents", { slug, limit })),
+	listAllViews: () => typedError<ViewEntry[], AppError>(__TAURI_INVOKE("list_all_views")),
+	noteVisit: (object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("note_visit", { object, id })),
+	listRecents: (limit: number) => typedError<Recent[], AppError>(__TAURI_INVOKE("list_recents", { limit })),
 	/**  Reads a CSV / XLSX / XLS file and proposes how its columns map to the object's fields. */
-	readImportFile: (slug: string, object: string, path: string) => typedError<ImportFile_Serialize, AppError>(__TAURI_INVOKE("read_import_file", { slug, object, path })),
+	readImportFile: (object: string, path: string) => typedError<ImportFile_Serialize, AppError>(__TAURI_INVOKE("read_import_file", { object, path })),
 	/**  Every row checked with the mapping: what would be created, updated, or is in error. */
-	validateImport: (slug: string, object: string, table: Table, mapping: ColumnMap_Deserialize[], identifier: string | null) => typedError<Preview_Serialize, AppError>(__TAURI_INVOKE("validate_import", { slug, object, table, mapping, identifier })),
+	validateImport: (object: string, table: Table, mapping: ColumnMap_Deserialize[], identifier: string | null) => typedError<Preview_Serialize, AppError>(__TAURI_INVOKE("validate_import", { object, table, mapping, identifier })),
 	/**  Writes the rows without errors; the report says what happened to each. */
-	runImport: (slug: string, object: string, fileName: string, table: Table, mapping: ColumnMap_Deserialize[], identifier: string | null) => typedError<ImportReport, AppError>(__TAURI_INVOKE("run_import", { slug, object, fileName, table, mapping, identifier })),
+	runImport: (object: string, fileName: string, table: Table, mapping: ColumnMap_Deserialize[], identifier: string | null) => typedError<ImportReport, AppError>(__TAURI_INVOKE("run_import", { object, fileName, table, mapping, identifier })),
 	/**  A view's records — its filters, sorts and visible fields — as a CSV file where asked. */
-	exportView: (slug: string, object: string, viewName: string, query: Query_Deserialize, fields: string[], path: string) => typedError<ExportReport, AppError>(__TAURI_INVOKE("export_view", { slug, object, viewName, query, fields, path })),
-	listTransferJobs: (slug: string) => typedError<TransferJob[], AppError>(__TAURI_INVOKE("list_transfer_jobs", { slug })),
-	dashboardLayout: (slug: string, id: string) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("dashboard_layout", { slug, id })),
-	saveDashboardLayout: (slug: string, id: string, input: LayoutInput) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("save_dashboard_layout", { slug, id, input })),
+	exportView: (object: string, viewName: string, query: Query_Deserialize, fields: string[], path: string) => typedError<ExportReport, AppError>(__TAURI_INVOKE("export_view", { object, viewName, query, fields, path })),
+	listTransferJobs: () => typedError<TransferJob[], AppError>(__TAURI_INVOKE("list_transfer_jobs")),
+	dashboardLayout: (id: string) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("dashboard_layout", { id })),
+	saveDashboardLayout: (id: string, input: LayoutInput) => typedError<Layout_Serialize, AppError>(__TAURI_INVOKE("save_dashboard_layout", { id, input })),
 	/**  Twenty's "Duplicate dashboard": the record and its layout. */
-	duplicateDashboard: (slug: string, id: string) => typedError<Json, AppError>(__TAURI_INVOKE("duplicate_dashboard", { slug, id })),
+	duplicateDashboard: (id: string) => typedError<Json, AppError>(__TAURI_INVOKE("duplicate_dashboard", { id })),
 	/**  The categories and series of a chart. */
-	chartData: (slug: string, config: ChartConfig_Deserialize) => typedError<ChartData_Serialize, AppError>(__TAURI_INVOKE("chart_data", { slug, config })),
-	listWorkflowVersions: (slug: string, workflowId: string) => typedError<Version[], AppError>(__TAURI_INVOKE("list_workflow_versions", { slug, workflowId })),
+	chartData: (config: ChartConfig_Deserialize) => typedError<ChartData_Serialize, AppError>(__TAURI_INVOKE("chart_data", { config })),
+	listWorkflowVersions: (workflowId: string) => typedError<Version[], AppError>(__TAURI_INVOKE("list_workflow_versions", { workflowId })),
 	/**  The version the builder shows: the draft, else the live one (reading makes no version). */
-	workflowDraft: (slug: string, workflowId: string) => typedError<Version, AppError>(__TAURI_INVOKE("workflow_draft", { slug, workflowId })),
-	saveWorkflowDraft: (slug: string, workflowId: string, definition: Json) => typedError<Version, AppError>(__TAURI_INVOKE("save_workflow_draft", { slug, workflowId, definition })),
-	activateWorkflowVersion: (slug: string, versionId: string) => typedError<Version, AppError>(__TAURI_INVOKE("activate_workflow_version", { slug, versionId })),
-	deactivateWorkflowVersion: (slug: string, versionId: string) => typedError<Version, AppError>(__TAURI_INVOKE("deactivate_workflow_version", { slug, versionId })),
-	discardWorkflowDraft: (slug: string, versionId: string) => typedError<null, AppError>(__TAURI_INVOKE("discard_workflow_draft", { slug, versionId })),
-	useWorkflowVersionAsDraft: (slug: string, versionId: string) => typedError<Version, AppError>(__TAURI_INVOKE("use_workflow_version_as_draft", { slug, versionId })),
+	workflowDraft: (workflowId: string) => typedError<Version, AppError>(__TAURI_INVOKE("workflow_draft", { workflowId })),
+	saveWorkflowDraft: (workflowId: string, definition: Json) => typedError<Version, AppError>(__TAURI_INVOKE("save_workflow_draft", { workflowId, definition })),
+	activateWorkflowVersion: (versionId: string) => typedError<Version, AppError>(__TAURI_INVOKE("activate_workflow_version", { versionId })),
+	deactivateWorkflowVersion: (versionId: string) => typedError<Version, AppError>(__TAURI_INVOKE("deactivate_workflow_version", { versionId })),
+	discardWorkflowDraft: (versionId: string) => typedError<null, AppError>(__TAURI_INVOKE("discard_workflow_draft", { versionId })),
+	useWorkflowVersionAsDraft: (versionId: string) => typedError<Version, AppError>(__TAURI_INVOKE("use_workflow_version_as_draft", { versionId })),
 	/**  By hand: the active version on these records (the draft when `test`). The run ids. */
-	runWorkflow: (slug: string, workflowId: string, recordIds: string[], test: boolean) => typedError<string[], AppError>(__TAURI_INVOKE("run_workflow", { slug, workflowId, recordIds, test })),
-	workflowRunDetail: (slug: string, runId: string) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("workflow_run_detail", { slug, runId })),
-	answerWorkflowForm: (slug: string, runId: string, stepId: string, answers: Json) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("answer_workflow_form", { slug, runId, stepId, answers })),
-	retryWorkflowRun: (slug: string, runId: string) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("retry_workflow_run", { slug, runId })),
-	cancelWorkflowRun: (slug: string, runId: string) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("cancel_workflow_run", { slug, runId })),
+	runWorkflow: (workflowId: string, recordIds: string[], test: boolean) => typedError<string[], AppError>(__TAURI_INVOKE("run_workflow", { workflowId, recordIds, test })),
+	workflowRunDetail: (runId: string) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("workflow_run_detail", { runId })),
+	answerWorkflowForm: (runId: string, stepId: string, answers: Json) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("answer_workflow_form", { runId, stepId, answers })),
+	retryWorkflowRun: (runId: string) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("retry_workflow_run", { runId })),
+	cancelWorkflowRun: (runId: string) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("cancel_workflow_run", { runId })),
 	/**  The manual workflows for ⌘K (none) or a record's page (its object). */
-	listManualWorkflows: (slug: string, object: string | null) => typedError<ManualWorkflow[], AppError>(__TAURI_INVOKE("list_manual_workflows", { slug, object })),
+	listManualWorkflows: (object: string | null) => typedError<ManualWorkflow[], AppError>(__TAURI_INVOKE("list_manual_workflows", { object })),
 	/**  The code steps waiting for the window to run them (D-069). */
-	pendingWorkflowCode: (slug: string) => typedError<PendingCode[], AppError>(__TAURI_INVOKE("pending_workflow_code", { slug })),
+	pendingWorkflowCode: () => typedError<PendingCode[], AppError>(__TAURI_INVOKE("pending_workflow_code")),
 	/**  What the window's run of a code step gave: its output, or the error. */
-	answerWorkflowCode: (slug: string, runId: string, stepId: string, attempt: string, output: Json | null, error: string | null) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("answer_workflow_code", { slug, runId, stepId, attempt, output, error })),
-	listAssistantAgents: (slug: string) => typedError<AssistantAgent[], AppError>(__TAURI_INVOKE("list_assistant_agents", { slug })),
-	saveAssistantAgent: (slug: string, input: AssistantAgentInput_Deserialize) => typedError<AssistantAgent, AppError>(__TAURI_INVOKE("save_assistant_agent", { slug, input })),
-	deleteAssistantAgent: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_assistant_agent", { slug, id })),
+	answerWorkflowCode: (runId: string, stepId: string, attempt: string, output: Json | null, error: string | null) => typedError<RunDetail_Serialize, AppError>(__TAURI_INVOKE("answer_workflow_code", { runId, stepId, attempt, output, error })),
+	listAssistantAgents: () => typedError<AssistantAgent[], AppError>(__TAURI_INVOKE("list_assistant_agents")),
+	saveAssistantAgent: (input: AssistantAgentInput_Deserialize) => typedError<AssistantAgent, AppError>(__TAURI_INVOKE("save_assistant_agent", { input })),
+	deleteAssistantAgent: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_assistant_agent", { id })),
 	/**  The chats, newest first — all, or a record's (`record_object` + `record_id`). */
-	listChatThreads: (slug: string, recordObject: string | null, recordId: string | null) => typedError<ChatThread[], AppError>(__TAURI_INVOKE("list_chat_threads", { slug, recordObject, recordId })),
-	newChatThread: (slug: string, agentId: string | null, recordObject: string, recordId: string) => typedError<ChatThread, AppError>(__TAURI_INVOKE("new_chat_thread", { slug, agentId, recordObject, recordId })),
-	deleteChatThread: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_chat_thread", { slug, id })),
-	chatMessages: (slug: string, threadId: string) => typedError<ChatMessage[], AppError>(__TAURI_INVOKE("chat_messages", { slug, threadId })),
+	listChatThreads: (recordObject: string | null, recordId: string | null) => typedError<ChatThread[], AppError>(__TAURI_INVOKE("list_chat_threads", { recordObject, recordId })),
+	newChatThread: (agentId: string | null, recordObject: string, recordId: string) => typedError<ChatThread, AppError>(__TAURI_INVOKE("new_chat_thread", { agentId, recordObject, recordId })),
+	deleteChatThread: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_chat_thread", { id })),
+	chatMessages: (threadId: string) => typedError<ChatMessage[], AppError>(__TAURI_INVOKE("chat_messages", { threadId })),
 	/**  The owner asks in a chat: the thread after the agent's turn. */
-	askAssistant: (slug: string, threadId: string, text: string) => typedError<ChatMessage[], AppError>(__TAURI_INVOKE("ask_assistant", { slug, threadId, text })),
-	applyChatProposal: (slug: string, messageId: string) => typedError<ChatMessage, AppError>(__TAURI_INVOKE("apply_chat_proposal", { slug, messageId })),
-	dismissChatProposal: (slug: string, messageId: string) => typedError<ChatMessage, AppError>(__TAURI_INVOKE("dismiss_chat_proposal", { slug, messageId })),
+	askAssistant: (threadId: string, text: string) => typedError<ChatMessage[], AppError>(__TAURI_INVOKE("ask_assistant", { threadId, text })),
+	applyChatProposal: (messageId: string) => typedError<ChatMessage, AppError>(__TAURI_INVOKE("apply_chat_proposal", { messageId })),
+	dismissChatProposal: (messageId: string) => typedError<ChatMessage, AppError>(__TAURI_INVOKE("dismiss_chat_proposal", { messageId })),
 	apiStatus: () => typedError<ApiStatus, AppError>(__TAURI_INVOKE("api_status")),
 	setApiEnabled: (on: boolean) => typedError<ApiStatus, AppError>(__TAURI_INVOKE("set_api_enabled", { on })),
-	listApiKeys: (slug: string) => typedError<ApiKey_Serialize[], AppError>(__TAURI_INVOKE("list_api_keys", { slug })),
+	listApiKeys: () => typedError<ApiKey_Serialize[], AppError>(__TAURI_INVOKE("list_api_keys")),
 	/**  A new key (a Twenty key, or a Plane token with its description): shown this once. */
-	createApiKey: (slug: string, name: string, description: string, expiresDays: number | null) => typedError<NewApiKey_Serialize, AppError>(__TAURI_INVOKE("create_api_key", { slug, name, description, expiresDays })),
-	revokeApiKey: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("revoke_api_key", { slug, id })),
+	createApiKey: (name: string, description: string, expiresDays: number | null) => typedError<NewApiKey_Serialize, AppError>(__TAURI_INVOKE("create_api_key", { name, description, expiresDays })),
+	revokeApiKey: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("revoke_api_key", { id })),
 	/**  Twenty's webhooks (Workspace → CRM) or Plane's (Workspace → Projects). */
-	listWebhooks: (slug: string, format: HookFormat) => typedError<Webhook[], AppError>(__TAURI_INVOKE("list_webhooks", { slug, format })),
-	saveWebhook: (slug: string, input: WebhookInput_Deserialize) => typedError<Webhook, AppError>(__TAURI_INVOKE("save_webhook", { slug, input })),
+	listWebhooks: (format: HookFormat) => typedError<Webhook[], AppError>(__TAURI_INVOKE("list_webhooks", { format })),
+	saveWebhook: (input: WebhookInput_Deserialize) => typedError<Webhook, AppError>(__TAURI_INVOKE("save_webhook", { input })),
 	/**  A new secret for a webhook (Plane's "Re-generate key"): the old one stops at once. */
-	regenerateWebhookSecret: (slug: string, id: string) => typedError<Webhook, AppError>(__TAURI_INVOKE("regenerate_webhook_secret", { slug, id })),
-	deleteWebhook: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_webhook", { slug, id })),
-	webhookDeliveries: (slug: string, webhookId: string) => typedError<Delivery_Serialize[], AppError>(__TAURI_INVOKE("webhook_deliveries", { slug, webhookId })),
-	listPeople: (slug: string) => typedError<Person[], AppError>(__TAURI_INVOKE("list_people", { slug })),
-	listMeetingSpeakers: (slug: string, meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("list_meeting_speakers", { slug, meetingId })),
+	regenerateWebhookSecret: (id: string) => typedError<Webhook, AppError>(__TAURI_INVOKE("regenerate_webhook_secret", { id })),
+	deleteWebhook: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_webhook", { id })),
+	webhookDeliveries: (webhookId: string) => typedError<Delivery_Serialize[], AppError>(__TAURI_INVOKE("webhook_deliveries", { webhookId })),
+	listPeople: () => typedError<Person[], AppError>(__TAURI_INVOKE("list_people")),
+	listMeetingSpeakers: (meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("list_meeting_speakers", { meetingId })),
 	/**  Finds who spoke in a meeting that has a transcript; returns when done (about 20 s for an hour). */
-	findMeetingSpeakers: (slug: string, meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("find_meeting_speakers", { slug, meetingId })),
-	nameMeetingSpeaker: (slug: string, meetingId: string, speakerId: string, who: Who) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("name_meeting_speaker", { slug, meetingId, speakerId, who })),
+	findMeetingSpeakers: (meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("find_meeting_speakers", { meetingId })),
+	nameMeetingSpeaker: (meetingId: string, speakerId: string, who: Who) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("name_meeting_speaker", { meetingId, speakerId, who })),
 	/**  One line said by another of the meeting's voices (None: no one known). */
-	setLineSpeaker: (slug: string, meetingId: string, seq: number, speakerId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_line_speaker", { slug, meetingId, seq, speakerId })),
-	listVoiceMemory: (slug: string) => typedError<VoiceMemory_Serialize[], AppError>(__TAURI_INVOKE("list_voice_memory", { slug })),
+	setLineSpeaker: (meetingId: string, seq: number, speakerId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_line_speaker", { meetingId, seq, speakerId })),
+	listVoiceMemory: () => typedError<VoiceMemory_Serialize[], AppError>(__TAURI_INVOKE("list_voice_memory")),
 	/**  Forgets a person's voice (None = the owner's). */
-	forgetVoice: (slug: string, personId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("forget_voice", { slug, personId })),
-	listVocabulary: (slug: string) => typedError<Term[], AppError>(__TAURI_INVOKE("list_vocabulary", { slug })),
+	forgetVoice: (personId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("forget_voice", { personId })),
+	listVocabulary: () => typedError<Term[], AppError>(__TAURI_INVOKE("list_vocabulary")),
 	/**  Adds (no id) or updates a term by hand. */
-	saveVocabularyTerm: (slug: string, term: TermInput_Deserialize) => typedError<Term, AppError>(__TAURI_INVOKE("save_vocabulary_term", { slug, term })),
-	deleteVocabularyTerm: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_vocabulary_term", { slug, id })),
+	saveVocabularyTerm: (term: TermInput_Deserialize) => typedError<Term, AppError>(__TAURI_INVOKE("save_vocabulary_term", { term })),
+	deleteVocabularyTerm: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_vocabulary_term", { id })),
 	/**  What Whisper is told before the next transcription (the title is a placeholder). */
-	whisperPromptPreview: (slug: string) => typedError<string, AppError>(__TAURI_INVOKE("whisper_prompt_preview", { slug })),
+	whisperPromptPreview: () => typedError<string, AppError>(__TAURI_INVOKE("whisper_prompt_preview")),
 	/**  Undoes the vocabulary's correction of one transcript line. */
-	restoreTranscriptSegment: (slug: string, meetingId: string, seq: number) => typedError<null, AppError>(__TAURI_INVOKE("restore_transcript_segment", { slug, meetingId, seq })),
+	restoreTranscriptSegment: (meetingId: string, seq: number) => typedError<null, AppError>(__TAURI_INVOKE("restore_transcript_segment", { meetingId, seq })),
 	/**  Adds (no id) or updates a remembered person. */
-	savePerson: (slug: string, person: PersonInput_Deserialize) => typedError<Person, AppError>(__TAURI_INVOKE("save_person", { slug, person })),
-	deletePerson: (slug: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_person", { slug, id })),
+	savePerson: (person: PersonInput_Deserialize) => typedError<Person, AppError>(__TAURI_INVOKE("save_person", { person })),
+	deletePerson: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_person", { id })),
 	/**  `other` becomes another spelling of `keep`. */
-	mergePeople: (slug: string, keep: string, other: string) => typedError<Person, AppError>(__TAURI_INVOKE("merge_people", { slug, keep, other })),
+	mergePeople: (keep: string, other: string) => typedError<Person, AppError>(__TAURI_INVOKE("merge_people", { keep, other })),
 	getBackupStatus: () => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("get_backup_status")),
 	/**  `None` turns daily backups off. */
 	setBackupFolder: (folder: string | null) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("set_backup_folder", { folder })),
@@ -630,11 +630,11 @@ export const commands = {
 	listMinutesVersions: (meetingId: string) => typedError<MinutesVersion[], AppError>(__TAURI_INVOKE("list_minutes_versions", { meetingId })),
 	restoreMinutesVersion: (meetingId: string, versionId: string) => typedError<Minutes_Serialize, AppError>(__TAURI_INVOKE("restore_minutes_version", { meetingId, versionId })),
 	/**  Corrects one transcript line (the next summary run reads it). */
-	updateTranscriptSegment: (slug: string, meetingId: string, seq: number, text: string) => typedError<null, AppError>(__TAURI_INVOKE("update_transcript_segment", { slug, meetingId, seq, text })),
-	setMeetingNotes: (slug: string, meetingId: string, notes: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_notes", { slug, meetingId, notes })),
-	renameMeeting: (slug: string, meetingId: string, title: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("rename_meeting", { slug, meetingId, title })),
+	updateTranscriptSegment: (meetingId: string, seq: number, text: string) => typedError<null, AppError>(__TAURI_INVOKE("update_transcript_segment", { meetingId, seq, text })),
+	setMeetingNotes: (meetingId: string, notes: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_notes", { meetingId, notes })),
+	renameMeeting: (meetingId: string, title: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("rename_meeting", { meetingId, title })),
 	/**  Recording to the Trash; transcript, summary and export rows deleted (exported files stay). */
-	deleteMeeting: (slug: string, meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_meeting", { slug, meetingId })),
+	deleteMeeting: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_meeting", { meetingId })),
 	recorderStatus: () => typedError<RecorderStatus_Serialize, AppError>(__TAURI_INVOKE("recorder_status")),
 	/**
 	 *  `live`: transcribe and translate as people speak (D-041), the way `direction` says; the
@@ -668,17 +668,17 @@ export const commands = {
 	requestMicrophonePermission: () => typedError<PermissionState, AppError>(__TAURI_INVOKE("request_microphone_permission")),
 	/**  Opens System Settings at Microphone or at Screen & System Audio Recording. */
 	openPrivacySettings: (systemAudio: boolean) => typedError<null, AppError>(__TAURI_INVOKE("open_privacy_settings", { systemAudio })),
-	listMeetings: (slug: string) => typedError<Meeting_Serialize[], AppError>(__TAURI_INVOKE("list_meetings", { slug })),
-	getMeeting: (slug: string, id: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("get_meeting", { slug, id })),
-	getTranscript: (slug: string, meetingId: string) => typedError<TranscriptSegment_Serialize[], AppError>(__TAURI_INVOKE("get_transcript", { slug, meetingId })),
+	listMeetings: () => typedError<Meeting_Serialize[], AppError>(__TAURI_INVOKE("list_meetings")),
+	getMeeting: (id: string) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("get_meeting", { id })),
+	getTranscript: (meetingId: string) => typedError<TranscriptSegment_Serialize[], AppError>(__TAURI_INVOKE("get_transcript", { meetingId })),
 	/**  The recording's peaks for the player (cached beside the recording after the first call). */
-	getWaveform: (slug: string, meetingId: string) => typedError<Waveform, AppError>(__TAURI_INVOKE("get_waveform", { slug, meetingId })),
+	getWaveform: (meetingId: string) => typedError<Waveform, AppError>(__TAURI_INVOKE("get_waveform", { meetingId })),
 	/**  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary. */
-	setMeetingFormat: (slug: string, meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { slug, meetingId, format, presenter })),
+	setMeetingFormat: (meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { meetingId, format, presenter })),
 	/**  Copies the audio into the workspace, creates the meeting and starts transcription. */
-	importAudio: (slug: string, path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, tagId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { slug, path, title, language, meetingTypeId, presentation, presenter, tagId })),
+	importAudio: (path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, tagId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { path, title, language, meetingTypeId, presentation, presenter, tagId })),
 	/**  Re-runs transcription (after a failure or cancel, or to retry with another model). */
-	transcribeMeeting: (slug: string, meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("transcribe_meeting", { slug, meetingId })),
+	transcribeMeeting: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("transcribe_meeting", { meetingId })),
 	cancelTranscription: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_transcription", { meetingId })),
 	listWorkspaces: () => typedError<Workspace_Serialize[], AppError>(__TAURI_INVOKE("list_workspaces")),
 	getCurrentWorkspace: () => typedError<Workspace_Serialize | null, AppError>(__TAURI_INVOKE("get_current_workspace")),

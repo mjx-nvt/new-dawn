@@ -8,12 +8,12 @@ const key = (slug: string) => ["vocabulary", slug] as const;
 const promptKey = (slug: string) => ["whisper-prompt", slug] as const;
 
 export function useVocabulary(slug: string) {
-  return useQuery({ queryKey: key(slug), queryFn: () => unwrap(commands.listVocabulary(slug)), enabled: !!slug });
+  return useQuery({ queryKey: key(slug), queryFn: () => unwrap(commands.listVocabulary()), enabled: !!slug });
 }
 
 /** What Whisper is told before the next transcription. */
 export function useWhisperPrompt(slug: string) {
-  return useQuery({ queryKey: promptKey(slug), queryFn: () => unwrap(commands.whisperPromptPreview(slug)), enabled: !!slug });
+  return useQuery({ queryKey: promptKey(slug), queryFn: () => unwrap(commands.whisperPromptPreview()), enabled: !!slug });
 }
 
 function useRefresh(slug: string) {
@@ -26,10 +26,10 @@ function useRefresh(slug: string) {
 
 export function useSaveTerm(slug: string) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (term: TermInput) => unwrap(commands.saveVocabularyTerm(slug, term)), onSettled: refresh });
+  return useMutation({ mutationFn: (term: TermInput) => unwrap(commands.saveVocabularyTerm(term)), onSettled: refresh });
 }
 
 export function useDeleteTerm(slug: string) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteVocabularyTerm(slug, id)), onSettled: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteVocabularyTerm(id)), onSettled: refresh });
 }

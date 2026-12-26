@@ -1,35 +1,35 @@
 use tauri::{AppHandle, State};
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::{WorkspaceHub, LIBRARY_SLUG};
 use crate::modules::crm::{self, Commitment, CommitmentStatus, PersonCard, PersonDossier};
 use crate::modules::crm_agent::{self, CrmProposal};
 
 /// The CRM agent's proposals waiting for the owner — all, or those about one record (D-072).
 #[tauri::command]
 #[specta::specta]
-pub async fn list_crm_proposals(hub: State<'_, WorkspaceHub>, slug: String, about: Option<String>) -> Result<Vec<CrmProposal>, AppError> {
-    Ok(crm_agent::waiting(&hub.pool(&slug)?, about.as_deref()).await?)
+pub async fn list_crm_proposals(hub: State<'_, WorkspaceHub>, about: Option<String>) -> Result<Vec<CrmProposal>, AppError> {
+    Ok(crm_agent::waiting(&hub.pool(LIBRARY_SLUG)?, about.as_deref()).await?)
 }
 
 /// Writes a proposal into the CRM, as the agent (once).
 #[tauri::command]
 #[specta::specta]
-pub async fn apply_crm_proposal(hub: State<'_, WorkspaceHub>, slug: String, id: String) -> Result<CrmProposal, AppError> {
-    Ok(crm_agent::apply(&hub.pool(&slug)?, &id).await?)
+pub async fn apply_crm_proposal(hub: State<'_, WorkspaceHub>, id: String) -> Result<CrmProposal, AppError> {
+    Ok(crm_agent::apply(&hub.pool(LIBRARY_SLUG)?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn dismiss_crm_proposal(hub: State<'_, WorkspaceHub>, slug: String, id: String) -> Result<CrmProposal, AppError> {
-    Ok(crm_agent::dismiss(&hub.pool(&slug)?, &id).await?)
+pub async fn dismiss_crm_proposal(hub: State<'_, WorkspaceHub>, id: String) -> Result<CrmProposal, AppError> {
+    Ok(crm_agent::dismiss(&hub.pool(LIBRARY_SLUG)?, &id).await?)
 }
 
 /// A meeting's ⋯ → Find CRM proposals: reads its summary now. How many it proposed.
 #[tauri::command]
 #[specta::specta]
-pub async fn find_crm_proposals(app: AppHandle, slug: String, meeting_id: String) -> Result<u32, AppError> {
-    Ok(crm_agent::propose(&app, &slug, &meeting_id, true).await?)
+pub async fn find_crm_proposals(app: AppHandle, meeting_id: String) -> Result<u32, AppError> {
+    Ok(crm_agent::propose(&app, LIBRARY_SLUG, &meeting_id, true).await?)
 }
 
 /// The People page: everyone in the people memory, with last contact and commitments.
@@ -37,9 +37,8 @@ pub async fn find_crm_proposals(app: AppHandle, slug: String, meeting_id: String
 #[specta::specta]
 pub async fn list_people_cards(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<PersonCard>, AppError> {
-    Ok(crm::people(&hub, &slug).await?)
+    Ok(crm::people(&hub, LIBRARY_SLUG).await?)
 }
 
 /// Confirmed commitments of someone the people memory doesn't know (an organisation, a name).
@@ -47,9 +46,8 @@ pub async fn list_people_cards(
 #[specta::specta]
 pub async fn list_unlinked_commitments(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<Commitment>, AppError> {
-    Ok(crm::unlinked(&hub.pool(&slug)?).await?)
+    Ok(crm::unlinked(&hub.pool(LIBRARY_SLUG)?).await?)
 }
 
 /// The newest dismissed, for Undo.
@@ -57,9 +55,8 @@ pub async fn list_unlinked_commitments(
 #[specta::specta]
 pub async fn list_dismissed_commitments(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<Commitment>, AppError> {
-    Ok(crm::dismissed(&hub.pool(&slug)?).await?)
+    Ok(crm::dismissed(&hub.pool(LIBRARY_SLUG)?).await?)
 }
 
 /// Commitments from new summaries, waiting for the owner.
@@ -67,9 +64,8 @@ pub async fn list_dismissed_commitments(
 #[specta::specta]
 pub async fn list_waiting_commitments(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<Commitment>, AppError> {
-    Ok(crm::waiting(&hub.pool(&slug)?).await?)
+    Ok(crm::waiting(&hub.pool(LIBRARY_SLUG)?).await?)
 }
 
 /// A person's page: meetings, commitments, notes.
@@ -77,10 +73,9 @@ pub async fn list_waiting_commitments(
 #[specta::specta]
 pub async fn get_person(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     id: String,
 ) -> Result<PersonDossier, AppError> {
-    Ok(crm::dossier(&hub.pool(&slug)?, &id).await?)
+    Ok(crm::dossier(&hub.pool(LIBRARY_SLUG)?, &id).await?)
 }
 
 /// Confirm, kept, dropped or dismissed.
@@ -88,11 +83,10 @@ pub async fn get_person(
 #[specta::specta]
 pub async fn set_commitment_status(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     id: String,
     status: CommitmentStatus,
 ) -> Result<Commitment, AppError> {
-    Ok(crm::set_status(&hub.pool(&slug)?, &id, status).await?)
+    Ok(crm::set_status(&hub.pool(LIBRARY_SLUG)?, &id, status).await?)
 }
 
 /// "Look through earlier meetings": their others' action items become commitments to confirm.
@@ -100,18 +94,16 @@ pub async fn set_commitment_status(
 #[specta::specta]
 pub async fn collect_commitments(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<u32, AppError> {
-    Ok(crm::collect(&hub, &slug).await?)
+    Ok(crm::collect(&hub, LIBRARY_SLUG).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn set_person_notes(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     id: String,
     notes: String,
 ) -> Result<(), AppError> {
-    Ok(crm::set_notes(&hub.pool(&slug)?, &id, &notes).await?)
+    Ok(crm::set_notes(&hub.pool(LIBRARY_SLUG)?, &id, &notes).await?)
 }

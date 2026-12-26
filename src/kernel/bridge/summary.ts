@@ -33,7 +33,7 @@ const keys = {
 export function useSummary(slug: string | undefined, meetingId: string) {
   return useQuery({
     queryKey: keys.summary(slug ?? "", meetingId),
-    queryFn: () => unwrap(commands.getSummary(slug ?? "", meetingId)),
+    queryFn: () => unwrap(commands.getSummary(meetingId)),
     enabled: !!slug,
   });
 }
@@ -94,8 +94,8 @@ export function useSummarySync() {
 export function useSummarise() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ slug, meetingId, deep, keepEdits }: { slug: string; meetingId: string; deep: boolean; keepEdits: boolean }) =>
-      unwrap(commands.summariseMeeting(slug, meetingId, deep, keepEdits)),
+    mutationFn: ({ meetingId, deep, keepEdits }: { slug: string; meetingId: string; deep: boolean; keepEdits: boolean }) =>
+      unwrap(commands.summariseMeeting(meetingId, deep, keepEdits)),
     onSuccess: (_, { meetingId }) => queryClient.setQueryData(keys.error(meetingId), null),
   });
 }
@@ -108,7 +108,7 @@ export function useUpdateSection(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ index, markdown }: { index: number; markdown: string }) =>
-      unwrap(commands.updateSummarySection(slug, meetingId, index, markdown)),
+      unwrap(commands.updateSummarySection(meetingId, index, markdown)),
     onSuccess: (view) => {
       queryClient.setQueryData(keys.summary(slug, meetingId), view);
       invalidateTasks(queryClient, slug); // a tick here ticks the item's task too
@@ -120,7 +120,7 @@ export function useUpdateSection(slug: string, meetingId: string) {
 export function useConfirmNames(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (decisions: NameDecision[]) => unwrap(commands.confirmNames(slug, meetingId, decisions)),
+    mutationFn: (decisions: NameDecision[]) => unwrap(commands.confirmNames(meetingId, decisions)),
     onSuccess: (view) => {
       queryClient.setQueryData(keys.summary(slug, meetingId), view);
       void queryClient.invalidateQueries({ queryKey: ["people", slug] });
@@ -132,7 +132,7 @@ export function useConfirmNames(slug: string, meetingId: string) {
 export function useDismissNames(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(commands.dismissNames(slug, meetingId)),
+    mutationFn: () => unwrap(commands.dismissNames(meetingId)),
     onSuccess: (view) => queryClient.setQueryData(keys.summary(slug, meetingId), view),
   });
 }
@@ -142,7 +142,7 @@ export function useDismissNames(slug: string, meetingId: string) {
 export function useApplyCorrections(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (text: string) => unwrap(commands.applyCorrections(slug, meetingId, text)),
+    mutationFn: (text: string) => unwrap(commands.applyCorrections(meetingId, text)),
     onSuccess: (outcome) => {
       if (outcome.view) queryClient.setQueryData(keys.summary(slug, meetingId), outcome.view);
       for (const key of [["transcript", slug, meetingId], ["people", slug], ["vocabulary", slug], ["whisper-prompt", slug], ["agents", slug], ["meeting-search"]]) {
@@ -157,7 +157,7 @@ export function useApplyCorrections(slug: string, meetingId: string) {
 export function useRewriteEmail(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(commands.rewriteEmail(slug, meetingId)),
+    mutationFn: () => unwrap(commands.rewriteEmail(meetingId)),
     onSuccess: (view) => queryClient.setQueryData(keys.summary(slug, meetingId), view),
   });
 }
@@ -167,7 +167,7 @@ export function useRewriteEmail(slug: string, meetingId: string) {
 export function useSummaryTranslation(slug: string, meetingId: string, lang: SummaryLang | undefined, version: string) {
   return useQuery({
     queryKey: ["summary-translation", slug, meetingId, lang, version],
-    queryFn: () => unwrap(commands.getSummaryTranslation(slug, meetingId, lang ?? "vi")),
+    queryFn: () => unwrap(commands.getSummaryTranslation(meetingId, lang ?? "vi")),
     enabled: !!lang,
   });
 }
@@ -175,20 +175,20 @@ export function useSummaryTranslation(slug: string, meetingId: string, lang: Sum
 export function useTranslateSummary(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (lang: SummaryLang) => unwrap(commands.translateSummary(slug, meetingId, lang)),
+    mutationFn: (lang: SummaryLang) => unwrap(commands.translateSummary(meetingId, lang)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["summary-translation", slug, meetingId] }),
   });
 }
 
 export function useCopyEmail() {
   return useMutation({
-    mutationFn: ({ slug, meetingId }: { slug: string; meetingId: string }) => unwrap(commands.copySummaryEmail(slug, meetingId)),
+    mutationFn: ({ meetingId }: { slug: string; meetingId: string }) => unwrap(commands.copySummaryEmail(meetingId)),
   });
 }
 
 export function useOpenInMail() {
   return useMutation({
-    mutationFn: ({ slug, meetingId }: { slug: string; meetingId: string }) => unwrap(commands.openSummaryInMail(slug, meetingId)),
+    mutationFn: ({ meetingId }: { slug: string; meetingId: string }) => unwrap(commands.openSummaryInMail(meetingId)),
   });
 }
 

@@ -1,22 +1,22 @@
 use tauri::AppHandle;
 
+use crate::kernel::hub::LIBRARY_SLUG;
 use crate::error::AppError;
 use crate::kernel::brand::tokens::{self, BrandPatch, BrandView};
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_brand(app: AppHandle, slug: String) -> Result<BrandView, AppError> {
-    Ok(tokens::get(&app, &slug).await?)
+pub async fn get_brand(app: AppHandle) -> Result<BrandView, AppError> {
+    Ok(tokens::get(&app, LIBRARY_SLUG).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn update_brand(
     app: AppHandle,
-    slug: String,
     patch: BrandPatch,
 ) -> Result<BrandView, AppError> {
-    Ok(tokens::update(&app, &slug, patch).await?)
+    Ok(tokens::update(&app, LIBRARY_SLUG, patch).await?)
 }
 
 /// A picked SVG/PNG becomes the logo (`on_dark`: the variant for dark backgrounds); `None` clears.
@@ -24,17 +24,16 @@ pub async fn update_brand(
 #[specta::specta]
 pub async fn set_brand_logo(
     app: AppHandle,
-    slug: String,
     path: Option<String>,
     on_dark: bool,
 ) -> Result<BrandView, AppError> {
-    Ok(tokens::set_logo(&app, &slug, path.as_deref(), on_dark).await?)
+    Ok(tokens::set_logo(&app, LIBRARY_SLUG, path.as_deref(), on_dark).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn reset_brand(app: AppHandle, slug: String) -> Result<BrandView, AppError> {
-    Ok(tokens::reset(&app, &slug).await?)
+pub async fn reset_brand(app: AppHandle) -> Result<BrandView, AppError> {
+    Ok(tokens::reset(&app, LIBRARY_SLUG).await?)
 }
 
 /// The English slogan in Vietnamese, by the Translation agent (the UI saves it).
@@ -42,8 +41,7 @@ pub async fn reset_brand(app: AppHandle, slug: String) -> Result<BrandView, AppE
 #[specta::specta]
 pub async fn translate_slogan(
     app: AppHandle,
-    slug: String,
     text: String,
 ) -> Result<String, AppError> {
-    Ok(crate::modules::brand::translate_slogan(&app, &slug, &text).await?)
+    Ok(crate::modules::brand::translate_slogan(&app, LIBRARY_SLUG, &text).await?)
 }

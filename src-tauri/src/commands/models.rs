@@ -1,7 +1,7 @@
 use tauri::{AppHandle, State};
 
 use crate::kernel::ai::whisper::{self, WhisperEngine};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::{WorkspaceHub, LIBRARY_SLUG};
 
 use crate::error::AppError;
 use crate::kernel::ai::models::{self, ModelInfo, ModelStore, SpeechChoice, SpeechJob};
@@ -114,9 +114,8 @@ pub fn run_ai_job_now(queue: State<'_, AiQueue>, id: String) -> Result<(), AppEr
 #[specta::specta]
 pub async fn list_model_checks(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<ModelCheck>, AppError> {
-    Ok(model_check::list(&hub.pool(&slug)?).await?)
+    Ok(model_check::list(&hub.pool(LIBRARY_SLUG)?).await?)
 }
 
 /// Tries `candidate` (a Whisper catalogue id or an Ollama model) on the reference meetings.
@@ -124,17 +123,16 @@ pub async fn list_model_checks(
 #[specta::specta]
 pub async fn start_model_check(
     app: AppHandle,
-    slug: String,
     kind: CheckKind,
     candidate: String,
 ) -> Result<ModelCheck, AppError> {
-    Ok(model_check::start(&app, &slug, kind, &candidate).await?)
+    Ok(model_check::start(&app, LIBRARY_SLUG, kind, &candidate).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn cancel_model_check(app: AppHandle, slug: String, id: String) -> Result<(), AppError> {
-    Ok(model_check::cancel(&app, &slug, &id).await?)
+pub async fn cancel_model_check(app: AppHandle, id: String) -> Result<(), AppError> {
+    Ok(model_check::cancel(&app, LIBRARY_SLUG, &id).await?)
 }
 
 /// The owner's choice on one blind pair.
@@ -142,21 +140,19 @@ pub async fn cancel_model_check(app: AppHandle, slug: String, id: String) -> Res
 #[specta::specta]
 pub async fn pick_model_check(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     id: String,
     pair_id: String,
     pick: Pick,
 ) -> Result<ModelCheck, AppError> {
-    Ok(model_check::pick(&hub.pool(&slug)?, &id, &pair_id, pick).await?)
+    Ok(model_check::pick(&hub.pool(LIBRARY_SLUG)?, &id, &pair_id, pick).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_references(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<Reference>, AppError> {
-    Ok(model_check::references(&hub.pool(&slug)?).await?)
+    Ok(model_check::references(&hub.pool(LIBRARY_SLUG)?).await?)
 }
 
 /// Marks a meeting as a reference for the model check, or not.
@@ -164,9 +160,8 @@ pub async fn list_references(
 #[specta::specta]
 pub async fn set_meeting_reference(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     meeting_id: String,
     on: bool,
 ) -> Result<(), AppError> {
-    Ok(model_check::set_reference(&hub.pool(&slug)?, &meeting_id, on).await?)
+    Ok(model_check::set_reference(&hub.pool(LIBRARY_SLUG)?, &meeting_id, on).await?)
 }

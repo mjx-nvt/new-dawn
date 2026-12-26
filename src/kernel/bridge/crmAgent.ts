@@ -10,7 +10,7 @@ export type { CrmProposalKind };
 export function useCrmProposals(slug: string | undefined, about?: string | null) {
   return useQuery({
     queryKey: ["crm-proposals", slug ?? "", about ?? ""],
-    queryFn: () => unwrap(commands.listCrmProposals(slug ?? "", about ?? null)),
+    queryFn: () => unwrap(commands.listCrmProposals(about ?? null)),
     enabled: !!slug,
     refetchInterval: 60_000,
   });
@@ -27,16 +27,16 @@ function useRefresh(slug: string | undefined) {
 
 export function useApplyCrmProposal(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.applyCrmProposal(slug ?? "", id)), onSettled: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.applyCrmProposal(id)), onSettled: refresh });
 }
 
 export function useDismissCrmProposal(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.dismissCrmProposal(slug ?? "", id)), onSettled: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.dismissCrmProposal(id)), onSettled: refresh });
 }
 
 /** A meeting's ⋯ → Find CRM proposals: reads its summary now; how many it proposed. */
 export function useFindCrmProposals(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (meetingId: string) => unwrap(commands.findCrmProposals(slug ?? "", meetingId)), onSuccess: refresh });
+  return useMutation({ mutationFn: (meetingId: string) => unwrap(commands.findCrmProposals(meetingId)), onSuccess: refresh });
 }

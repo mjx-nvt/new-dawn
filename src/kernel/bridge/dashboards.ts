@@ -7,13 +7,13 @@ export type { Axis, ChartConfig, ChartData, Measure };
 /** Dashboards (D-067, 0.10.10): a dashboard's own layout, its copy, and the chart query. */
 
 export function useDashboardLayout(slug: string | undefined, id: string | undefined) {
-  return useQuery({ queryKey: ["dashboard-layout", slug ?? "", id ?? ""], queryFn: () => unwrap(commands.dashboardLayout(slug ?? "", id ?? "")), enabled: !!slug && !!id });
+  return useQuery({ queryKey: ["dashboard-layout", slug ?? "", id ?? ""], queryFn: () => unwrap(commands.dashboardLayout(id ?? "")), enabled: !!slug && !!id });
 }
 
 export function useSaveDashboardLayout(slug: string | undefined, id: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: LayoutInput) => unwrap(commands.saveDashboardLayout(slug ?? "", id ?? "", input)),
+    mutationFn: (input: LayoutInput) => unwrap(commands.saveDashboardLayout(id ?? "", input)),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["dashboard-layout", slug ?? "", id ?? ""] }),
   });
 }
@@ -21,7 +21,7 @@ export function useSaveDashboardLayout(slug: string | undefined, id: string | un
 export function useDuplicateDashboard(slug: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => unwrap(commands.duplicateDashboard(slug ?? "", id)),
+    mutationFn: (id: string) => unwrap(commands.duplicateDashboard(id)),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["records", slug ?? "", "dashboard"] }),
   });
 }
@@ -31,7 +31,7 @@ export function useDuplicateDashboard(slug: string | undefined) {
 export function useChartData(slug: string | undefined, config: ChartConfig | null) {
   return useQuery({
     queryKey: ["records", slug ?? "", config?.source ?? "", "chart", config],
-    queryFn: () => unwrap(commands.chartData(slug ?? "", config as ChartConfig)),
+    queryFn: () => unwrap(commands.chartData(config as ChartConfig)),
     enabled: !!slug && !!config,
     placeholderData: (previous) => previous,
   });

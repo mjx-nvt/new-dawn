@@ -48,7 +48,7 @@ const referencesKey = (slug: string | undefined) => ["references", slug] as cons
 export function useModelChecks(slug: string | undefined) {
   return useQuery({
     queryKey: checksKey(slug),
-    queryFn: () => unwrap(commands.listModelChecks(slug ?? "")),
+    queryFn: () => unwrap(commands.listModelChecks()),
     enabled: !!slug,
     refetchInterval: (query) =>
       query.state.data?.some((c) => c.status === "waiting" || c.status === "running") ? 3000 : false,
@@ -58,19 +58,19 @@ export function useModelChecks(slug: string | undefined) {
 export function useStartModelCheck(slug: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (v: { kind: CheckKind; candidate: string }) => unwrap(commands.startModelCheck(slug ?? "", v.kind, v.candidate)),
+    mutationFn: (v: { kind: CheckKind; candidate: string }) => unwrap(commands.startModelCheck(v.kind, v.candidate)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: checksKey(slug) }),
   });
 }
 
-export function cancelModelCheck(slug: string, id: string): Promise<null> {
-  return unwrap(commands.cancelModelCheck(slug, id));
+export function cancelModelCheck(_slug: string, id: string): Promise<null> {
+  return unwrap(commands.cancelModelCheck(id));
 }
 
 export function usePickModelCheck(slug: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; pairId: string; pick: Pick }) => unwrap(commands.pickModelCheck(slug ?? "", v.id, v.pairId, v.pick)),
+    mutationFn: (v: { id: string; pairId: string; pick: Pick }) => unwrap(commands.pickModelCheck(v.id, v.pairId, v.pick)),
     onSuccess: (check) =>
       queryClient.setQueryData<ModelCheck[]>(checksKey(slug), (all) => all?.map((c) => (c.id === check.id ? check : c))),
   });
@@ -78,13 +78,13 @@ export function usePickModelCheck(slug: string | undefined) {
 
 /** The meetings marked as references (their transcript and summary are the gold). */
 export function useReferences(slug: string | undefined) {
-  return useQuery({ queryKey: referencesKey(slug), queryFn: () => unwrap(commands.listReferences(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: referencesKey(slug), queryFn: () => unwrap(commands.listReferences()), enabled: !!slug });
 }
 
 export function useSetMeetingReference(slug: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (v: { meetingId: string; on: boolean }) => unwrap(commands.setMeetingReference(slug ?? "", v.meetingId, v.on)),
+    mutationFn: (v: { meetingId: string; on: boolean }) => unwrap(commands.setMeetingReference(v.meetingId, v.on)),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: referencesKey(slug) });
       void queryClient.invalidateQueries({ queryKey: ["meetings", slug] });

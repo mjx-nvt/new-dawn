@@ -21,11 +21,11 @@ export function useSetRetentionDays() {
 }
 
 export function useCompressRecordings() {
-  return useStorageMutation((slug: string) => unwrap(commands.compressRecordings(slug)));
+  return useStorageMutation((_slug: string) => unwrap(commands.compressRecordings()));
 }
 
 export function useTrashOldRecordings() {
-  return useStorageMutation(({ slug, days }: { slug: string; days: number }) => unwrap(commands.trashOldRecordings(slug, days)));
+  return useStorageMutation(({ days }: { slug: string; days: number }) => unwrap(commands.trashOldRecordings(days)));
 }
 
 export function formatBytes(bytes: number | null): string {

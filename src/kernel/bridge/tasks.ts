@@ -25,7 +25,7 @@ export function invalidateTasks(queryClient: QueryClient, slug: string) {
 export function useTasks(slug: string | undefined) {
   return useQuery({
     queryKey: keys.tasks(slug ?? ""),
-    queryFn: () => unwrap(commands.listTasks(slug ?? "")),
+    queryFn: () => unwrap(commands.listTasks()),
     enabled: !!slug,
     refetchInterval: EVERY_MINUTE,
     // A new list each time, so the page redraws and "Today" / "Yesterday" follow the clock even
@@ -38,7 +38,7 @@ export function useTasks(slug: string | undefined) {
 export function useOpenTaskCount(slug: string | undefined) {
   return useQuery({
     queryKey: keys.count(slug ?? ""),
-    queryFn: () => unwrap(commands.openTaskCount(slug ?? "")),
+    queryFn: () => unwrap(commands.openTaskCount()),
     enabled: !!slug,
     refetchInterval: EVERY_MINUTE,
   });
@@ -48,7 +48,7 @@ export function useOpenTaskCount(slug: string | undefined) {
 export function useAddTask(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (title: string) => unwrap(commands.addTask(slug, title)),
+    mutationFn: (title: string) => unwrap(commands.addTask(title)),
     onSettled: () => invalidateTasks(queryClient, slug),
   });
 }
@@ -59,7 +59,7 @@ export function useAddTask(slug: string) {
 export function useUpdateTask(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: TaskPatch }) => unwrap(commands.updateTask(slug, id, patch)),
+    mutationFn: ({ id, patch }: { id: string; patch: TaskPatch }) => unwrap(commands.updateTask(id, patch)),
     onSettled: (_task, _error, { patch }) => {
       void queryClient.invalidateQueries({ queryKey: keys.count(slug) });
       const refresh = () => void queryClient.invalidateQueries({ queryKey: keys.tasks(slug) });
@@ -73,7 +73,7 @@ export function useUpdateTask(slug: string) {
 export function useDeleteTask(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => unwrap(commands.deleteTask(slug, id)),
+    mutationFn: (id: string) => unwrap(commands.deleteTask(id)),
     onSettled: () => invalidateTasks(queryClient, slug),
   });
 }
@@ -82,7 +82,7 @@ export function useDeleteTask(slug: string) {
 export function useAddActionItemToTasks(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (index: number) => unwrap(commands.addActionItemToTasks(slug, meetingId, index)),
+    mutationFn: (index: number) => unwrap(commands.addActionItemToTasks(meetingId, index)),
     onSuccess: (view) => queryClient.setQueryData(["summary", slug, meetingId], view),
     onSettled: () => invalidateTasks(queryClient, slug),
   });

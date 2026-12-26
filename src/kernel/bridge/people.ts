@@ -8,13 +8,13 @@ export type { AttendeeEdit, Person, PersonInput };
 const key = (slug: string) => ["people", slug] as const;
 
 export function usePeople(slug: string) {
-  return useQuery({ queryKey: key(slug), queryFn: () => unwrap(commands.listPeople(slug)), enabled: !!slug });
+  return useQuery({ queryKey: key(slug), queryFn: () => unwrap(commands.listPeople()), enabled: !!slug });
 }
 
 export function useSavePerson(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (person: PersonInput) => unwrap(commands.savePerson(slug, person)),
+    mutationFn: (person: PersonInput) => unwrap(commands.savePerson(person)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key(slug) }),
   });
 }
@@ -22,7 +22,7 @@ export function useSavePerson(slug: string) {
 export function useDeletePerson(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => unwrap(commands.deletePerson(slug, id)),
+    mutationFn: (id: string) => unwrap(commands.deletePerson(id)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key(slug) }),
   });
 }
@@ -31,7 +31,7 @@ export function useDeletePerson(slug: string) {
 export function useMergePeople(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (v: { keep: string; other: string }) => unwrap(commands.mergePeople(slug, v.keep, v.other)),
+    mutationFn: (v: { keep: string; other: string }) => unwrap(commands.mergePeople(v.keep, v.other)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key(slug) }),
   });
 }
@@ -41,7 +41,7 @@ export function useUpdateAttendees(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: { attendees: AttendeeEdit[]; remember: boolean }) =>
-      unwrap(commands.updateAttendees(slug, meetingId, v.attendees, v.remember)),
+      unwrap(commands.updateAttendees(meetingId, v.attendees, v.remember)),
     onSuccess: (view) => {
       queryClient.setQueryData(["summary", slug, meetingId], view);
       void queryClient.invalidateQueries({ queryKey: key(slug) });

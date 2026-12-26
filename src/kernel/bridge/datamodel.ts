@@ -15,42 +15,42 @@ function useRefresh(slug: string | undefined) {
 
 export function useCreateObject(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (input: ObjectInput) => unwrap(commands.createObject(slug ?? "", input)), onSuccess: refresh });
+  return useMutation({ mutationFn: (input: ObjectInput) => unwrap(commands.createObject(input)), onSuccess: refresh });
 }
 
 export function useUpdateObject(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: ObjectPatch }) => unwrap(commands.updateObject(slug ?? "", id, patch)), onSuccess: refresh });
+  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: ObjectPatch }) => unwrap(commands.updateObject(id, patch)), onSuccess: refresh });
 }
 
 export function useSetObjectActive(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => unwrap(commands.setObjectActive(slug ?? "", id, active)), onSuccess: refresh });
+  return useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => unwrap(commands.setObjectActive(id, active)), onSuccess: refresh });
 }
 
 export function useDeleteObject(slug: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteObject(slug ?? "", id)), onSuccess: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteObject(id)), onSuccess: refresh });
 }
 
 export function useCreateField(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (input: FieldInput) => unwrap(commands.createField(slug ?? "", object ?? "", input)), onSuccess: refresh });
+  return useMutation({ mutationFn: (input: FieldInput) => unwrap(commands.createField(object ?? "", input)), onSuccess: refresh });
 }
 
 export function useUpdateField(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: FieldPatch }) => unwrap(commands.updateField(slug ?? "", object ?? "", id, patch)), onSuccess: refresh });
+  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: FieldPatch }) => unwrap(commands.updateField(object ?? "", id, patch)), onSuccess: refresh });
 }
 
 export function useSetFieldActive(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => unwrap(commands.setFieldActive(slug ?? "", object ?? "", id, active)), onSuccess: refresh });
+  return useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => unwrap(commands.setFieldActive(object ?? "", id, active)), onSuccess: refresh });
 }
 
 export function useDeleteField(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteField(slug ?? "", object ?? "", id)), onSuccess: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteField(object ?? "", id)), onSuccess: refresh });
 }
 
 /** The types the picker offers, as Twenty names and describes them. */

@@ -9,10 +9,10 @@ export const ALL_MODULES: Modules = { projects: true, crm: true };
 
 /** Which modules the workspace has on — Projects, CRM (D-059). */
 export function useModules(slug: string | undefined) {
-  return useQuery({ queryKey: ["modules", slug ?? ""], queryFn: () => unwrap(commands.getModules(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["modules", slug ?? ""], queryFn: () => unwrap(commands.getModules()), enabled: !!slug });
 }
 
-export const setModules = (slug: string, modules: Modules) => unwrap(commands.setModules(slug, modules));
+export const setModules = (_slug: string, modules: Modules) => unwrap(commands.setModules(modules));
 
 export function useSetModules(slug: string | undefined) {
   const queryClient = useQueryClient();

@@ -20,19 +20,19 @@ export function recordId(record: RecordJson): string {
 
 /** Every object of the workspace's CRM, system ones included (D-060). */
 export function useObjects(slug: string | undefined) {
-  return useQuery({ queryKey: ["objects", slug ?? ""], queryFn: () => unwrap(commands.listObjects(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["objects", slug ?? ""], queryFn: () => unwrap(commands.listObjects()), enabled: !!slug });
 }
 
 /** An object with its fields, by singular name, plural name or id. */
 export function useObject(slug: string | undefined, name: string | undefined) {
-  return useQuery({ queryKey: ["object", slug ?? "", name ?? ""], queryFn: () => unwrap(commands.getObject(slug ?? "", name ?? "")), enabled: !!slug && !!name });
+  return useQuery({ queryKey: ["object", slug ?? "", name ?? ""], queryFn: () => unwrap(commands.getObject(name ?? "")), enabled: !!slug && !!name });
 }
 
 /** A page of an object's records; the previous page stays while the next loads. */
 export function useRecords(slug: string | undefined, object: string | undefined, query: Query, enabled = true) {
   return useQuery({
     queryKey: ["records", slug ?? "", object ?? "", query],
-    queryFn: () => unwrap(commands.listRecords(slug ?? "", object ?? "", query)),
+    queryFn: () => unwrap(commands.listRecords(object ?? "", query)),
     enabled: !!slug && !!object && enabled,
     placeholderData: keepPreviousData,
   });
@@ -41,7 +41,7 @@ export function useRecords(slug: string | undefined, object: string | undefined,
 export function useRecord(slug: string | undefined, object: string | undefined, id: string | undefined) {
   return useQuery({
     queryKey: ["record", slug ?? "", object ?? "", id ?? ""],
-    queryFn: () => unwrap(commands.getRecord(slug ?? "", object ?? "", id ?? "")),
+    queryFn: () => unwrap(commands.getRecord(object ?? "", id ?? "")),
     enabled: !!slug && !!object && !!id,
   });
 }
@@ -61,42 +61,42 @@ function useRefresh(slug: string | undefined, object: string | undefined) {
 
 export function useCreateRecord(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug, object);
-  return useMutation({ mutationFn: (data: RecordJson) => unwrap(commands.createRecord(slug ?? "", object ?? "", data)), onSuccess: refresh });
+  return useMutation({ mutationFn: (data: RecordJson) => unwrap(commands.createRecord(object ?? "", data)), onSuccess: refresh });
 }
 
 export function useUpdateRecord(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug, object);
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: RecordJson }) => unwrap(commands.updateRecord(slug ?? "", object ?? "", id, data)),
+    mutationFn: ({ id, data }: { id: string; data: RecordJson }) => unwrap(commands.updateRecord(object ?? "", id, data)),
     onSuccess: refresh,
   });
 }
 
 export function useDeleteRecord(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug, object);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteRecord(slug ?? "", object ?? "", id)), onSuccess: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteRecord(object ?? "", id)), onSuccess: refresh });
 }
 
 export function useRestoreRecord(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug, object);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.restoreRecord(slug ?? "", object ?? "", id)), onSuccess: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.restoreRecord(object ?? "", id)), onSuccess: refresh });
 }
 
 export function useDestroyRecord(slug: string | undefined, object: string | undefined) {
   const refresh = useRefresh(slug, object);
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.destroyRecord(slug ?? "", object ?? "", id)), onSuccess: refresh });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.destroyRecord(object ?? "", id)), onSuccess: refresh });
 }
 
 /** Records of every object whose words match, with their labels — the editor's `@` mentions. */
-export function searchRecords(slug: string, text: string, limit = 8): Promise<Hit[]> {
-  return text.trim() ? unwrap(commands.searchRecords(slug, text, limit)) : Promise.resolve([]);
+export function searchRecords(_slug: string, text: string, limit = 8): Promise<Hit[]> {
+  return text.trim() ? unwrap(commands.searchRecords(text, limit)) : Promise.resolve([]);
 }
 
 /** Records of every object whose words match (`/`). */
 export function useSearchRecords(slug: string | undefined, text: string) {
   return useQuery({
     queryKey: ["search", slug ?? "", text],
-    queryFn: () => unwrap(commands.searchRecords(slug ?? "", text, 40)),
+    queryFn: () => unwrap(commands.searchRecords(text, 40)),
     enabled: !!slug && text.trim().length > 0,
     placeholderData: keepPreviousData,
   });

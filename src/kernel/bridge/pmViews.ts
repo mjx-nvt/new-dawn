@@ -13,7 +13,7 @@ export type { PmRule };
 export function usePmQuery(slug: string | undefined, projectId: string | null, rules: PmRule[], enabled = true) {
   return useQuery({
     queryKey: ["pm-items", slug ?? "", "query", projectId ?? "", rules],
-    queryFn: () => unwrap(commands.queryPmItems(slug ?? "", projectId, rules)),
+    queryFn: () => unwrap(commands.queryPmItems(projectId, rules)),
     enabled: !!slug && enabled,
     placeholderData: keepPreviousData,
   });
@@ -21,7 +21,7 @@ export function usePmQuery(slug: string | undefined, projectId: string | null, r
 
 /** A project's views, or the workspace's (null). */
 export function usePmViews(slug: string | undefined, projectId: string | null) {
-  return useQuery({ queryKey: ["pm-views", slug ?? "", projectId ?? ""], queryFn: () => unwrap(commands.listPmViews(slug ?? "", projectId)), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-views", slug ?? "", projectId ?? ""], queryFn: () => unwrap(commands.listPmViews(projectId)), enabled: !!slug });
 }
 
 export function useViewMutations(slug: string | undefined) {
@@ -30,11 +30,11 @@ export function useViewMutations(slug: string | undefined) {
   // list.
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["pm-views", slug ?? ""] }), queryClient.invalidateQueries({ queryKey: ["favorites", slug ?? ""] })]);
   return {
-    create: useMutation({ mutationFn: (input: PmViewInput) => unwrap(commands.createPmView(slug ?? "", input)), onSuccess: refresh }),
-    update: useMutation({ mutationFn: ({ id, patch }: { id: string; patch: PmViewPatch }) => unwrap(commands.updatePmView(slug ?? "", id, patch)), onSuccess: refresh }),
-    duplicate: useMutation({ mutationFn: (id: string) => unwrap(commands.duplicatePmView(slug ?? "", id)), onSuccess: refresh }),
-    remove: useMutation({ mutationFn: (id: string) => unwrap(commands.deletePmView(slug ?? "", id)), onSuccess: refresh }),
-    favorite: useMutation({ mutationFn: ({ id, on }: { id: string; on: boolean }) => unwrap(commands.favoritePmView(slug ?? "", id, on)), onSuccess: refresh }),
+    create: useMutation({ mutationFn: (input: PmViewInput) => unwrap(commands.createPmView(input)), onSuccess: refresh }),
+    update: useMutation({ mutationFn: ({ id, patch }: { id: string; patch: PmViewPatch }) => unwrap(commands.updatePmView(id, patch)), onSuccess: refresh }),
+    duplicate: useMutation({ mutationFn: (id: string) => unwrap(commands.duplicatePmView(id)), onSuccess: refresh }),
+    remove: useMutation({ mutationFn: (id: string) => unwrap(commands.deletePmView(id)), onSuccess: refresh }),
+    favorite: useMutation({ mutationFn: ({ id, on }: { id: string; on: boolean }) => unwrap(commands.favoritePmView(id, on)), onSuccess: refresh }),
   };
 }
 

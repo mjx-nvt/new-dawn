@@ -19,7 +19,7 @@ export function useAddAttachments(slug: string | undefined, object: string | und
   const refresh = useRefresh(slug, object, id);
   return useMutation({
     mutationFn: async (paths: string[]) => {
-      for (const path of paths) await unwrap(commands.addAttachment(slug ?? "", object ?? "", id ?? "", path));
+      for (const path of paths) await unwrap(commands.addAttachment(object ?? "", id ?? "", path));
     },
     onSuccess: refresh,
   });
@@ -29,7 +29,7 @@ export function useAddAttachments(slug: string | undefined, object: string | und
 export function useAddAttachmentBytes(slug: string | undefined, object: string | undefined, id: string | undefined) {
   const refresh = useRefresh(slug, object, id);
   return useMutation({
-    mutationFn: ({ name, bytes }: { name: string; bytes: Uint8Array }) => unwrap(commands.addAttachmentBytes(slug ?? "", object ?? "", id ?? "", name, Array.from(bytes))),
+    mutationFn: ({ name, bytes }: { name: string; bytes: Uint8Array }) => unwrap(commands.addAttachmentBytes(object ?? "", id ?? "", name, Array.from(bytes))),
     onSuccess: refresh,
   });
 }
@@ -47,17 +47,17 @@ function asAttached(value: unknown): Attached | null {
 }
 
 /** One file, attached to the record (the editor's pictures). */
-export async function addAttachment(slug: string, object: string, id: string, path: string): Promise<Attached | null> {
-  return asAttached(await unwrap(commands.addAttachment(slug, object, id, path)));
+export async function addAttachment(_slug: string, object: string, id: string, path: string): Promise<Attached | null> {
+  return asAttached(await unwrap(commands.addAttachment(object, id, path)));
 }
 
-export async function addAttachmentBytes(slug: string, object: string, id: string, name: string, bytes: Uint8Array): Promise<Attached | null> {
-  return asAttached(await unwrap(commands.addAttachmentBytes(slug, object, id, name, Array.from(bytes))));
+export async function addAttachmentBytes(_slug: string, object: string, id: string, name: string, bytes: Uint8Array): Promise<Attached | null> {
+  return asAttached(await unwrap(commands.addAttachmentBytes(object, id, name, Array.from(bytes))));
 }
 
 export function useDeleteAttachment(slug: string | undefined, object: string | undefined, id: string | undefined) {
   const refresh = useRefresh(slug, object, id);
-  return useMutation({ mutationFn: (attachmentId: string) => unwrap(commands.deleteAttachment(slug ?? "", attachmentId)), onSuccess: refresh });
+  return useMutation({ mutationFn: (attachmentId: string) => unwrap(commands.deleteAttachment(attachmentId)), onSuccess: refresh });
 }
 
 /** The file dialog, several files at once; null when cancelled. */
@@ -67,19 +67,19 @@ export async function pickFiles(images = false): Promise<string[]> {
 }
 
 /** Save as…: the save dialog, then a copy of the file. */
-export async function saveAttachmentAs(slug: string, attachmentId: string, name: string): Promise<boolean> {
+export async function saveAttachmentAs(_slug: string, attachmentId: string, name: string): Promise<boolean> {
   const to = await save({ defaultPath: name });
   if (!to) return false;
-  await unwrap(commands.saveAttachment(slug, attachmentId, to));
+  await unwrap(commands.saveAttachment(attachmentId, to));
   return true;
 }
 
-export async function openAttachment(slug: string, attachmentId: string): Promise<void> {
-  await openPath(await unwrap(commands.attachmentPath(slug, attachmentId)));
+export async function openAttachment(_slug: string, attachmentId: string): Promise<void> {
+  await openPath(await unwrap(commands.attachmentPath(attachmentId)));
 }
 
-export async function revealAttachment(slug: string, attachmentId: string): Promise<void> {
-  await revealItemInDir(await unwrap(commands.attachmentPath(slug, attachmentId)));
+export async function revealAttachment(_slug: string, attachmentId: string): Promise<void> {
+  await revealItemInDir(await unwrap(commands.attachmentPath(attachmentId)));
 }
 
 const IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "webp", "heic", "bmp", "svg"];

@@ -115,7 +115,7 @@ export function newStepId(def: Definition): string {
 }
 
 export function useWorkflowVersions(slug: string | undefined, workflowId: string | undefined) {
-  return useQuery({ queryKey: ["workflow", slug ?? "", workflowId ?? "", "versions"], queryFn: () => unwrap(commands.listWorkflowVersions(slug ?? "", workflowId ?? "")), enabled: !!slug && !!workflowId });
+  return useQuery({ queryKey: ["workflow", slug ?? "", workflowId ?? "", "versions"], queryFn: () => unwrap(commands.listWorkflowVersions(workflowId ?? "")), enabled: !!slug && !!workflowId });
 }
 
 /** The draft the builder edits — made from the active version the first time (then the
@@ -125,7 +125,7 @@ export function useWorkflowDraft(slug: string | undefined, workflowId: string | 
   return useQuery({
     queryKey: ["workflow", slug ?? "", workflowId ?? "", "draft"],
     queryFn: async () => {
-      const draft = await unwrap(commands.workflowDraft(slug ?? "", workflowId ?? ""));
+      const draft = await unwrap(commands.workflowDraft(workflowId ?? ""));
       const known = queryClient.getQueryData<Version[]>(["workflow", slug ?? "", workflowId ?? "", "versions"]);
       if (known && !known.some((v) => v.id === draft.id)) void queryClient.invalidateQueries({ queryKey: ["workflow", slug ?? "", workflowId ?? "", "versions"] });
       return draft;
@@ -146,13 +146,13 @@ function useRefreshWorkflow(slug: string | undefined, workflowId: string | undef
 }
 
 /** The code steps waiting for this window to run them (D-069). */
-export function pendingWorkflowCode(slug: string): Promise<PendingCode[]> {
-  return unwrap(commands.pendingWorkflowCode(slug));
+export function pendingWorkflowCode(_slug: string): Promise<PendingCode[]> {
+  return unwrap(commands.pendingWorkflowCode());
 }
 
 /** What the window's run of a code step gave: the run goes on with it, or fails with the error. */
-export function answerWorkflowCode(slug: string, pending: PendingCode, outcome: { ok: true; output: unknown } | { ok: false; error: string }): Promise<RunDetail> {
-  return unwrap(commands.answerWorkflowCode(slug, pending.run_id, pending.step_id, pending.attempt, outcome.ok ? (outcome.output ?? null) : null, outcome.ok ? null : outcome.error));
+export function answerWorkflowCode(_slug: string, pending: PendingCode, outcome: { ok: true; output: unknown } | { ok: false; error: string }): Promise<RunDetail> {
+  return unwrap(commands.answerWorkflowCode(pending.run_id, pending.step_id, pending.attempt, outcome.ok ? (outcome.output ?? null) : null, outcome.ok ? null : outcome.error));
 }
 
 /** What a run may have changed — its page, records, tasks, Today — read again. */
@@ -168,23 +168,23 @@ export function openMailDraft(mailto: string): Promise<void> {
 }
 
 /** A save that outlives the page (the builder saves what's left when it closes). */
-export function saveWorkflowDraftNow(slug: string, workflowId: string, definition: Definition): Promise<Version> {
-  return unwrap(commands.saveWorkflowDraft(slug, workflowId, definition));
+export function saveWorkflowDraftNow(_slug: string, workflowId: string, definition: Definition): Promise<Version> {
+  return unwrap(commands.saveWorkflowDraft(workflowId, definition));
 }
 
 export function useSaveWorkflowDraft(slug: string | undefined, workflowId: string | undefined) {
   const refresh = useRefreshWorkflow(slug, workflowId);
-  return useMutation({ mutationFn: (definition: Definition) => unwrap(commands.saveWorkflowDraft(slug ?? "", workflowId ?? "", definition)), onSuccess: refresh });
+  return useMutation({ mutationFn: (definition: Definition) => unwrap(commands.saveWorkflowDraft(workflowId ?? "", definition)), onSuccess: refresh });
 }
 
 export function useVersionAction(slug: string | undefined, workflowId: string | undefined) {
   const refresh = useRefreshWorkflow(slug, workflowId);
   return useMutation({
     mutationFn: async ({ action, versionId }: { action: "activate" | "deactivate" | "discard" | "use"; versionId: string }) => {
-      if (action === "activate") return unwrap(commands.activateWorkflowVersion(slug ?? "", versionId));
-      if (action === "deactivate") return unwrap(commands.deactivateWorkflowVersion(slug ?? "", versionId));
-      if (action === "use") return unwrap(commands.useWorkflowVersionAsDraft(slug ?? "", versionId));
-      await unwrap(commands.discardWorkflowDraft(slug ?? "", versionId));
+      if (action === "activate") return unwrap(commands.activateWorkflowVersion(versionId));
+      if (action === "deactivate") return unwrap(commands.deactivateWorkflowVersion(versionId));
+      if (action === "use") return unwrap(commands.useWorkflowVersionAsDraft(versionId));
+      await unwrap(commands.discardWorkflowDraft(versionId));
       return null;
     },
     onSuccess: refresh,
@@ -196,7 +196,7 @@ export function useVersionAction(slug: string | undefined, workflowId: string | 
 export function useRunWorkflow(slug: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ workflowId, recordIds, test }: { workflowId: string; recordIds: string[]; test?: boolean }) => unwrap(commands.runWorkflow(slug ?? "", workflowId, recordIds, test ?? false)),
+    mutationFn: ({ workflowId, recordIds, test }: { workflowId: string; recordIds: string[]; test?: boolean }) => unwrap(commands.runWorkflow(workflowId, recordIds, test ?? false)),
     onSuccess: () => refreshAfterRun(queryClient, slug),
   });
 }
@@ -204,7 +204,7 @@ export function useRunWorkflow(slug: string | undefined) {
 export function useWorkflowRun(slug: string | undefined, runId: string | undefined) {
   return useQuery({
     queryKey: ["workflow-run", slug ?? "", runId ?? ""],
-    queryFn: () => unwrap(commands.workflowRunDetail(slug ?? "", runId ?? "")),
+    queryFn: () => unwrap(commands.workflowRunDetail(runId ?? "")),
     enabled: !!slug && !!runId,
     // A running or waiting run is read again every few seconds.
     refetchInterval: (query) => (query.state.data && ["RUNNING", "WAITING", "NOT_STARTED"].includes(query.state.data.status) ? 5000 : false),
@@ -216,9 +216,9 @@ export function useRunAction(slug: string | undefined, runId: string | undefined
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ action, stepId, answers }: { action: "answer" | "retry" | "cancel"; stepId?: string; answers?: Record<string, unknown> }) => {
-      if (action === "answer") return unwrap(commands.answerWorkflowForm(slug ?? "", runId ?? "", stepId ?? "", answers ?? {}));
-      if (action === "retry") return unwrap(commands.retryWorkflowRun(slug ?? "", runId ?? ""));
-      return unwrap(commands.cancelWorkflowRun(slug ?? "", runId ?? ""));
+      if (action === "answer") return unwrap(commands.answerWorkflowForm(runId ?? "", stepId ?? "", answers ?? {}));
+      if (action === "retry") return unwrap(commands.retryWorkflowRun(runId ?? ""));
+      return unwrap(commands.cancelWorkflowRun(runId ?? ""));
     },
     onSuccess: () => refreshAfterRun(queryClient, slug),
   });
@@ -229,7 +229,7 @@ export function useRunAction(slug: string | undefined, runId: string | undefined
 export function useManualWorkflows(slug: string | undefined, object: string | null | undefined, enabled = true) {
   return useQuery({
     queryKey: ["manual-workflows", slug ?? "", object ?? ""],
-    queryFn: () => unwrap(commands.listManualWorkflows(slug ?? "", object ?? null)),
+    queryFn: () => unwrap(commands.listManualWorkflows(object ?? null)),
     enabled: !!slug && enabled && object !== undefined,
   });
 }
@@ -237,6 +237,6 @@ export function useManualWorkflows(slug: string | undefined, object: string | nu
 /** Several objects with their fields at once (the variables picker's record steps). */
 export function useObjectDefs(slug: string | undefined, names: string[]) {
   return useQueries({
-    queries: names.map((name) => ({ queryKey: ["object", slug ?? "", name], queryFn: () => unwrap(commands.getObject(slug ?? "", name)), enabled: !!slug && !!name })),
+    queries: names.map((name) => ({ queryKey: ["object", slug ?? "", name], queryFn: () => unwrap(commands.getObject(name)), enabled: !!slug && !!name })),
   });
 }

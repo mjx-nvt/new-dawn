@@ -42,7 +42,7 @@ const keys = {
 export function useMeetings(slug: string | undefined) {
   return useQuery({
     queryKey: keys.meetings(slug ?? ""),
-    queryFn: () => unwrap(commands.listMeetings(slug ?? "")),
+    queryFn: () => unwrap(commands.listMeetings()),
     enabled: !!slug,
   });
 }
@@ -50,7 +50,7 @@ export function useMeetings(slug: string | undefined) {
 export function useMeeting(slug: string | undefined, id: string) {
   return useQuery({
     queryKey: keys.meeting(slug ?? "", id),
-    queryFn: () => unwrap(commands.getMeeting(slug ?? "", id)),
+    queryFn: () => unwrap(commands.getMeeting(id)),
     enabled: !!slug,
     retry: false,
   });
@@ -60,7 +60,7 @@ export function useMeeting(slug: string | undefined, id: string) {
 export function useTranscript(slug: string | undefined, id: string, live = false) {
   return useQuery({
     queryKey: keys.transcript(slug ?? "", id),
-    queryFn: () => unwrap(commands.getTranscript(slug ?? "", id)),
+    queryFn: () => unwrap(commands.getTranscript(id)),
     enabled: !!slug,
     refetchInterval: live ? 1000 : false,
   });
@@ -70,7 +70,7 @@ export function useTranscript(slug: string | undefined, id: string, live = false
 export function useWaveform(slug: string | undefined, id: string, enabled: boolean) {
   return useQuery({
     queryKey: keys.waveform(slug ?? "", id),
-    queryFn: () => unwrap(commands.getWaveform(slug ?? "", id)),
+    queryFn: () => unwrap(commands.getWaveform(id)),
     enabled: !!slug && enabled,
     staleTime: Infinity,
     retry: false,
@@ -82,7 +82,7 @@ export function useSearchMeetings(slug: string | undefined, query: string) {
   const q = query.trim();
   return useQuery({
     queryKey: ["meeting-search", slug ?? "", q],
-    queryFn: () => unwrap(commands.searchMeetings(slug ?? "", q)),
+    queryFn: () => unwrap(commands.searchMeetings(q)),
     enabled: !!slug && q.length > 0,
     placeholderData: (previous) => previous, // keep results on screen while typing
   });
@@ -94,7 +94,7 @@ export function useSearchByMeaning(slug: string | undefined, query: string, enab
   const q = query.trim();
   return useQuery({
     queryKey: ["meeting-meaning", slug ?? "", q],
-    queryFn: () => unwrap(commands.searchByMeaning(slug ?? "", q)),
+    queryFn: () => unwrap(commands.searchByMeaning(q)),
     enabled: enabled && !!slug && q.length >= 3,
     placeholderData: (previous) => previous,
     staleTime: 60_000,
@@ -105,7 +105,7 @@ export function useSearchByMeaning(slug: string | undefined, query: string, enab
 export function useMeetingTypes(slug: string | undefined) {
   return useQuery({
     queryKey: keys.types(slug ?? ""),
-    queryFn: () => unwrap(commands.listMeetingTypes(slug ?? "")),
+    queryFn: () => unwrap(commands.listMeetingTypes()),
     enabled: !!slug,
   });
 }
@@ -174,15 +174,15 @@ export function useImportAudio() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ImportAudioInput) =>
-      unwrap(commands.importAudio(input.slug, input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.tagId)),
+      unwrap(commands.importAudio(input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.tagId)),
     onSuccess: (_, input) => queryClient.invalidateQueries({ queryKey: keys.meetings(input.slug) }),
   });
 }
 
 export function useRetranscribe() {
   return useMutation({
-    mutationFn: ({ slug, meetingId }: { slug: string; meetingId: string }) =>
-      unwrap(commands.transcribeMeeting(slug, meetingId)),
+    mutationFn: ({ meetingId }: { slug: string; meetingId: string }) =>
+      unwrap(commands.transcribeMeeting(meetingId)),
   });
 }
 
@@ -205,7 +205,7 @@ export function audioUrl(path: string): string {
 export function useUpdateSegment(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ seq, text }: { seq: number; text: string }) => unwrap(commands.updateTranscriptSegment(slug, meetingId, seq, text)),
+    mutationFn: ({ seq, text }: { seq: number; text: string }) => unwrap(commands.updateTranscriptSegment(meetingId, seq, text)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(slug, meetingId) });
       void queryClient.invalidateQueries({ queryKey: ["summary", slug, meetingId] });
@@ -220,7 +220,7 @@ export function useUpdateSegment(slug: string, meetingId: string) {
 export function useRestoreSegment(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (seq: number) => unwrap(commands.restoreTranscriptSegment(slug, meetingId, seq)),
+    mutationFn: (seq: number) => unwrap(commands.restoreTranscriptSegment(meetingId, seq)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(slug, meetingId) });
       void queryClient.invalidateQueries({ queryKey: ["summary", slug, meetingId] });
@@ -234,7 +234,7 @@ export function useSetMeetingFormat(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: { presentation: boolean; presenter: string | null }) =>
-      unwrap(commands.setMeetingFormat(slug, meetingId, v.presentation ? "presentation" : "discussion", v.presenter)),
+      unwrap(commands.setMeetingFormat(meetingId, v.presentation ? "presentation" : "discussion", v.presenter)),
     onSuccess: (meeting) => {
       queryClient.setQueryData(keys.meeting(slug, meetingId), meeting);
       void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
@@ -245,7 +245,7 @@ export function useSetMeetingFormat(slug: string, meetingId: string) {
 export function useSaveNotes(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (notes: string) => unwrap(commands.setMeetingNotes(slug, meetingId, notes)),
+    mutationFn: (notes: string) => unwrap(commands.setMeetingNotes(meetingId, notes)),
     onSuccess: (meeting) => queryClient.setQueryData(keys.meeting(slug, meetingId), meeting),
   });
 }
@@ -254,7 +254,7 @@ export function useSaveNotes(slug: string, meetingId: string) {
 export function useRenameMeeting(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (title: string) => unwrap(commands.renameMeeting(slug, meetingId, title)),
+    mutationFn: (title: string) => unwrap(commands.renameMeeting(meetingId, title)),
     onSuccess: (meeting) => {
       queryClient.setQueryData(keys.meeting(slug, meetingId), meeting);
       void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
@@ -268,7 +268,7 @@ export function useRenameMeeting(slug: string, meetingId: string) {
 export function useDeleteMeeting(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(commands.deleteMeeting(slug, meetingId)),
+    mutationFn: () => unwrap(commands.deleteMeeting(meetingId)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
@@ -280,7 +280,7 @@ export function useDeleteMeeting(slug: string, meetingId: string) {
 export function useSetMeetingType(slug: string, meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (typeId: string | null) => unwrap(commands.setMeetingType(slug, meetingId, typeId)),
+    mutationFn: (typeId: string | null) => unwrap(commands.setMeetingType(meetingId, typeId)),
     onSuccess: (meeting) => {
       queryClient.setQueryData(keys.meeting(slug, meetingId), meeting);
       void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });

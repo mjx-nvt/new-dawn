@@ -10,7 +10,7 @@ const keys = {
 
 /** The meeting types, the default first (a first one is made if there are none). */
 export function useMeetingTypeTemplates(slug: string) {
-  return useQuery({ queryKey: keys.types(slug), queryFn: () => unwrap(commands.listMeetingTypeTemplates(slug)), enabled: !!slug });
+  return useQuery({ queryKey: keys.types(slug), queryFn: () => unwrap(commands.listMeetingTypeTemplates()), enabled: !!slug });
 }
 
 /** Every type mutation returns the fresh list; pickers elsewhere (["meeting-types"]) refresh too. */
@@ -28,17 +28,17 @@ function store(queryClient: QueryClient, slug: string, list: MeetingTypeView[]) 
 }
 
 export function useCreateMeetingType(slug: string) {
-  return useTypesMutation(slug, (v: { name: string; language: Language }) => unwrap(commands.createMeetingType(slug, v.name, v.language)));
+  return useTypesMutation(slug, (v: { name: string; language: Language }) => unwrap(commands.createMeetingType(v.name, v.language)));
 }
 
 export function useUpdateMeetingType(slug: string) {
-  return useTypesMutation(slug, (v: { id: string; name: string; language: Language }) => unwrap(commands.updateMeetingType(slug, v.id, v.name, v.language)));
+  return useTypesMutation(slug, (v: { id: string; name: string; language: Language }) => unwrap(commands.updateMeetingType(v.id, v.name, v.language)));
 }
 
 export function useSetDefaultMeetingType(slug: string) {
-  return useTypesMutation(slug, (id: string) => unwrap(commands.setDefaultMeetingType(slug, id)));
+  return useTypesMutation(slug, (id: string) => unwrap(commands.setDefaultMeetingType(id)));
 }
 
 export function useDeleteMeetingType(slug: string) {
-  return useTypesMutation(slug, (id: string) => unwrap(commands.deleteMeetingType(slug, id)));
+  return useTypesMutation(slug, (id: string) => unwrap(commands.deleteMeetingType(id)));
 }

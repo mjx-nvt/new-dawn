@@ -8,53 +8,53 @@ export type PmSticky = PmSticky_Serialize;
 export type { HomeWidget, MyActivity, PmArchived, PmArchives, PmHit, PmQuickLink, PmRecent, RecentKind };
 
 export function usePmStickies(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-stickies", slug ?? ""], queryFn: () => unwrap(commands.listPmStickies(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-stickies", slug ?? ""], queryFn: () => unwrap(commands.listPmStickies()), enabled: !!slug });
 }
 
 export function useStickyMutations(slug: string | undefined) {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["pm-stickies", slug ?? ""] });
   return {
-    add: useMutation({ mutationFn: (color: string) => unwrap(commands.addPmSticky(slug ?? "", color)), onSuccess: refresh }),
-    update: useMutation({ mutationFn: ({ id, description, color }: { id: string; description?: string; color?: string }) => unwrap(commands.updatePmSticky(slug ?? "", id, description ?? null, color ?? null)), onSuccess: refresh }),
-    remove: useMutation({ mutationFn: (id: string) => unwrap(commands.deletePmSticky(slug ?? "", id)), onSuccess: refresh }),
+    add: useMutation({ mutationFn: (color: string) => unwrap(commands.addPmSticky(color)), onSuccess: refresh }),
+    update: useMutation({ mutationFn: ({ id, description, color }: { id: string; description?: string; color?: string }) => unwrap(commands.updatePmSticky(id, description ?? null, color ?? null)), onSuccess: refresh }),
+    remove: useMutation({ mutationFn: (id: string) => unwrap(commands.deletePmSticky(id)), onSuccess: refresh }),
   };
 }
 
 export function usePmQuickLinks(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-quick-links", slug ?? ""], queryFn: () => unwrap(commands.listPmQuickLinks(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-quick-links", slug ?? ""], queryFn: () => unwrap(commands.listPmQuickLinks()), enabled: !!slug });
 }
 
 export function useQuickLinkMutations(slug: string | undefined) {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["pm-quick-links", slug ?? ""] });
   return {
-    add: useMutation({ mutationFn: ({ title, url }: { title: string; url: string }) => unwrap(commands.addPmQuickLink(slug ?? "", title, url)), onSuccess: refresh }),
-    remove: useMutation({ mutationFn: (id: string) => unwrap(commands.deletePmQuickLink(slug ?? "", id)), onSuccess: refresh }),
+    add: useMutation({ mutationFn: ({ title, url }: { title: string; url: string }) => unwrap(commands.addPmQuickLink(title, url)), onSuccess: refresh }),
+    remove: useMutation({ mutationFn: (id: string) => unwrap(commands.deletePmQuickLink(id)), onSuccess: refresh }),
   };
 }
 
 export function usePmHomeWidgets(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-home-widgets", slug ?? ""], queryFn: () => unwrap(commands.pmHomeWidgets(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-home-widgets", slug ?? ""], queryFn: () => unwrap(commands.pmHomeWidgets()), enabled: !!slug });
 }
 
 export function useSetPmHomeWidgets(slug: string | undefined) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (widgets: HomeWidget[]) => unwrap(commands.setPmHomeWidgets(slug ?? "", widgets)), onSuccess: (w) => queryClient.setQueryData(["pm-home-widgets", slug ?? ""], w) });
+  return useMutation({ mutationFn: (widgets: HomeWidget[]) => unwrap(commands.setPmHomeWidgets(widgets)), onSuccess: (w) => queryClient.setQueryData(["pm-home-widgets", slug ?? ""], w) });
 }
 
 /** The Projects section's items hidden (Customize navigation). */
 export function usePmHiddenNavigation(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-navigation", slug ?? ""], queryFn: () => unwrap(commands.pmHiddenNavigation(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-navigation", slug ?? ""], queryFn: () => unwrap(commands.pmHiddenNavigation()), enabled: !!slug });
 }
 
 export function useSetPmNavigation(slug: string | undefined) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: ({ key, hidden }: { key: string; hidden: boolean }) => unwrap(commands.setPmNavigation(slug ?? "", key, hidden)), onSuccess: (h) => queryClient.setQueryData(["pm-navigation", slug ?? ""], h) });
+  return useMutation({ mutationFn: ({ key, hidden }: { key: string; hidden: boolean }) => unwrap(commands.setPmNavigation(key, hidden)), onSuccess: (h) => queryClient.setQueryData(["pm-navigation", slug ?? ""], h) });
 }
 
 export function usePmRecents(slug: string | undefined, kind: RecentKind | null) {
-  return useQuery({ queryKey: ["pm-recents", slug ?? "", kind ?? "all"], queryFn: () => unwrap(commands.listPmRecents(slug ?? "", kind)), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-recents", slug ?? "", kind ?? "all"], queryFn: () => unwrap(commands.listPmRecents(kind)), enabled: !!slug });
 }
 
 /** Opened now (each time it is): first in the Home's Recents. A failure costs nothing but the
@@ -63,7 +63,7 @@ export function useVisitPm(slug: string | undefined, kind: RecentKind, id: strin
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!slug || !id) return;
-    void unwrap(commands.visitPm(slug, kind, id)).then(
+    void unwrap(commands.visitPm(kind, id)).then(
       () => queryClient.invalidateQueries({ queryKey: ["pm-recents", slug] }),
       () => undefined,
     );
@@ -71,14 +71,14 @@ export function useVisitPm(slug: string | undefined, kind: RecentKind, id: strin
 }
 
 export function usePmArchives(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-archives", slug ?? ""], queryFn: () => unwrap(commands.pmArchives(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-archives", slug ?? ""], queryFn: () => unwrap(commands.pmArchives()), enabled: !!slug });
 }
 
 export function usePmMyActivity(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-items", slug ?? "", "my-activity"], queryFn: () => unwrap(commands.pmMyActivity(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["pm-items", slug ?? "", "my-activity"], queryFn: () => unwrap(commands.pmMyActivity()), enabled: !!slug });
 }
 
 /** ⌘K: projects, cycles, modules and pages by name. */
 export function useSearchPm(slug: string | undefined, query: string) {
-  return useQuery({ queryKey: ["pm-search-all", slug ?? "", query], queryFn: () => unwrap(commands.searchPm(slug ?? "", query)), enabled: !!slug && query.trim().length > 1 });
+  return useQuery({ queryKey: ["pm-search-all", slug ?? "", query], queryFn: () => unwrap(commands.searchPm(query)), enabled: !!slug && query.trim().length > 1 });
 }

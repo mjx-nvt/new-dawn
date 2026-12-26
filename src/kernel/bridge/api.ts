@@ -21,45 +21,45 @@ export function useSetApiEnabled() {
 }
 
 export function useApiKeys(slug: string | undefined) {
-  return useQuery({ queryKey: ["api-keys", slug ?? ""], queryFn: () => unwrap(commands.listApiKeys(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: ["api-keys", slug ?? ""], queryFn: () => unwrap(commands.listApiKeys()), enabled: !!slug });
 }
 
 export function useCreateApiKey(slug: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, description, expiresDays }: { name: string; description?: string; expiresDays: number | null }) => unwrap(commands.createApiKey(slug ?? "", name, description ?? "", expiresDays)),
+    mutationFn: ({ name, description, expiresDays }: { name: string; description?: string; expiresDays: number | null }) => unwrap(commands.createApiKey(name, description ?? "", expiresDays)),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys", slug ?? ""] }),
   });
 }
 
 export function useRevokeApiKey(slug: string | undefined) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.revokeApiKey(slug ?? "", id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys", slug ?? ""] }) });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.revokeApiKey(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys", slug ?? ""] }) });
 }
 
 export function useWebhooks(slug: string | undefined, format: HookFormat = "twenty") {
-  return useQuery({ queryKey: ["webhooks", slug ?? "", format], queryFn: () => unwrap(commands.listWebhooks(slug ?? "", format)), enabled: !!slug });
+  return useQuery({ queryKey: ["webhooks", slug ?? "", format], queryFn: () => unwrap(commands.listWebhooks(format)), enabled: !!slug });
 }
 
 export function useSaveWebhook(slug: string | undefined) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (input: WebhookInput) => unwrap(commands.saveWebhook(slug ?? "", input)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
+  return useMutation({ mutationFn: (input: WebhookInput) => unwrap(commands.saveWebhook(input)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
 }
 
 /** A new secret for a webhook: the old one stops at once. */
 export function useRegenerateWebhookSecret(slug: string | undefined) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.regenerateWebhookSecret(slug ?? "", id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.regenerateWebhookSecret(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
 }
 
 export function useDeleteWebhook(slug: string | undefined) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteWebhook(slug ?? "", id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteWebhook(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
 }
 
 /** A webhook's last deliveries, read again every few seconds while shown. */
 export function useWebhookDeliveries(slug: string | undefined, webhookId: string | null) {
-  return useQuery({ queryKey: ["webhook-deliveries", slug ?? "", webhookId ?? ""], queryFn: () => unwrap(commands.webhookDeliveries(slug ?? "", webhookId ?? "")), enabled: !!slug && !!webhookId, refetchInterval: 5000 });
+  return useQuery({ queryKey: ["webhook-deliveries", slug ?? "", webhookId ?? ""], queryFn: () => unwrap(commands.webhookDeliveries(webhookId ?? "")), enabled: !!slug && !!webhookId, refetchInterval: 5000 });
 }
 
 /** The docs page of the running API, in the browser (an address on this Mac). */

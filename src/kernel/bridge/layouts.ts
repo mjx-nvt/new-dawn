@@ -8,13 +8,13 @@ export type { Attachment, Layout, LayoutInput, Neighbours, Tab, TabInput, Timeli
 /** An object's record page layout — tabs of widgets on a 12-column grid — Twenty's default
  *  until the layout editor saves one (D-062). */
 export function useRecordLayout(slug: string | undefined, object: string | undefined) {
-  return useQuery({ queryKey: ["layout", slug ?? "", object ?? ""], queryFn: () => unwrap(commands.getRecordLayout(slug ?? "", object ?? "")), enabled: !!slug && !!object });
+  return useQuery({ queryKey: ["layout", slug ?? "", object ?? ""], queryFn: () => unwrap(commands.getRecordLayout(object ?? "")), enabled: !!slug && !!object });
 }
 
 export function useSaveRecordLayout(slug: string | undefined, object: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: LayoutInput) => unwrap(commands.saveRecordLayout(slug ?? "", object ?? "", input)),
+    mutationFn: (input: LayoutInput) => unwrap(commands.saveRecordLayout(object ?? "", input)),
     onSuccess: (layout) => queryClient.setQueryData(["layout", slug ?? "", object ?? ""], layout),
   });
 }
@@ -22,7 +22,7 @@ export function useSaveRecordLayout(slug: string | undefined, object: string | u
 export function useResetRecordLayout(slug: string | undefined, object: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(commands.resetRecordLayout(slug ?? "", object ?? "")),
+    mutationFn: () => unwrap(commands.resetRecordLayout(object ?? "")),
     onSuccess: (layout) => queryClient.setQueryData(["layout", slug ?? "", object ?? ""], layout),
   });
 }
@@ -31,7 +31,7 @@ export function useResetRecordLayout(slug: string | undefined, object: string | 
 export function useTimeline(slug: string | undefined, object: string | undefined, id: string | undefined) {
   return useQuery({
     queryKey: ["timeline", slug ?? "", object ?? "", id ?? ""],
-    queryFn: () => unwrap(commands.listTimeline(slug ?? "", object ?? "", id ?? "", 100)),
+    queryFn: () => unwrap(commands.listTimeline(object ?? "", id ?? "", 100)),
     enabled: !!slug && !!object && !!id,
   });
 }
@@ -40,7 +40,7 @@ export function useTimeline(slug: string | undefined, object: string | undefined
 export function useNeighbours(slug: string | undefined, object: string | undefined, id: string | undefined) {
   return useQuery({
     queryKey: ["neighbours", slug ?? "", object ?? "", id ?? ""],
-    queryFn: () => unwrap(commands.recordNeighbours(slug ?? "", object ?? "", id ?? "")),
+    queryFn: () => unwrap(commands.recordNeighbours(object ?? "", id ?? "")),
     enabled: !!slug && !!object && !!id,
   });
 }
@@ -51,7 +51,7 @@ export type LinkedKind = "task" | "note";
 export function useLinked(slug: string | undefined, object: string | undefined, id: string | undefined, kind: LinkedKind) {
   return useQuery({
     queryKey: ["linked", slug ?? "", object ?? "", id ?? "", kind],
-    queryFn: async (): Promise<RecordJson[]> => (await unwrap(commands.listLinked(slug ?? "", object ?? "", id ?? "", kind))).map(asRecord),
+    queryFn: async (): Promise<RecordJson[]> => (await unwrap(commands.listLinked(object ?? "", id ?? "", kind))).map(asRecord),
     enabled: !!slug && !!object && !!id,
   });
 }
@@ -60,7 +60,7 @@ export function useLinked(slug: string | undefined, object: string | undefined, 
 export function useAddLinked(slug: string | undefined, object: string | undefined, id: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ kind, title }: { kind: LinkedKind; title: string }) => unwrap(commands.addLinked(slug ?? "", object ?? "", id ?? "", kind, title)),
+    mutationFn: ({ kind, title }: { kind: LinkedKind; title: string }) => unwrap(commands.addLinked(object ?? "", id ?? "", kind, title)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["linked", slug ?? "", object ?? "", id ?? ""] });
       void queryClient.invalidateQueries({ queryKey: ["records", slug ?? ""] });
@@ -73,7 +73,7 @@ export function useAddLinked(slug: string | undefined, object: string | undefine
 export function useAttachments(slug: string | undefined, object: string | undefined, id: string | undefined) {
   return useQuery({
     queryKey: ["attachments", slug ?? "", object ?? "", id ?? ""],
-    queryFn: () => unwrap(commands.listAttachments(slug ?? "", object ?? "", id ?? "")),
+    queryFn: () => unwrap(commands.listAttachments(object ?? "", id ?? "")),
     enabled: !!slug && !!object && !!id,
   });
 }

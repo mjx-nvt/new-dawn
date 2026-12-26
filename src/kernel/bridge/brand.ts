@@ -13,7 +13,7 @@ const key = (slug: string) => ["brand", slug] as const;
 export function useBrand(slug: string | undefined) {
   return useQuery({
     queryKey: key(slug ?? ""),
-    queryFn: () => unwrap(commands.getBrand(slug ?? "")),
+    queryFn: () => unwrap(commands.getBrand()),
     enabled: !!slug,
     staleTime: Infinity, // changes arrive as BrandChanged events
   });
@@ -34,25 +34,25 @@ function useBrandMutation<V>(slug: string, call: (vars: V) => Promise<BrandView>
 }
 
 export function useUpdateBrand(slug: string) {
-  return useBrandMutation(slug, (patch: BrandPatch) => unwrap(commands.updateBrand(slug, patch)));
+  return useBrandMutation(slug, (patch: BrandPatch) => unwrap(commands.updateBrand(patch)));
 }
 
 /** Picks an SVG/PNG (null path = clear). `onDark`: the variant for dark backgrounds. */
 export function useSetBrandLogo(slug: string) {
   return useBrandMutation(slug, async ({ onDark, clear }: { onDark: boolean; clear?: boolean }) => {
-    if (clear) return unwrap(commands.setBrandLogo(slug, null, onDark));
+    if (clear) return unwrap(commands.setBrandLogo(null, onDark));
     const picked = await open({ multiple: false, directory: false, filters: [{ name: "Logo", extensions: ["svg", "png"] }] });
-    if (typeof picked !== "string") return unwrap(commands.getBrand(slug)); // cancelled: unchanged
-    return unwrap(commands.setBrandLogo(slug, picked, onDark));
+    if (typeof picked !== "string") return unwrap(commands.getBrand()); // cancelled: unchanged
+    return unwrap(commands.setBrandLogo(picked, onDark));
   });
 }
 
 export function useResetBrand(slug: string) {
-  return useBrandMutation(slug, () => unwrap(commands.resetBrand(slug)));
+  return useBrandMutation(slug, () => unwrap(commands.resetBrand()));
 }
 
 /** The English slogan in Vietnamese, by the Translation agent (Ollama). Resolves to the text;
  *  the caller saves it with `useUpdateBrand`. */
-export function useTranslateSlogan(slug: string) {
-  return useMutation({ mutationFn: (english: string) => unwrap(commands.translateSlogan(slug, english)) });
+export function useTranslateSlogan(_slug: string) {
+  return useMutation({ mutationFn: (english: string) => unwrap(commands.translateSlogan(english)) });
 }

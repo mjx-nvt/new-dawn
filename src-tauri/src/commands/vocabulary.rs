@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::{WorkspaceHub, LIBRARY_SLUG};
 use crate::modules::meetings::review;
 use crate::modules::vocabulary::{self, Term, TermInput};
 
@@ -9,9 +9,8 @@ use crate::modules::vocabulary::{self, Term, TermInput};
 #[specta::specta]
 pub async fn list_vocabulary(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<Vec<Term>, AppError> {
-    Ok(vocabulary::list(&hub.pool(&slug)?).await?)
+    Ok(vocabulary::list(&hub.pool(LIBRARY_SLUG)?).await?)
 }
 
 /// Adds (no id) or updates a term by hand.
@@ -19,20 +18,18 @@ pub async fn list_vocabulary(
 #[specta::specta]
 pub async fn save_vocabulary_term(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     term: TermInput,
 ) -> Result<Term, AppError> {
-    Ok(vocabulary::save(&hub.pool(&slug)?, term).await?)
+    Ok(vocabulary::save(&hub.pool(LIBRARY_SLUG)?, term).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_vocabulary_term(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     id: String,
 ) -> Result<(), AppError> {
-    Ok(vocabulary::delete(&hub.pool(&slug)?, &id).await?)
+    Ok(vocabulary::delete(&hub.pool(LIBRARY_SLUG)?, &id).await?)
 }
 
 /// What Whisper is told before the next transcription (the title is a placeholder).
@@ -40,9 +37,8 @@ pub async fn delete_vocabulary_term(
 #[specta::specta]
 pub async fn whisper_prompt_preview(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
 ) -> Result<String, AppError> {
-    Ok(vocabulary::preview(&hub, &slug).await?)
+    Ok(vocabulary::preview(&hub, LIBRARY_SLUG).await?)
 }
 
 /// Undoes the vocabulary's correction of one transcript line.
@@ -50,9 +46,8 @@ pub async fn whisper_prompt_preview(
 #[specta::specta]
 pub async fn restore_transcript_segment(
     hub: State<'_, WorkspaceHub>,
-    slug: String,
     meeting_id: String,
     seq: u32,
 ) -> Result<(), AppError> {
-    Ok(review::restore_segment(&hub.pool(&slug)?, &meeting_id, seq).await?)
+    Ok(review::restore_segment(&hub.pool(LIBRARY_SLUG)?, &meeting_id, seq).await?)
 }

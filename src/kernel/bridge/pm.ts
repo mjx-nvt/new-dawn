@@ -39,23 +39,23 @@ function useRefreshProjects() {
 }
 
 export function usePmProjects(slug: string | undefined) {
-  return useQuery({ queryKey: projectsKey(slug ?? ""), queryFn: () => unwrap(commands.listPmProjects(slug ?? "")), enabled: !!slug });
+  return useQuery({ queryKey: projectsKey(slug ?? ""), queryFn: () => unwrap(commands.listPmProjects()), enabled: !!slug });
 }
 
 export function usePmProject(slug: string | undefined, id: string) {
-  return useQuery({ queryKey: ["pm-project", slug ?? "", id], queryFn: () => unwrap(commands.getPmProject(slug ?? "", id)), enabled: !!slug && !!id });
+  return useQuery({ queryKey: ["pm-project", slug ?? "", id], queryFn: () => unwrap(commands.getPmProject(id)), enabled: !!slug && !!id });
 }
 
-export function useCreatePmProject(slug: string | undefined) {
+export function useCreatePmProject(_slug: string | undefined) {
   const refresh = useRefreshProjects();
-  return useMutation({ mutationFn: (project: NewPmProject) => unwrap(commands.createPmProject(slug ?? "", project)), onSuccess: refresh });
+  return useMutation({ mutationFn: (project: NewPmProject) => unwrap(commands.createPmProject(project)), onSuccess: refresh });
 }
 
 export function useUpdatePmProject(slug: string | undefined) {
   const queryClient = useQueryClient();
   const refresh = useRefreshProjects();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: PmProjectPatch }) => unwrap(commands.updatePmProject(slug ?? "", id, patch)),
+    mutationFn: ({ id, patch }: { id: string; patch: PmProjectPatch }) => unwrap(commands.updatePmProject(id, patch)),
     // The answer is the project now: the next edit builds on it, not on a stale copy.
     onSuccess: (p) => {
       queryClient.setQueryData(["pm-project", slug ?? "", p.id], p);
@@ -64,14 +64,14 @@ export function useUpdatePmProject(slug: string | undefined) {
   });
 }
 
-export function useArchivePmProject(slug: string | undefined) {
+export function useArchivePmProject(_slug: string | undefined) {
   const refresh = useRefreshProjects();
-  return useMutation({ mutationFn: ({ id, archived }: { id: string; archived: boolean }) => unwrap(commands.archivePmProject(slug ?? "", id, archived)), onSuccess: refresh });
+  return useMutation({ mutationFn: ({ id, archived }: { id: string; archived: boolean }) => unwrap(commands.archivePmProject(id, archived)), onSuccess: refresh });
 }
 
 /** A project's states; every change answers with the whole list. */
 export function usePmStates(slug: string | undefined, projectId: string) {
-  return useQuery({ queryKey: ["pm-states", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmStates(slug ?? "", projectId)), enabled: !!slug && !!projectId });
+  return useQuery({ queryKey: ["pm-states", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmStates(projectId)), enabled: !!slug && !!projectId });
 }
 
 export function usePmStateMutation<V>(slug: string | undefined, projectId: string, call: (slug: string, vars: V) => Promise<PmState[]>) {
@@ -86,15 +86,15 @@ export function usePmStateMutation<V>(slug: string | undefined, projectId: strin
 }
 
 export const stateCalls = {
-  create: (slug: string, v: { projectId: string; input: StateInput }) => unwrap(commands.createPmState(slug, v.projectId, v.input)),
-  update: (slug: string, v: { id: string; patch: StatePatch_Deserialize }) => unwrap(commands.updatePmState(slug, v.id, v.patch)),
-  setDefault: (slug: string, id: string) => unwrap(commands.setDefaultPmState(slug, id)),
-  remove: (slug: string, id: string) => unwrap(commands.deletePmState(slug, id)),
-  move: (slug: string, v: { id: string; up: boolean }) => unwrap(commands.movePmState(slug, v.id, v.up)),
+  create: (_slug: string, v: { projectId: string; input: StateInput }) => unwrap(commands.createPmState(v.projectId, v.input)),
+  update: (_slug: string, v: { id: string; patch: StatePatch_Deserialize }) => unwrap(commands.updatePmState(v.id, v.patch)),
+  setDefault: (_slug: string, id: string) => unwrap(commands.setDefaultPmState(id)),
+  remove: (_slug: string, id: string) => unwrap(commands.deletePmState(id)),
+  move: (_slug: string, v: { id: string; up: boolean }) => unwrap(commands.movePmState(v.id, v.up)),
 };
 
 export function usePmLabels(slug: string | undefined, projectId: string) {
-  return useQuery({ queryKey: ["pm-labels", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmLabels(slug ?? "", projectId)), enabled: !!slug && !!projectId });
+  return useQuery({ queryKey: ["pm-labels", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmLabels(projectId)), enabled: !!slug && !!projectId });
 }
 
 export function usePmLabelMutation<V>(slug: string | undefined, projectId: string, call: (slug: string, vars: V) => Promise<PmLabel[]>) {
@@ -103,13 +103,13 @@ export function usePmLabelMutation<V>(slug: string | undefined, projectId: strin
 }
 
 export const labelCalls = {
-  create: (slug: string, v: { projectId: string; input: LabelInput_Deserialize }) => unwrap(commands.createPmLabel(slug, v.projectId, v.input)),
-  update: (slug: string, v: { id: string; input: LabelInput_Deserialize }) => unwrap(commands.updatePmLabel(slug, v.id, v.input)),
-  remove: (slug: string, id: string) => unwrap(commands.deletePmLabel(slug, id)),
+  create: (_slug: string, v: { projectId: string; input: LabelInput_Deserialize }) => unwrap(commands.createPmLabel(v.projectId, v.input)),
+  update: (_slug: string, v: { id: string; input: LabelInput_Deserialize }) => unwrap(commands.updatePmLabel(v.id, v.input)),
+  remove: (_slug: string, id: string) => unwrap(commands.deletePmLabel(id)),
 };
 
 export function usePmEstimates(slug: string | undefined, projectId: string) {
-  return useQuery({ queryKey: ["pm-estimates", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmEstimates(slug ?? "", projectId)), enabled: !!slug && !!projectId });
+  return useQuery({ queryKey: ["pm-estimates", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmEstimates(projectId)), enabled: !!slug && !!projectId });
 }
 
 export function usePmEstimateMutation<V>(slug: string | undefined, projectId: string, call: (slug: string, vars: V) => Promise<PmEstimate[]>) {
@@ -124,7 +124,7 @@ export function usePmEstimateMutation<V>(slug: string | undefined, projectId: st
 }
 
 export const estimateCalls = {
-  create: (slug: string, v: { projectId: string; input: EstimateInput }) => unwrap(commands.createPmEstimate(slug, v.projectId, v.input)),
-  update: (slug: string, v: { id: string; input: EstimateInput }) => unwrap(commands.updatePmEstimate(slug, v.id, v.input)),
-  disable: (slug: string, projectId: string) => unwrap(commands.disablePmEstimates(slug, projectId)),
+  create: (_slug: string, v: { projectId: string; input: EstimateInput }) => unwrap(commands.createPmEstimate(v.projectId, v.input)),
+  update: (_slug: string, v: { id: string; input: EstimateInput }) => unwrap(commands.updatePmEstimate(v.id, v.input)),
+  disable: (_slug: string, projectId: string) => unwrap(commands.disablePmEstimates(projectId)),
 };
