@@ -16,11 +16,15 @@ use super::logo;
 use crate::error::AppError;
 
 /// The fonts bundled for documents (`resources/fonts/<id>/`, OFL, with Vietnamese).
-pub const BUNDLED_FONTS: [(&str, &str); 4] = [
+pub const BUNDLED_FONTS: [(&str, &str); 8] = [
     ("be-vietnam-pro", "Be Vietnam Pro"),
+    ("ibm-plex-sans", "IBM Plex Sans"),
+    ("ibm-plex-serif", "IBM Plex Serif"),
     ("inter", "Inter"),
+    ("noto-sans", "Noto Sans"),
     ("noto-serif", "Noto Serif"),
     ("playfair-display", "Playfair Display"),
+    ("source-serif-4", "Source Serif 4"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, Default)]
@@ -81,13 +85,20 @@ pub struct BrandTokens {
     /// `#RRGGBB`.
     pub primary: String,
     pub text: String,
+    /// Table header rows and the section titles' rule; "" = made from the primary (as before 0.13.1).
+    pub accent: String,
     pub heading_font: FontChoice,
     pub body_font: FontChoice,
     /// Under the logo or beside it (the slogans, in two languages).
     pub header_lines: Vec<String>,
-    /// The footer's left and right blocks (several lines each); the page number is the minutes'.
+    /// The footer's left and right blocks: lines of `**bold**`, `*italic*`, `[text](url)` and the
+    /// placeholders `{organisation}` `{date}` `{page}` `{pages}` (`\` escapes a mark).
     pub footer_left: String,
     pub footer_right: String,
+    /// The page number is in the footer's text (0.13.1); before, it was printed apart, after the
+    /// right block — `own_page_number` moves it in, as it read.
+    #[serde(default)]
+    pub page_in_footer: bool,
     /// The minute-taker as the minutes sign it ("" = the owner's name in Settings).
     pub signature_name: String,
     pub signature_title: String,
@@ -105,17 +116,37 @@ impl Default for BrandTokens {
             logo_height_mm: 14.0,
             primary: "#253C48".into(),
             text: "#0B1220".into(),
+            accent: String::new(),
             heading_font: FontChoice::default(),
             body_font: FontChoice::default(),
             header_lines: vec![String::new(), String::new()],
             footer_left: "{organisation}".into(),
             footer_right: String::new(),
+            page_in_footer: false,
             signature_name: String::new(),
             signature_title: String::new(),
             labels: Labels::EnVi,
             classification: "Internal".into(),
             reference_prefix: "BB".into(),
         }
+    }
+}
+
+impl BrandTokens {
+    /// Before 0.13.1 the page number printed after the footer's right block, in the minutes'
+    /// labels; it becomes that block's last line, in the brand's, so nothing moves on paper.
+    fn own_page_number(&mut self) {
+        if self.page_in_footer {
+            return;
+        }
+        let page = match self.labels {
+            Labels::En => "Page {page} / {pages}",
+            Labels::Vi => "Trang {page} / {pages}",
+            Labels::EnVi => "Page {page} / {pages} · Trang {page} / {pages}",
+        };
+        let right = self.footer_right.trim_end();
+        self.footer_right = if right.trim().is_empty() { page.into() } else { format!("{right}\n{page}") };
+        self.page_in_footer = true;
     }
 }
 
@@ -128,6 +159,10 @@ pub struct Palette {
     pub tint93: String,
     pub tint88: String,
     pub tint78: String,
+    /// Table header rows: the accent, darkened until white reads on it (4.5:1); else `deep`.
+    pub table: String,
+    /// The section titles' rule: the accent; else `tint88`.
+    pub rule: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -159,16 +194,22 @@ pub fn folder(library: &Path, id: &str) -> PathBuf {
     library.join("brands").join(id)
 }
 
-fn palette(primary: &str) -> Palette {
-    let p = super::tokens::document_palette(primary);
-    let hash = |s: String| format!("#{s}");
+fn palette(tokens: &BrandTokens) -> Palette {
+    let p = super::tokens::document_palette(&tokens.primary);
+    let hash = |s: &str| format!("#{s}");
+    let (table, rule) = match tokens.accent.as_str() {
+        "" => (hash(&p.deep), hash(&p.tint88)),
+        accent => (hash(&super::tokens::document_palette(accent).accent), accent.to_owned()),
+    };
     Palette {
-        accent: hash(p.accent),
-        deep: hash(p.deep),
-        tint97: hash(p.tint97),
-        tint93: hash(p.tint93),
-        tint88: hash(p.tint88),
-        tint78: hash(p.tint78),
+        accent: hash(&p.accent),
+        deep: hash(&p.deep),
+        tint97: hash(&p.tint97),
+        tint93: hash(&p.tint93),
+        tint88: hash(&p.tint88),
+        tint78: hash(&p.tint78),
+        table,
+        rule,
     }
 }
 
@@ -183,9 +224,10 @@ struct Row {
 const SELECT: &str = "SELECT b.id, b.name, b.organisation, b.tokens_json FROM brand b";
 
 fn from_row(library: &Path, row: Row) -> Brand {
-    let tokens: BrandTokens = serde_json::from_str(&row.tokens_json).unwrap_or_default();
+    let mut tokens: BrandTokens = serde_json::from_str(&row.tokens_json).unwrap_or_default();
+    tokens.own_page_number();
     Brand {
-        palette: palette(&tokens.primary),
+        palette: palette(&tokens),
         folder: folder(library, &row.id).display().to_string(),
         id: row.id,
         name: row.name,
@@ -196,8 +238,9 @@ fn from_row(library: &Path, row: Row) -> Brand {
 
 /// The look of a meeting with no entity when no entity is the Default: no logo, New Dawn's fonts.
 pub fn plain() -> Brand {
-    let tokens = BrandTokens::default();
-    Brand { id: String::new(), name: String::new(), organisation: String::new(), palette: palette(&tokens.primary), folder: String::new(), tokens }
+    let mut tokens = BrandTokens::default();
+    tokens.own_page_number();
+    Brand { id: String::new(), name: String::new(), organisation: String::new(), palette: palette(&tokens), folder: String::new(), tokens }
 }
 
 /// By name.
@@ -233,7 +276,7 @@ pub async fn of_meeting(pool: &SqlitePool, library: &Path, meeting_id: &str) -> 
 
 fn check(tokens: &BrandTokens) -> Result<()> {
     let hex = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|h| h.is_ascii_hexdigit());
-    if !hex(&tokens.primary) || !hex(&tokens.text) {
+    if !hex(&tokens.primary) || !hex(&tokens.text) || !(tokens.accent.is_empty() || hex(&tokens.accent)) {
         bail!(invalid("Colours are #RRGGBB"));
     }
     if !(6.0..=40.0).contains(&tokens.logo_height_mm) {
@@ -463,6 +506,25 @@ pub async fn adopt_pack(pool: &SqlitePool, library: &Path, owner_title: &str) ->
 mod tests {
     use super::*;
     use crate::kernel::hub::Hub;
+
+    #[test]
+    fn the_page_number_moves_into_the_footer_once_and_the_accent_colours_the_tables() {
+        let mut t = BrandTokens { footer_right: "12 Ly Tu Trong\n".into(), ..BrandTokens::default() };
+        t.own_page_number();
+        assert_eq!(t.footer_right, "12 Ly Tu Trong\nPage {page} / {pages} · Trang {page} / {pages}");
+        t.own_page_number();
+        assert_eq!(t.footer_right.matches("{pages}").count(), 2, "once");
+        let mut vi = BrandTokens { labels: Labels::Vi, ..BrandTokens::default() };
+        vi.own_page_number();
+        assert_eq!(vi.footer_right, "Trang {page} / {pages}");
+
+        let p = palette(&t);
+        assert_eq!((p.table.as_str(), p.rule.as_str()), (p.deep.as_str(), p.tint88.as_str()), "no accent: as before");
+        let orange = palette(&BrandTokens { accent: "#F97316".into(), ..BrandTokens::default() });
+        assert_eq!(orange.rule, "#F97316");
+        assert!(super::super::tokens::contrast(&orange.table, "#FFFFFF") >= 4.5, "white reads on the header rows");
+        assert!(check(&BrandTokens { accent: "orange".into(), ..BrandTokens::default() }).is_err());
+    }
 
     #[test]
     fn brands_adopt_the_pack_then_live_on_their_own() {

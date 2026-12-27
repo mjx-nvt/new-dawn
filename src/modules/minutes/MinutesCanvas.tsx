@@ -1,6 +1,6 @@
 import { EditorContent, Extension, useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
-import type { Brand, Labels } from "../../kernel/bridge/brands";
+import type { Brand } from "../../kernel/bridge/brands";
 import { CANVAS_CSS, DOC_CSS, brandVars } from "./docStyle";
 import { Brackets, MINUTES_EXTENSIONS } from "./extensions";
 import { GAP, PITCH, paginationPlugin, repaginate, type Plan } from "./paginate";
@@ -13,7 +13,6 @@ interface Props {
   /** The document (the editor's JSON), as stored. */
   doc: string;
   brand: Brand;
-  labels: Labels;
   /** The meeting's day, for the footer. */
   date: string;
   /** The brand's @font-face rules, as the window loads them. */
@@ -37,7 +36,7 @@ function parse(doc: string): unknown {
 
 /** The minutes on A4 sheets (D-099): one editor over the brand's sheets — header, footer, page
  *  numbers — laid out by `paginate`, at a zoom. The paper stays white in dark mode. */
-export default function MinutesCanvas({ doc, brand, labels, date, fontCss, zoom, readOnly, onChange, onPlan, onEditor }: Props) {
+export default function MinutesCanvas({ doc, brand, date, fontCss, zoom, readOnly, onChange, onPlan, onEditor }: Props) {
   const [pages, setPages] = useState(1);
   const saved = useRef<string | null>(null);
   // What this editor sent and hasn't heard back: a save's reply is our own text, never a reason to
@@ -141,7 +140,7 @@ export default function MinutesCanvas({ doc, brand, labels, date, fontCss, zoom,
       <div className={`ndDoc ndCanvas ${styles.paper}`} style={{ ...brandVars(brand), transform: `scale(${zoom})`, height }}>
         {Array.from({ length: pages }, (_, i) => (
           <div key={i} className={styles.sheet} style={{ top: i * PITCH }}>
-            <Sheet brand={brand} labels={labels} page={i + 1} pages={pages} date={date}>
+            <Sheet brand={brand} page={i + 1} pages={pages} date={date}>
               {null}
             </Sheet>
           </div>

@@ -18,6 +18,8 @@ import { useMeetingTypes } from "../../kernel/bridge/meetings";
 import MenuButton from "../../kernel/shell/MenuButton";
 import PageHeader from "../../kernel/shell/PageHeader";
 import { DOC_CSS, brandVars } from "../minutes/docStyle";
+import FooterEditor from "./FooterEditor";
+import { missingVietnamese } from "./vietnamese";
 import Sheet from "../minutes/Sheet";
 import styles from "./EntityPage.module.css";
 
@@ -26,9 +28,13 @@ const route = getRouteApi("/shell/entities");
 /** Fonts every brand can use: New Dawn's own (OFL, with Vietnamese) and this Mac's. */
 const BUNDLED: [string, string][] = [
   ["be-vietnam-pro", "Be Vietnam Pro"],
+  ["ibm-plex-sans", "IBM Plex Sans"],
+  ["ibm-plex-serif", "IBM Plex Serif"],
   ["inter", "Inter"],
+  ["noto-sans", "Noto Sans"],
   ["noto-serif", "Noto Serif"],
   ["playfair-display", "Playfair Display"],
+  ["source-serif-4", "Source Serif 4"],
 ];
 const SYSTEM = ["Palatino", "Arial", "Helvetica Neue", "Georgia", "Times New Roman", "Avenir Next", "Optima"];
 const LABELS: [Labels, string][] = [
@@ -216,6 +222,7 @@ function Editor({ entity, brand, others, onCopied }: { entity: Entity; brand: Br
   const pickLogo = usePickBrandLogo();
   const pickFont = usePickBrandFont();
   const copy = useCopyEntityBrand();
+  const fonts = useBrandFontCss(brand.id);
   const [from, setFrom] = useState("");
   const [organisation, setOrganisation] = useState(brand.organisation);
   const [tokens, setTokens] = useState<BrandTokens>(brand.tokens);
@@ -324,6 +331,14 @@ function Editor({ entity, brand, others, onCopied }: { entity: Entity; brand: Br
           <Field label="Text">
             <input className={styles.colour} type="color" value={tokens.text} onChange={(e) => set({ text: e.target.value.toUpperCase() })} />
           </Field>
+          <Field label="Accent" hint={tokens.accent ? "Table header rows and the section titles' rule" : "Empty: made from the primary"}>
+            <input className={styles.colour} type="color" value={tokens.accent || brand.palette.table} onChange={(e) => set({ accent: e.target.value.toUpperCase() })} />
+            {tokens.accent && (
+              <button type="button" className="btn btnGhost btnCompact" onClick={() => set({ accent: "" })}>
+                Clear
+              </button>
+            )}
+          </Field>
           <div className="groupRow">
             <div className={styles.swatches} aria-label="The colours made from the primary">
               {[brand.palette.deep, brand.palette.accent, brand.palette.tint78, brand.palette.tint88, brand.palette.tint93, brand.palette.tint97].map((c) => (
@@ -335,8 +350,8 @@ function Editor({ entity, brand, others, onCopied }: { entity: Entity; brand: Br
 
         <p className="groupTitle">Fonts</p>
         <div className="group">
-          <FontField label="Headings" value={tokens.heading_font} onPick={(font) => set({ heading_font: font })} onFile={() => pickFont.mutate({ id: brand.id, heading: true })} />
-          <FontField label="Body" value={tokens.body_font} onPick={(font) => set({ body_font: font })} onFile={() => pickFont.mutate({ id: brand.id, heading: false })} />
+          <FontField label="Headings" fallback="Times" value={tokens.heading_font} loaded={fonts.data} onPick={(font) => set({ heading_font: font })} onFile={() => pickFont.mutate({ id: brand.id, heading: true })} />
+          <FontField label="Body" fallback="the Mac's system font" value={tokens.body_font} loaded={fonts.data} onPick={(font) => set({ body_font: font })} onFile={() => pickFont.mutate({ id: brand.id, heading: false })} />
         </div>
         {pickFont.error && <p className="formError">{pickFont.error.message}</p>}
 
@@ -359,12 +374,15 @@ function Editor({ entity, brand, others, onCopied }: { entity: Entity; brand: Br
 
         <p className="groupTitle">Footer</p>
         <div className="group">
-          <Field label="Left" hint="Several lines; {organisation} and {date} are filled in">
-            <textarea className="input" rows={3} value={tokens.footer_left} onChange={(e) => set({ footer_left: e.target.value })} />
-          </Field>
-          <Field label="Right" hint="Address, website, phone… (the page number is always last)">
-            <textarea className="input" rows={3} value={tokens.footer_right} onChange={(e) => set({ footer_right: e.target.value })} />
-          </Field>
+          {(["footer_left", "footer_right"] as const).map((key) => (
+            <div key={key} className={`groupRow ${styles.footerRow}`}>
+              <div className="rowText">
+                <p className="rowLabel">{key === "footer_left" ? "Left" : "Right"}</p>
+                <p className="rowHint">{key === "footer_left" ? "Your organisation, a date…" : "Address, website, phone — and the page number"}</p>
+              </div>
+              <FooterEditor value={tokens[key]} label={`Footer, ${key === "footer_left" ? "left" : "right"}`} onChange={(markup) => set({ [key]: markup })} />
+            </div>
+          ))}
         </div>
 
         <p className="groupTitle">Signature</p>
@@ -420,10 +438,44 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function FontField({ label, value, onPick, onFile }: { label: string; value: FontChoice; onPick: (font: FontChoice) => void; onFile: () => void }) {
+function FontField({
+  label,
+  fallback,
+  value,
+  loaded,
+  onPick,
+  onFile,
+}: {
+  label: string;
+  /** What prints a letter the font lacks (the document's own fallback). */
+  fallback: string;
+  value: FontChoice;
+  /** The brand's @font-face rules, once loaded: an uploaded font is checked after them. */
+  loaded: string | undefined;
+  onPick: (font: FontChoice) => void;
+  onFile: () => void;
+}) {
   const key = `${value.kind}:${value.kind === "system" ? value.family : value.source}`;
+  // A Mac's font or an uploaded one is checked for Vietnamese; New Dawn's have it (checked when bundled).
+  const [missing, setMissing] = useState<string[] | null | undefined>(undefined);
+  useEffect(() => {
+    if (value.kind === "bundled" || (value.kind === "file" && loaded === undefined)) return setMissing(undefined);
+    let live = true;
+    void missingVietnamese(value.family).then((m) => live && setMissing(m));
+    return () => void (live = false);
+  }, [value.kind, value.family, loaded]);
+  const hint =
+    value.kind === "bundled"
+      ? "Has every Vietnamese letter"
+      : missing === undefined
+        ? "Checking its Vietnamese letters…"
+        : missing === null
+          ? `Not found on this Mac: it prints in ${fallback}`
+          : missing.length
+            ? `Missing ${missing.join(" ")} — ${missing.length === 1 ? "it prints" : "they print"} in ${fallback}`
+            : "Has every Vietnamese letter";
   return (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <select
         className="input"
         value={key}
@@ -450,7 +502,7 @@ function FontField({ label, value, onPick, onFile }: { label: string; value: Fon
           {value.kind === "system" && !SYSTEM.includes(value.family) && <option value={key}>{value.family}</option>}
         </optgroup>
         {value.kind === "file" && (
-          <optgroup label="This brand's">
+          <optgroup label="This entity's">
             <option value={key}>{value.family}</option>
           </optgroup>
         )}
@@ -472,7 +524,7 @@ function Preview({ brand }: { brand: Brand }) {
     <div className={styles.paper}>
       <style>{DOC_CSS + (fonts.data ?? "")}</style>
       <div className="ndDoc" style={brandVars(brand)}>
-        <Sheet brand={brand} labels={t.labels} page={1} pages={3} date={date}>
+        <Sheet brand={brand} page={1} pages={3} date={date}>
           <p className="ndEyebrow">{both("Biên bản họp", "Meeting minutes")}</p>
           <h1>Weekly partner sync</h1>
           <table data-kind="facts">

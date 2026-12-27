@@ -1,7 +1,7 @@
 import { getHTMLFromFragment, getSchema } from "@tiptap/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Brand, Labels } from "../../kernel/bridge/brands";
+import type { Brand } from "../../kernel/bridge/brands";
 import { DOC_CSS, brandVars } from "./docStyle";
 import { BRACKETS, MINUTES_EXTENSIONS } from "./extensions";
 import type { Plan, Slice } from "./paginate";
@@ -69,7 +69,7 @@ export function printFontCss(raw: string): string {
   return raw.replace(/url\("([^"]+)"\)/g, (_, path: string) => `url("${fileUrl(path)}")`);
 }
 
-export function printHtml({ doc, plan, brand, labels, date, fontCss }: { doc: string; plan: Plan; brand: Brand; labels: Labels; date: string; fontCss: string }): string {
+export function printHtml({ doc, plan, brand, date, fontCss }: { doc: string; plan: Plan; brand: Brand; date: string; fontCss: string }): string {
   const schema = getSchema(MINUTES_EXTENSIONS);
   const node = schema.nodeFromJSON(JSON.parse(doc));
   const host = document.createElement("div");
@@ -79,7 +79,7 @@ export function printHtml({ doc, plan, brand, labels, date, fontCss }: { doc: st
   const logo = brand.tokens.logo ? fileUrl(`${brand.folder}/${brand.tokens.logo}`) : null;
   const sheets = plan
     .map((slices, i) => {
-      const sheet = renderToStaticMarkup(createElement(Sheet, { brand, labels, page: i + 1, pages: plan.length, date, logoSrc: logo, children: BODY }));
+      const sheet = renderToStaticMarkup(createElement(Sheet, { brand, page: i + 1, pages: plan.length, date, logoSrc: logo, children: BODY }));
       return sheet.replace(BODY, slices.map((s) => (blocks[s.block] ? slice(blocks[s.block], s) : "")).join(""));
     })
     .join("");

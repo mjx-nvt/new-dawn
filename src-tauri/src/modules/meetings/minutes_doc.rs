@@ -517,7 +517,7 @@ mod tests {
             name: "SMIFC".into(),
             organisation: "SMIFC".into(),
             tokens: brands::BrandTokens { reference_prefix: "SM".into(), signature_title: "Growth Manager".into(), ..Default::default() },
-            palette: brands::Palette { accent: String::new(), deep: String::new(), tint97: String::new(), tint93: String::new(), tint88: String::new(), tint78: String::new() },
+            palette: brands::Palette { accent: String::new(), deep: String::new(), tint97: String::new(), tint93: String::new(), tint88: String::new(), tint78: String::new(), table: String::new(), rule: String::new() },
             folder: String::new(),
         }
     }

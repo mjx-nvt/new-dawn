@@ -87,7 +87,7 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
     if (!m || !editor) throw new Error("The minutes aren't open yet");
     await new Promise((done) => window.setTimeout(done, 150)); // the last layout pass after an edit
     const fontCss = printFontCss(await brandFontCssRaw(m.brand.id));
-    const html = printHtml({ doc: JSON.stringify(editor.getJSON()), plan: plan.current, brand: m.brand, labels: m.labels, date: dayOf(meeting), fontCss });
+    const html = printHtml({ doc: JSON.stringify(editor.getJSON()), plan: plan.current, brand: m.brand, date: dayOf(meeting), fontCss });
     return exportPdf.mutateAsync({ html, fileName: null });
   };
   /** Mail with the PDF: a new one when the minutes changed since the newest. */
@@ -234,7 +234,6 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
           <MinutesCanvas
             doc={m.doc}
             brand={m.brand}
-            labels={m.labels}
             date={dayOf(meeting)}
             fontCss={fonts.data ?? ""}
             zoom={zoom}

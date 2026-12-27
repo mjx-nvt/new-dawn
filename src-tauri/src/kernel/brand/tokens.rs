@@ -35,7 +35,7 @@ pub struct DocPalette {
 }
 
 /// WCAG contrast ratio of two `#RRGGBB` colours.
-fn contrast(a: &str, b: &str) -> f64 {
+pub(crate) fn contrast(a: &str, b: &str) -> f64 {
     let luminance = |hex: &str| {
         let (r, g, b) = rgb(hex);
         let linear = |c: f64| {

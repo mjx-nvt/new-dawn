@@ -112,3 +112,54 @@
 .ghost {
   border: 0.5px dashed var(--hair);
 }
+
+/* A footer block: its label above, then the rich-text editor across the row (D-103). */
+.footerRow {
+  flex-direction: column;
+  align-items: stretch;
+}
+.footerRow > :global(.rowText) {
+  flex: none; /* in a column, the row's 240 px basis would be its height */
+}
+.footerEditor {
+  border: 0.5px solid var(--hair);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.footerTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-bottom: 0.5px solid var(--hair);
+}
+.footerTools input {
+  width: 220px;
+}
+.footerSep {
+  width: 0.5px;
+  height: 16px;
+  margin: 0 var(--space-1);
+  background: var(--hair);
+}
+.on {
+  background: var(--surface-2);
+}
+.footerText {
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  outline: none;
+}
+.footerText p {
+  margin: 0;
+}
+.footerText a {
+  color: var(--primary-text);
+}
+.fieldChip {
+  margin: 0 1px;
+  vertical-align: baseline;
+}

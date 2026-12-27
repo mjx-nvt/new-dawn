@@ -13,6 +13,8 @@
 # Second exception (D-096): the companion notetaker opens the owner's Google Meet / Teams link in its
 # own Chrome — kernel/bot/session.rs reads and checks those links; New Dawn itself still talks only to
 # Chrome through a pipe (no port).
+# Not a request: the entity footer editor (D-103) adds https:// to a link the owner types for the
+# printed minutes; New Dawn never opens it (openOnClick off).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -25,6 +27,7 @@ violations=$(grep -rnE 'https?://' --include='*.rs' --include='*.ts' --include='
   | grep -vE "$allowed" \
   | grep -vE '^src-tauri/src/kernel/ai/models\.rs:[0-9]+:.*https://huggingface\.co/' \
   | grep -vE '^src-tauri/src/kernel/bot/session\.rs:[0-9]+:.*(format!\("https://\{bare\}"\)|Platform::of\()' \
+  | grep -vE '^src/modules/entities/FooterEditor\.tsx:[0-9]+:.*`https://\$\{url\}`' \
   || true)
 
 if [[ -n "$violations" ]]; then

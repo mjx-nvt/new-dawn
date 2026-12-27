@@ -1129,13 +1129,23 @@ export type BrandTokens_Deserialize = {
 	/**  `#RRGGBB`. */
 	primary?: string,
 	text?: string,
+	/**  Table header rows and the section titles' rule; "" = made from the primary (as before 0.13.1). */
+	accent?: string,
 	heading_font?: FontChoice_Deserialize,
 	body_font?: FontChoice_Deserialize,
 	/**  Under the logo or beside it (the slogans, in two languages). */
 	header_lines?: string[],
-	/**  The footer's left and right blocks (several lines each); the page number is the minutes'. */
+	/**
+	 *  The footer's left and right blocks: lines of `**bold**`, `*italic*`, `[text](url)` and the
+	 *  placeholders `{organisation}` `{date}` `{page}` `{pages}` (`\` escapes a mark).
+	 */
 	footer_left?: string,
 	footer_right?: string,
+	/**
+	 *  The page number is in the footer's text (0.13.1); before, it was printed apart, after the
+	 *  right block — `own_page_number` moves it in, as it read.
+	 */
+	page_in_footer?: boolean,
 	/**  The minute-taker as the minutes sign it ("" = the owner's name in Settings). */
 	signature_name?: string,
 	signature_title?: string,
@@ -1153,13 +1163,23 @@ export type BrandTokens_Serialize = {
 	/**  `#RRGGBB`. */
 	primary: string,
 	text: string,
+	/**  Table header rows and the section titles' rule; "" = made from the primary (as before 0.13.1). */
+	accent: string,
 	heading_font: FontChoice_Serialize,
 	body_font: FontChoice_Serialize,
 	/**  Under the logo or beside it (the slogans, in two languages). */
 	header_lines: string[],
-	/**  The footer's left and right blocks (several lines each); the page number is the minutes'. */
+	/**
+	 *  The footer's left and right blocks: lines of `**bold**`, `*italic*`, `[text](url)` and the
+	 *  placeholders `{organisation}` `{date}` `{page}` `{pages}` (`\` escapes a mark).
+	 */
 	footer_left: string,
 	footer_right: string,
+	/**
+	 *  The page number is in the footer's text (0.13.1); before, it was printed apart, after the
+	 *  right block — `own_page_number` moves it in, as it read.
+	 */
+	page_in_footer: boolean,
 	/**  The minute-taker as the minutes sign it ("" = the owner's name in Settings). */
 	signature_name: string,
 	signature_title: string,
@@ -3653,6 +3673,10 @@ export type Palette = {
 	tint93: string,
 	tint88: string,
 	tint78: string,
+	/**  Table header rows: the accent, darkened until white reads on it (4.5:1); else `deep`. */
+	table: string,
+	/**  The section titles' rule: the accent; else `tint88`. */
+	rule: string,
 };
 
 export type Participant = Participant_Serialize | Participant_Deserialize;
