@@ -3,11 +3,10 @@ import { useEffect, useState } from "react";
 import { openLink } from "../../kernel/bridge/pmItems";
 import { usePmHomeWidgets, usePmQuickLinks, usePmRecents, usePmStickies, useQuickLinkMutations, useSetPmHomeWidgets, useStickyMutations, type HomeWidget, type PmRecent, type RecentKind } from "../../kernel/bridge/pmHome";
 import { useProfile } from "../../kernel/bridge/profile";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import Editor from "../../kernel/editor/Editor";
 import { formatDateTime, formatDay, formatTime } from "../../kernel/format/format";
 import DangerButton from "../../kernel/shell/DangerButton";
-import OnOff from "../workspace-settings/OnOff";
+import OnOff from "../settings/OnOff";
 import styles from "./items/Items.module.css";
 
 const WIDGET_LABEL: Record<string, string> = { quick_links: "Quick links", recents: "Recents", stickies: "Your stickies" };
@@ -20,9 +19,9 @@ const RECENT_TABS: { key: RecentKind | "all"; label: string }[] = [
 const STICKY_COLORS = ["yellow", "green", "blue", "purple", "red", "gray"] as const;
 const route = getRouteApi("/shell/projects/home");
 
-function QuickLinks({ slug }: { slug: string }) {
-  const links = usePmQuickLinks(slug);
-  const m = useQuickLinkMutations(slug);
+function QuickLinks({  }: { }) {
+  const links = usePmQuickLinks();
+  const m = useQuickLinkMutations();
   const [draft, setDraft] = useState({ title: "", url: "" });
   const [failed, setFailed] = useState<string | null>(null);
   const error = m.add.error ?? m.remove.error ?? (failed ? new Error(failed) : null);
@@ -65,13 +64,13 @@ function QuickLinks({ slug }: { slug: string }) {
   );
 }
 
-function Recents({ slug }: { slug: string }) {
+function Recents({  }: { }) {
   const navigate = useNavigate();
   // The tab in the address (URL state).
   const search = route.useSearch();
   const tab = RECENT_TABS.find((t) => t.key === search.rtab)?.key ?? "all";
   const setTab = (key: RecentKind | "all") => void navigate({ to: "/projects/home", search: key === "all" ? {} : { rtab: key }, replace: true });
-  const recents = usePmRecents(slug, tab === "all" ? null : tab);
+  const recents = usePmRecents(tab === "all" ? null : tab);
   const open = (r: PmRecent) =>
     void (r.kind === "item"
       ? navigate({ to: "/projects/$projectId", params: { projectId: r.project_id }, search: { tab: "items", peek: r.ref_id } })
@@ -111,9 +110,9 @@ function Recents({ slug }: { slug: string }) {
   );
 }
 
-function Stickies({ slug }: { slug: string }) {
-  const stickies = usePmStickies(slug);
-  const m = useStickyMutations(slug);
+function Stickies({  }: { }) {
+  const stickies = usePmStickies();
+  const m = useStickyMutations();
   const list = stickies.data ?? [];
   const error = m.add.error ?? m.update.error ?? m.remove.error;
   return (
@@ -130,7 +129,7 @@ function Stickies({ slug }: { slug: string }) {
         {list.map((s) => (
           <article key={s.id} className={styles.sticky} data-color={s.color} aria-label="Sticky">
             {/* No pictures in a sticky (pages and work items keep them). */}
-            <Editor value={s.description ?? null} placeholder="Write a note…" home={{ slug, object: "pm-stickies", recordId: s.id, files: null }} onChange={(json) => m.update.mutate({ id: s.id, description: json })} />
+            <Editor value={s.description ?? null} placeholder="Write a note…" home={{ object: "pm-stickies", recordId: s.id, files: null }} onChange={(json) => m.update.mutate({ id: s.id, description: json })} />
             <div className={styles.inline}>
               <select className="input" aria-label="Colour" value={s.color} onChange={(e) => m.update.mutate({ id: s.id, color: e.target.value })}>
                 {STICKY_COLORS.map((c) => (
@@ -158,8 +157,8 @@ function Stickies({ slug }: { slug: string }) {
 }
 
 /** Manage widgets: each on or off, and up or down. */
-function ManageWidgets({ slug, widgets }: { slug: string; widgets: HomeWidget[] }) {
-  const set = useSetPmHomeWidgets(slug);
+function ManageWidgets({ widgets }: { widgets: HomeWidget[] }) {
+  const set = useSetPmHomeWidgets();
   const move = (n: number, by: number) => {
     const next = [...widgets];
     const [w] = next.splice(n, 1);
@@ -190,10 +189,8 @@ function ManageWidgets({ slug, widgets }: { slug: string; widgets: HomeWidget[] 
 /** Plane's Home (D-082): a greeting with the day and the time, then the widgets in their order —
  *  Quick links, Recents (All, Work items, Pages, Projects), Your stickies — each on or off. */
 export default function HomePage() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const profile = useProfile().data;
-  const widgetsQuery = usePmHomeWidgets(slug);
+  const widgetsQuery = usePmHomeWidgets();
   const widgets = widgetsQuery.data ?? [];
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -213,15 +210,14 @@ export default function HomePage() {
           {first ? `, ${first}` : ""}
         </h1>
         <span className={styles.spacer} />
-        {slug && <ManageWidgets slug={slug} widgets={widgets} />}
+        {<ManageWidgets widgets={widgets} />}
       </div>
       <p className="sectionSubtitle">
         {now.toLocaleDateString(undefined, { weekday: "long" })}, {formatDay(now)} · {formatTime(now)}
       </p>
-      {slug &&
-        widgets
+      {widgets
           .filter((w) => w.is_enabled)
-          .map((w) => (w.key === "quick_links" ? <QuickLinks key={w.key} slug={slug} /> : w.key === "recents" ? <Recents key={w.key} slug={slug} /> : <Stickies key={w.key} slug={slug} />))}
+          .map((w) => (w.key === "quick_links" ? <QuickLinks key={w.key} /> : w.key === "recents" ? <Recents key={w.key} /> : <Stickies key={w.key} />))}
       {widgetsQuery.data && !widgets.some((w) => w.is_enabled) &&
         [0, 1].map((n) => (
           <div key={n} className={`${styles.ghostRow} ghostCard`}>

@@ -49,10 +49,10 @@ function headings(doc: unknown): { level: number; text: string }[] {
 }
 
 /** A page's versions (D-080): newest first, one read beside the list, Restore makes it the page. */
-function VersionsSheet({ slug, page, readOnly, onClose }: { slug: string; page: PmPage; readOnly: boolean; onClose: () => void }) {
-  const versions = usePmPageVersions(slug, page.id, true);
-  const m = usePageMutations(slug);
-  const people = usePeople(slug).data ?? [];
+function VersionsSheet({ page, readOnly, onClose }: { page: PmPage; readOnly: boolean; onClose: () => void }) {
+  const versions = usePmPageVersions(page.id, true);
+  const m = usePageMutations();
+  const people = usePeople().data ?? [];
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
@@ -96,7 +96,7 @@ function VersionsSheet({ slug, page, readOnly, onClose }: { slug: string; page: 
             {shown ? (
               <>
                 <h3 className={styles.h3}>{shown.name || "Untitled"}</h3>
-                <Editor key={shown.id} value={shown.description ?? null} readOnly page={READ_ONLY_PAGE} home={{ slug, object: "pm-pages", recordId: page.id }} onChange={() => undefined} />
+                <Editor key={shown.id} value={shown.description ?? null} readOnly page={READ_ONLY_PAGE} home={{ object: "pm-pages", recordId: page.id }} onChange={() => undefined} />
               </>
             ) : (
               <p className="ghostText">Not yet captured</p>
@@ -126,11 +126,11 @@ function VersionsSheet({ slug, page, readOnly, onClose }: { slug: string; page: 
 /** One page open (D-080): its emoji and name, the editor (the `/` menu, `@` work items that open
  *  from the page), the outline, labels, its sub-pages; ★, Lock, Private, Versions, Full screen,
  *  Export (Markdown, PDF through the print sheet), Duplicate, Archive, Delete. */
-function PageView({ slug, project, page: p, pages, full, onOpen, onPeek, onFull, onClose }: { slug: string; project: PmProject; page: PmPage; pages: PmPage[]; full: boolean; onOpen: (id: string) => void; onPeek: (id: string) => void; onFull: (on: boolean) => void; onClose: () => void }) {
-  const doc = usePmPage(slug, p.id);
-  const m = usePageMutations(slug);
-  const people = usePeople(slug).data ?? [];
-  useVisitPm(slug, "page", p.id);
+function PageView({ project, page: p, pages, full, onOpen, onPeek, onFull, onClose }: { project: PmProject; page: PmPage; pages: PmPage[]; full: boolean; onOpen: (id: string) => void; onPeek: (id: string) => void; onFull: (on: boolean) => void; onClose: () => void }) {
+  const doc = usePmPage(p.id);
+  const m = usePageMutations();
+  const people = usePeople().data ?? [];
+  useVisitPm("page", p.id);
   const [name, setName] = useState(p.name);
   const [emoji, setEmoji] = useState(p.emoji);
   const [live, setLive] = useState<unknown>(null);
@@ -194,7 +194,7 @@ function PageView({ slug, project, page: p, pages, full, onOpen, onPeek, onFull,
               label: "Export as Markdown",
               separator: true,
               onSelect: () =>
-                void exportPageMarkdown(slug, p.id, titleOf(p)).then(
+                void exportPageMarkdown(p.id, titleOf(p)).then(
                   (path) => setNote(path ? `Saved as ${path}` : null),
                   (e: unknown) => setNote(`Couldn't export it: ${String(e)}`),
                 ),
@@ -228,7 +228,7 @@ function PageView({ slug, project, page: p, pages, full, onOpen, onPeek, onFull,
               value={doc.data.description ?? null}
               readOnly={ro}
               placeholder="Write, or press / for blocks and @ for work items…"
-              home={{ slug, object: "pm-pages", recordId: p.id, files: pageFiles(slug, p.id) }}
+              home={{ object: "pm-pages", recordId: p.id, files: pageFiles(p.id) }}
               page={{
                 newSubPage: () => newSub().then((made) => ({ id: made.id, title: "" })),
                 title: (id) => {
@@ -237,7 +237,7 @@ function PageView({ slug, project, page: p, pages, full, onOpen, onPeek, onFull,
                 },
                 open: onOpen,
               }}
-              mentions={{ search: (q) => searchItemMentions(slug, q), open: (object, id) => object === "pm-items" && onPeek(id) }}
+              mentions={{ search: (q) => searchItemMentions(q), open: (object, id) => object === "pm-items" && onPeek(id) }}
               onChange={(json) => {
                 setLive(JSON.parse(json));
                 m.update.mutate({ id: p.id, patch: { description: json } });
@@ -265,7 +265,7 @@ function PageView({ slug, project, page: p, pages, full, onOpen, onPeek, onFull,
             </div>
             <div className={styles.breakdown}>
               <h3 className={styles.h3}>Labels</h3>
-              <LabelPick slug={slug} projectId={project.id} value={p.labels} disabled={ro} onChange={(labels) => m.update.mutate({ id: p.id, patch: { labels } })} />
+              <LabelPick projectId={project.id} value={p.labels} disabled={ro} onChange={(labels) => m.update.mutate({ id: p.id, patch: { labels } })} />
             </div>
             <div className={styles.breakdown}>
               <div className={styles.subsHead}>
@@ -297,19 +297,19 @@ function PageView({ slug, project, page: p, pages, full, onOpen, onPeek, onFull,
           </aside>
         )}
       </div>
-      {versions && <VersionsSheet slug={slug} page={p} readOnly={ro} onClose={() => setVersions(false)} />}
+      {versions && <VersionsSheet page={p} readOnly={ro} onClose={() => setVersions(false)} />}
     </section>
   );
 }
 
 /** A project's Pages tab (D-080, Plane's): All · Public · Private · Archived (in the URL),
  *  search, a sort, Favorites and a label as filters, ★ first; New page (`N` or `D`) opens it. */
-export default function Pages({ slug, project }: { slug: string; project: PmProject }) {
+export default function Pages({ project }: { project: PmProject }) {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const pages = usePmPages(slug, project.id);
-  const labels = usePmLabels(slug, project.id).data ?? [];
-  const m = usePageMutations(slug);
+  const pages = usePmPages(project.id);
+  const labels = usePmLabels(project.id).data ?? [];
+  const m = usePageMutations();
   const [words, setWords] = useState("");
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/$projectId", params: { projectId: project.id }, search: { ...search, ...patch }, replace: true });
   const tab = TABS.find((t) => t.key === search.ptab)?.key ?? "all";
@@ -350,7 +350,6 @@ export default function Pages({ slug, project }: { slug: string; project: PmProj
     <section className="section" aria-label="Pages">
       {open ? (
         <PageView
-          slug={slug}
           project={project}
           page={open}
           pages={all}
@@ -431,7 +430,6 @@ export default function Pages({ slug, project }: { slug: string; project: PmProj
       )}
       {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((x) => x === search.mode) ?? "side"}
           tab={search.activity}

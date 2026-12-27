@@ -7,7 +7,7 @@ export type PeekMode = "side" | "modal" | "full";
 
 /** A work item over its list (D-074, Plane's peek): beside it (side), in a modal, or over the
  *  whole page; the mode and the item are URL state. */
-export default function ItemPeek({ slug, itemId, mode, tab, onTab, onMode, onOpen, onClose }: { slug: string; itemId: string; mode: PeekMode; tab?: string; onTab: (tab: string | undefined) => void; onMode: (m: PeekMode) => void; onOpen: (id: string) => void; onClose: () => void }) {
+export default function ItemPeek({ itemId, mode, tab, onTab, onMode, onOpen, onClose }: { itemId: string; mode: PeekMode; tab?: string; onTab: (tab: string | undefined) => void; onMode: (m: PeekMode) => void; onOpen: (id: string) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (mode === "modal") dialog.current?.showModal();
@@ -32,7 +32,7 @@ export default function ItemPeek({ slug, itemId, mode, tab, onTab, onMode, onOpe
       </button>
     </div>
   );
-  const body = <ItemView key={itemId} slug={slug} itemId={itemId} tab={tab} onTab={onTab} onOpen={onOpen} onGone={onClose} />;
+  const body = <ItemView key={itemId} itemId={itemId} tab={tab} onTab={onTab} onOpen={onOpen} onGone={onClose} />;
   if (mode === "modal") {
     return (
       <dialog

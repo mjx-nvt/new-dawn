@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { useAddEmailTask, useDismissEmailTask, useEmails, useForgetEmail, useReadEmailFile, useReadMail, type EmailItem, type EmailTask } from "../../kernel/bridge/inbox";
 import DangerButton from "../../kernel/shell/DangerButton";
 import { SparkleIcon } from "../../kernel/shell/icons";
@@ -12,11 +11,9 @@ import PageHeader from "../../kernel/shell/PageHeader";
  *  updates and others' commitments, each quoting the email. Nothing is fetched or sent: New Dawn
  *  reads only what you give it. */
 export default function EmailPage() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const emails = useEmails(slug);
-  const readMail = useReadMail(slug);
-  const readFile = useReadEmailFile(slug);
+  const emails = useEmails();
+  const readMail = useReadMail();
+  const readFile = useReadEmailFile();
   const reading = readMail.isPending || readFile.isPending;
   const read = readMail.data ?? readFile.data ?? null;
   const error = readMail.error ?? readFile.error ?? emails.error;
@@ -28,11 +25,11 @@ export default function EmailPage() {
         New Dawn reads the email you give it, on this Mac, and proposes your tasks, the projects' updates and others' commitments — each quoting the email. Nothing is fetched or sent.
       </p>
       <div className={styles.actions}>
-        <button type="button" className="btn btnPrimary btnAi" disabled={!slug || reading} aria-busy={readMail.isPending || undefined} onClick={() => (readFile.reset(), readMail.mutate())}>
+        <button type="button" className="btn btnPrimary btnAi" disabled={reading} aria-busy={readMail.isPending || undefined} onClick={() => (readFile.reset(), readMail.mutate())}>
           <SparkleIcon />
           {readMail.isPending ? "Reading…" : "Read the email selected in Mail"}
         </button>
-        <button type="button" className="btn btnSecondary btnAi" disabled={!slug || reading} aria-busy={readFile.isPending || undefined} onClick={() => (readMail.reset(), readFile.mutate())}>
+        <button type="button" className="btn btnSecondary btnAi" disabled={reading} aria-busy={readFile.isPending || undefined} onClick={() => (readMail.reset(), readFile.mutate())}>
           <SparkleIcon />
           {readFile.isPending ? "Reading…" : "Open an .eml file…"}
         </button>
@@ -50,7 +47,7 @@ export default function EmailPage() {
         {emails.data?.length ? (
           <ul className={styles.list} role="list">
             {emails.data.map((e) => (
-              <EmailRow key={e.id} slug={slug} email={e} />
+              <EmailRow key={e.id} email={e} />
             ))}
           </ul>
         ) : (
@@ -75,8 +72,8 @@ function outcome(e: EmailItem): string {
   return parts.length ? `“${e.subject || "No subject"}”: ${parts.join(", ")}` : `“${e.subject || "No subject"}”: nothing for you to do`;
 }
 
-function EmailRow({ slug, email: e }: { slug?: string; email: EmailItem }) {
-  const forget = useForgetEmail(slug);
+function EmailRow({ email: e }: { email: EmailItem }) {
+  const forget = useForgetEmail();
   return (
     <li className={`card ${styles.row}`}>
       <div className={styles.main}>
@@ -111,7 +108,7 @@ function EmailRow({ slug, email: e }: { slug?: string; email: EmailItem }) {
         {e.proposed.length > 0 && (
           <ul className={styles.proposals} role="list">
             {e.proposed.map((t) => (
-              <Proposal key={t.id} slug={slug} task={t} />
+              <Proposal key={t.id} task={t} />
             ))}
           </ul>
         )}
@@ -129,9 +126,9 @@ function EmailRow({ slug, email: e }: { slug?: string; email: EmailItem }) {
 }
 
 /** A task the email asks of you: Add to Tasks or Dismiss (experts propose, you decide, D-054). */
-function Proposal({ slug, task: t }: { slug?: string; task: EmailTask }) {
-  const add = useAddEmailTask(slug);
-  const dismiss = useDismissEmailTask(slug);
+function Proposal({ task: t }: { task: EmailTask }) {
+  const add = useAddEmailTask();
+  const dismiss = useDismissEmailTask();
   const busy = add.isPending || dismiss.isPending;
   const error = add.error ?? dismiss.error;
   return (

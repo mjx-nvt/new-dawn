@@ -2,7 +2,6 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { usePeople } from "../../kernel/bridge/people";
 import { readRules, usePmQuery, usePmViews, useViewMutations, type PmRule } from "../../kernel/bridge/pmViews";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import FilterBar from "./items/FilterBar";
 import ItemPeek, { type PeekMode } from "./items/ItemPeek";
 import { DEFAULT_DISPLAY, type Property } from "./items/items";
@@ -15,7 +14,7 @@ import PageHeader from "../../kernel/shell/PageHeader";
 
 const route = getRouteApi("/shell/projects/views");
 
-/** Plane's built-in workspace views. */
+/** Plane's built-in views across projects. */
 const BUILT_IN: { key: string; label: string; rules: PmRule[] }[] = [
   { key: "all", label: "All work items", rules: [] },
   { key: "assigned", label: "Assigned to me", rules: [{ field: "assignees", op: "in", values: ["me"] }] },
@@ -23,25 +22,23 @@ const BUILT_IN: { key: string; label: string; rules: PmRule[] }[] = [
   { key: "subscribed", label: "Subscribed", rules: [{ field: "subscribers", op: "in", values: ["me"] }] },
 ];
 
-/** The workspace's views (D-077, Plane's): All work items, Assigned to me, Created by me and
+/** The views across projects (D-077, Plane's): All work items, Assigned to me, Created by me and
  *  Subscribed, then the views saved here — each a spreadsheet of the work items of every open
  *  project, as its filters say; the filters change (Save view keeps them on a saved one, Save as
  *  a new view makes one); ★ puts one in the sidebar's Favorites. The view, the filters and the
  *  peek are URL state. */
-export default function WorkspaceViews() {
+export default function AllViews() {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const views = usePmViews(slug, null);
-  const m = useViewMutations(slug);
-  const people = usePeople(slug ?? "").data ?? [];
+  const views = usePmViews(null);
+  const m = useViewMutations();
+  const people = usePeople().data ?? [];
   const [saving, setSaving] = useState(false);
   const saved = search.view ? views.data?.find((v) => v.id === search.view) : undefined;
   const builtIn = saved ? undefined : (BUILT_IN.find((b) => b.key === (search.view ?? "all")) ?? BUILT_IN[0]);
   const rules: PmRule[] = readRules(search.f) ?? saved?.rules ?? builtIn?.rules ?? [];
   // Not before a saved view is read: its filters, not every item.
-  const items = usePmQuery(slug, null, rules, !search.view || BUILT_IN.some((b) => b.key === search.view) || views.isFetched);
+  const items = usePmQuery(null, rules, !search.view || BUILT_IN.some((b) => b.key === search.view) || views.isFetched);
   const gone = !!search.view && !BUILT_IN.some((b) => b.key === search.view) && views.isFetched && !saved;
   const display = saved?.display ?? DEFAULT_DISPLAY;
   const has = (p: Property) => display.properties.includes(p);
@@ -76,10 +73,10 @@ export default function WorkspaceViews() {
             ))}
         </nav>
         <section className={styles.list} aria-label={saved?.name ?? builtIn?.label ?? "Work items"}>
-          {saved && slug && <ViewRow slug={slug} view={saved} open={<strong className={styles.rowTitle}>{saved.name}</strong>} onDeleted={() => set({ view: undefined, f: undefined })} />}
+          {saved && <ViewRow view={saved} open={<strong className={styles.rowTitle}>{saved.name}</strong>} onDeleted={() => set({ view: undefined, f: undefined })} />}
           {gone && <p className="formError">That view is gone — showing All work items.</p>}
           <div className={styles.inline}>
-            {slug && <FilterBar slug={slug} projectId={null} rules={rules} onChange={(next) => set({ f: next.length ? JSON.stringify(next) : "[]" })} />}
+            {<FilterBar projectId={null} rules={rules} onChange={(next) => set({ f: next.length ? JSON.stringify(next) : "[]" })} />}
             {saved && (
               <button
                 type="button"
@@ -96,7 +93,7 @@ export default function WorkspaceViews() {
             </button>
           </div>
           {(items.error ?? m.update.error) && <p className="formError">{(items.error ?? m.update.error)?.message}</p>}
-          {slug && items.data && <Table slug={slug} items={list} labels={[]} states={[]} display={display} has={has} who={who} onPeek={(id) => set({ peek: id })} onCreate={() => undefined} groups={[{ key: "all", label: "", value: {}, items: list }]} />}
+          {items.data && <Table items={list} labels={[]} states={[]} display={display} has={has} who={who} onPeek={(id) => set({ peek: id })} onCreate={() => undefined} groups={[{ key: "all", label: "", value: {}, items: list }]} />}
           {!items.data &&
             [0, 1].map((n) => (
               <div key={n} className={`${styles.row} ghostCard`}>
@@ -105,9 +102,8 @@ export default function WorkspaceViews() {
             ))}
         </section>
       </div>
-      {saving && slug && (
+      {saving && (
         <ViewSheet
-          slug={slug}
           projectId={null}
           rules={rules}
           display={{ ...display, layout: "table" }}
@@ -118,9 +114,8 @@ export default function WorkspaceViews() {
           }}
         />
       )}
-      {search.peek && slug && (
+      {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((x) => x === search.mode) ?? "side"}
           tab={search.activity}

@@ -6,50 +6,50 @@ export type { FieldInput, FieldPatch, ObjectInput, ObjectPatch, RelationInput, R
 
 /** The data model settings (D-060, 0.10.5): custom objects, fields and relations, made as real
  *  tables and columns by the engine. Every change refreshes what reads the metadata. */
-function useRefresh(slug: string | undefined) {
+function useRefresh() {
   const queryClient = useQueryClient();
   return () => {
-    for (const key of ["objects", "object", "views", "view", "layout", "records", "record", "search"]) void queryClient.invalidateQueries({ queryKey: [key, slug ?? ""] });
+    for (const key of ["objects", "object", "views", "view", "layout", "records", "record", "search"]) void queryClient.invalidateQueries({ queryKey: [key] });
   };
 }
 
-export function useCreateObject(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useCreateObject() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: (input: ObjectInput) => unwrap(commands.createObject(input)), onSuccess: refresh });
 }
 
-export function useUpdateObject(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useUpdateObject() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: ObjectPatch }) => unwrap(commands.updateObject(id, patch)), onSuccess: refresh });
 }
 
-export function useSetObjectActive(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useSetObjectActive() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => unwrap(commands.setObjectActive(id, active)), onSuccess: refresh });
 }
 
-export function useDeleteObject(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useDeleteObject() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteObject(id)), onSuccess: refresh });
 }
 
-export function useCreateField(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useCreateField(object: string | undefined) {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: (input: FieldInput) => unwrap(commands.createField(object ?? "", input)), onSuccess: refresh });
 }
 
-export function useUpdateField(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useUpdateField(object: string | undefined) {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: FieldPatch }) => unwrap(commands.updateField(object ?? "", id, patch)), onSuccess: refresh });
 }
 
-export function useSetFieldActive(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useSetFieldActive(object: string | undefined) {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => unwrap(commands.setFieldActive(object ?? "", id, active)), onSuccess: refresh });
 }
 
-export function useDeleteField(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useDeleteField(object: string | undefined) {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteField(object ?? "", id)), onSuccess: refresh });
 }
 

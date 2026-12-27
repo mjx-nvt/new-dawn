@@ -96,12 +96,12 @@ function TitleWords({ label, value, onChange }: { label: string; value: string; 
 /** Plane's filter bar (D-077): Filters adds a rule a field; each rule a chip saying what it keeps
  *  ("Due date is this week"), opened to change it, × to take it off; Clear all. The rules all
  *  hold; a rule's values, any one. */
-export default function FilterBar({ slug, projectId, cycles: cyclesOn = false, modules: modulesOn = false, rules, onChange, only }: { slug: string; projectId: string | null; cycles?: boolean; modules?: boolean; only?: "add" | "chips"; rules: PmRule[]; onChange: (rules: PmRule[]) => void }) {
-  const states = (usePmStates(slug, projectId ?? "").data ?? []).filter((s) => s.group !== "triage");
-  const labels = usePmLabels(slug, projectId ?? "").data ?? [];
-  const cycles = usePmCycles(slug, projectId ?? "").data ?? [];
-  const modules = usePmModules(slug, projectId ?? "").data ?? [];
-  const people = usePeople(slug).data ?? [];
+export default function FilterBar({ projectId, cycles: cyclesOn = false, modules: modulesOn = false, rules, onChange, only }: { projectId: string | null; cycles?: boolean; modules?: boolean; only?: "add" | "chips"; rules: PmRule[]; onChange: (rules: PmRule[]) => void }) {
+  const states = (usePmStates(projectId ?? "").data ?? []).filter((s) => s.group !== "triage");
+  const labels = usePmLabels(projectId ?? "").data ?? [];
+  const cycles = usePmCycles(projectId ?? "").data ?? [];
+  const modules = usePmModules(projectId ?? "").data ?? [];
+  const people = usePeople().data ?? [];
   const fields = FIELDS.filter((f) => (projectId || !f.project) && (f.field !== "cycle" || cyclesOn) && (f.field !== "module" || modulesOn));
   const set = (at: number, rule: PmRule) => onChange(rules.map((r, n) => (n === at ? rule : r)));
 
@@ -148,7 +148,7 @@ export default function FilterBar({ slug, projectId, cycles: cyclesOn = false, m
   };
 
   // `only` (D-090): "add" is the Filters button alone, for a control row; "chips" the rules
-  // alone, for the line under it. Without it, both together (the workspace's views).
+  // alone, for the line under it. Without it, both together (all views).
   const adder = (
     <MenuButton label="Add a filter" items={fields.filter((f) => !rules.some((r) => r.field === f.field)).map((f) => ({ label: f.label, onSelect: () => add(f.field) }))}>
       Filters
@@ -179,7 +179,7 @@ export default function FilterBar({ slug, projectId, cycles: cyclesOn = false, m
                 ))}
               {field?.kind === "people" && (
                 <>
-                  <PeoplePick slug={slug} label={field.label} value={r.values.filter((v) => v !== "none")} onChange={(who) => set(at, { ...r, values: [...who, ...r.values.filter((v) => v === "none")] })} />
+                  <PeoplePick label={field.label} value={r.values.filter((v) => v !== "none")} onChange={(who) => set(at, { ...r, values: [...who, ...r.values.filter((v) => v === "none")] })} />
                   {r.field === "assignees" && (
                     <label className={styles.check}>
                       <input type="checkbox" checked={r.values.includes("none")} onChange={(e) => set(at, { ...r, values: e.target.checked ? [...r.values, "none"] : r.values.filter((v) => v !== "none") })} /> No assignee

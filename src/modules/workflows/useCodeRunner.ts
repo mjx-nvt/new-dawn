@@ -26,22 +26,21 @@ function remember(list: string[]) {
   }
 }
 
-/** Runs the workflows' code steps in this window (D-069): the ones waiting in the current
- *  workspace, every few seconds while the window is visible and when it comes to the front. A
+/** Runs the workflows' code steps in this window (D-069): the ones waiting, every few
+ *  seconds while the window is visible and when it comes to the front. A
  *  run waits — and its page says so — while the window is closed. Each wait has its own attempt
  *  token, so an answer counts once.
- *  ponytail: the current workspace only; loop over the open ones if code steps run elsewhere. */
-export function useCodeRunner(slug: string | undefined) {
+ */
+export function useCodeRunner() {
   const queryClient = useQueryClient();
   const busy = useRef(new Set<string>());
   useEffect(() => {
-    if (!slug) return;
     const answer = async (p: PendingCode) => {
-      if (started().includes(p.attempt)) return answerWorkflowCode(slug, p, { ok: false, error: "The code stopped New Dawn's window last time, so it wasn't run again" });
+      if (started().includes(p.attempt)) return answerWorkflowCode(p, { ok: false, error: "The code stopped New Dawn's window last time, so it wasn't run again" });
       remember([...started(), p.attempt]);
       const outcome = await runCode(p.code, p.input);
       try {
-        return await answerWorkflowCode(slug, p, outcome);
+        return await answerWorkflowCode(p, outcome);
       } finally {
         remember(started().filter((a) => a !== p.attempt));
       }
@@ -50,7 +49,7 @@ export function useCodeRunner(slug: string | undefined) {
       if (document.visibilityState !== "visible") return;
       let pending: PendingCode[];
       try {
-        pending = await pendingWorkflowCode(slug);
+        pending = await pendingWorkflowCode();
       } catch {
         return;
       }
@@ -59,7 +58,7 @@ export function useCodeRunner(slug: string | undefined) {
         busy.current.add(p.attempt);
         try {
           await answer(p);
-          refreshAfterRun(queryClient, slug);
+          refreshAfterRun(queryClient);
         } catch {
           // The run moved on meanwhile (cancelled, answered): nothing to answer.
         } finally {
@@ -75,5 +74,5 @@ export function useCodeRunner(slug: string | undefined) {
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [slug, queryClient]);
+  }, [queryClient]);
 }

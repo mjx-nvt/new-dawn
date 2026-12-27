@@ -12,7 +12,7 @@ import { chosenOf, kindOf, needsValue, newRule, nextPosition, OPS, opLabel, subs
 const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
 /** One rule's editor: field · part · operator · value. */
-export function RuleEditor({ slug, object, rule, onChange, onRemove }: { slug: string; object: ObjectDef; rule: Rule; onChange: (next: Rule) => void; onRemove: () => void }) {
+export function RuleEditor({ object, rule, onChange, onRemove }: { object: ObjectDef; rule: Rule; onChange: (next: Rule) => void; onRemove: () => void }) {
   const fields = usableFields(object);
   const field = fields.find((f) => f.id === rule.field_id) ?? fields[0];
   if (!field) return null;
@@ -55,14 +55,14 @@ export function RuleEditor({ slug, object, rule, onChange, onRemove }: { slug: s
       </div>
       {needsValue(rule.operand) && (
         <div className={styles.ruleLine}>
-          <ValueEditor slug={slug} field={field} kind={kind} op={rule.operand} value={rule.value} onChange={(value) => onChange({ ...rule, value })} />
+          <ValueEditor field={field} kind={kind} op={rule.operand} value={rule.value} onChange={(value) => onChange({ ...rule, value })} />
         </div>
       )}
     </div>
   );
 }
 
-function ValueEditor({ slug, field, kind, op, value, onChange }: { slug: string; field: FieldMeta; kind: ReturnType<typeof kindOf>; op: string; value: Json; onChange: (v: Json) => void }) {
+function ValueEditor({ field, kind, op, value, onChange }: { field: FieldMeta; kind: ReturnType<typeof kindOf>; op: string; value: Json; onChange: (v: Json) => void }) {
   switch (kind) {
     case "number":
       return <input className={`input ${styles.grow}`} type="number" step="any" aria-label="Value" value={str(value)} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
@@ -110,18 +110,18 @@ function ValueEditor({ slug, field, kind, op, value, onChange }: { slug: string;
         </select>
       );
     case "relation":
-      return <RelationPicker slug={slug} field={field} chosen={chosenOf(value)} onChange={(c) => onChange(c)} />;
+      return <RelationPicker field={field} chosen={chosenOf(value)} onChange={(c) => onChange(c)} />;
     default:
       return <input className={`input ${styles.grow}`} aria-label="Value" value={str(value)} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
 /** Records of the other object, chosen by typing; the chosen ones as chips. */
-function RelationPicker({ slug, field, chosen, onChange }: { slug: string; field: FieldMeta; chosen: Chosen[]; onChange: (c: Chosen[]) => void }) {
+function RelationPicker({ field, chosen, onChange }: { field: FieldMeta; chosen: Chosen[]; onChange: (c: Chosen[]) => void }) {
   const [text, setText] = useState("");
   const target = field.options.relation?.target;
-  const targetDef = useObject(slug, target);
-  const matches = useRecords(slug, target, { search: text.trim() || null, limit: 8 }, !!target);
+  const targetDef = useObject(target);
+  const matches = useRecords(target, { search: text.trim() || null, limit: 8 }, !!target);
   const rows = (matches.data?.records ?? []).map(asRecord).filter((r) => !chosen.some((c) => c.id === r.id));
   return (
     <div className={styles.grow}>
@@ -152,7 +152,7 @@ function RelationPicker({ slug, field, chosen, onChange }: { slug: string; field
 
 /** The advanced filter: the top-level rules, then the groups — each And / Or / Not with its own
  *  rules and nested groups. */
-export function AdvancedFilter({ slug, object, working, onChange }: { slug: string; object: ObjectDef; working: Working; onChange: (next: Working) => void }) {
+export function AdvancedFilter({ object, working, onChange }: { object: ObjectDef; working: Working; onChange: (next: Working) => void }) {
   const { filters } = working;
   const set = (next: Working["filters"]) => onChange({ ...working, filters: next });
   const addRule = (groupId: string | null) => {
@@ -176,7 +176,7 @@ export function AdvancedFilter({ slug, object, working, onChange }: { slug: stri
     return (
       <div className={groupId ? styles.group : undefined}>
         {rules.map(({ r, i }) => (
-          <RuleEditor key={i} slug={slug} object={object} rule={r} onChange={(next) => set({ ...filters, filters: filters.filters.map((x, j) => (j === i ? next : x)) })} onRemove={() => set({ ...filters, filters: filters.filters.filter((_, j) => j !== i) })} />
+          <RuleEditor key={i} object={object} rule={r} onChange={(next) => set({ ...filters, filters: filters.filters.map((x, j) => (j === i ? next : x)) })} onRemove={() => set({ ...filters, filters: filters.filters.filter((_, j) => j !== i) })} />
         ))}
         {groups.map((g) => (
           <div key={g.id} className={styles.group}>

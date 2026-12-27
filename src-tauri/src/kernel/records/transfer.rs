@@ -937,7 +937,7 @@ pub async fn jobs(pool: &SqlitePool) -> Result<Vec<TransferJob>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn excel_serials_and_numbers_read_as_text() {
@@ -958,9 +958,9 @@ mod tests {
     fn a_people_file_imports_updates_and_exports() {
         let root = std::env::temp_dir().join(format!("newdawn-transfer-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::import(None, "people.csv");
             let company = object(&pool, "company").await.unwrap();
             query::create(&pool, &company, &json!({ "name": "Keppel Land", "domainName": { "primaryLinkUrl": "www.keppel.com" } }), &actor).await.unwrap();

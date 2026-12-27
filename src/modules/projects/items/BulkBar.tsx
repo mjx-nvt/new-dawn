@@ -12,14 +12,14 @@ import styles from "./Items.module.css";
  *  until chosen — applied by Update; a copy into a project; Subscribe, Archive (completed or
  *  cancelled items only), Delete. Every item is checked first: a refusal names the item and the
  *  rule, and nothing is written. */
-export default function BulkBar({ slug, project, ids, onClear }: { slug: string; project: PmProject; ids: string[]; onClear: () => void }) {
-  const bulk = useBulkPmItems(slug);
-  const states = (usePmStates(slug, project.id).data ?? []).filter((s) => s.group !== "triage");
+export default function BulkBar({ project, ids, onClear }: { project: PmProject; ids: string[]; onClear: () => void }) {
+  const bulk = useBulkPmItems();
+  const states = (usePmStates(project.id).data ?? []).filter((s) => s.group !== "triage");
   const groups = [...new Set(states.map((s) => s.group))] as StateGroup[];
-  const estimate = (usePmEstimates(slug, project.id).data ?? []).find((e) => e.active);
-  const cycles = (usePmCycles(slug, project.id).data ?? []).filter((c) => c.status !== "completed");
-  const modules = (usePmModules(slug, project.id).data ?? []).filter((m) => !m.archived_at);
-  const projects = (usePmProjects(slug).data ?? []).filter((p) => !p.archived_at);
+  const estimate = (usePmEstimates(project.id).data ?? []).find((e) => e.active);
+  const cycles = (usePmCycles(project.id).data ?? []).filter((c) => c.status !== "completed");
+  const modules = (usePmModules(project.id).data ?? []).filter((m) => !m.archived_at);
+  const projects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
   const [patch, setPatch] = useState<ItemPatch>({});
   const set = (p: ItemPatch) => setPatch({ ...patch, ...p });
   const busy = bulk.update.isPending || bulk.act.isPending || bulk.copy.isPending;
@@ -52,8 +52,8 @@ export default function BulkBar({ slug, project, ids, onClear }: { slug: string;
             </option>
           ))}
         </select>
-        <PeoplePick slug={slug} label="Assignees" value={patch.assignees ?? []} onChange={(assignees) => set({ assignees: assignees.length ? assignees : undefined })} />
-        <LabelPick slug={slug} projectId={project.id} value={patch.labels ?? []} onChange={(labels) => set({ labels: labels.length ? labels : undefined })} />
+        <PeoplePick label="Assignees" value={patch.assignees ?? []} onChange={(assignees) => set({ assignees: assignees.length ? assignees : undefined })} />
+        <LabelPick projectId={project.id} value={patch.labels ?? []} onChange={(labels) => set({ labels: labels.length ? labels : undefined })} />
         <label className={styles.date}>
           <span className="fieldLabel">Start</span>
           <input className="input" type="date" value={patch.start_date ?? ""} onChange={(e) => set({ start_date: e.target.value || undefined })} />

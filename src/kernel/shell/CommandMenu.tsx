@@ -10,7 +10,6 @@ import { usePmProjects } from "../bridge/pm";
 import { useSearchPm } from "../bridge/pmHome";
 import { useSearchPmItems } from "../bridge/pmItems";
 import CreateItem from "../../modules/projects/items/CreateItem";
-import { useCurrentWorkspace } from "../bridge/workspaces";
 import styles from "./CommandMenu.module.css";
 import { SHORTCUTS } from "./useShortcuts";
 
@@ -40,8 +39,6 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
   const dialog = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState(0);
   const [creating, setCreating] = useState<string | null>(null); // an object's singular name
@@ -49,24 +46,24 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
   const [trouble, setTrouble] = useState<string | null>(null);
   // Power K's "Create a work item…" (D-082): the create sheet once the menu has closed.
   const [making, setMaking] = useState<string | null>(null);
-  const objects = useObjects(slug);
-  const views = useAllViews(slug, open);
-  const recents = useRecents(slug, open && !q);
-  const hits = useSearchRecords(slug, open ? q : "");
-  const modules = useModules(slug).data ?? ALL_MODULES;
-  const pmProjects = (usePmProjects(modules.projects ? slug : undefined).data ?? []).filter((p) => !p.archived_at);
-  const pmHits = useSearchPm(modules.projects && open ? slug : undefined, q);
-  const itemHits = useSearchPmItems(slug, q.trim(), "", modules.projects && open && q.trim().length > 1);
-  const createDef = useObject(slug, creating ?? undefined);
-  const create = useCreateRecord(slug, creating ?? undefined);
+  const objects = useObjects();
+  const views = useAllViews(open);
+  const recents = useRecents(open && !q);
+  const hits = useSearchRecords(open ? q : "");
+  const modules = useModules().data ?? ALL_MODULES;
+  const pmProjects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
+  const pmHits = useSearchPm(q);
+  const itemHits = useSearchPmItems(q.trim(), "", modules.projects && open && q.trim().length > 1);
+  const createDef = useObject(creating ?? undefined);
+  const create = useCreateRecord(creating ?? undefined);
   // Manual workflows (D-068): the global ones run from here; on a record's page, those that
   // take a record of its object run on it.
-  const globalWorkflows = useManualWorkflows(slug, null, open);
+  const globalWorkflows = useManualWorkflows(null, open);
   const onPath = /^\/crm\/([^/]+)\/([^/]+)$/.exec(location.pathname);
   const pathObject = onPath?.[1];
   const recordObject = (objects.data ?? []).find((o) => o.name_plural === pathObject);
-  const recordWorkflows = useManualWorkflows(slug, recordObject?.name_singular, open && !!recordObject);
-  const runWorkflow = useRunWorkflow(slug);
+  const recordWorkflows = useManualWorkflows(recordObject?.name_singular, open && !!recordObject);
+  const runWorkflow = useRunWorkflow();
 
   useEffect(() => {
     if (open) {
@@ -245,7 +242,7 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
 
   return (
     <>
-    {making && slug && <CreateItem slug={slug} projectId={making} onClose={() => setMaking(null)} />}
+    {making && <CreateItem projectId={making} onClose={() => setMaking(null)} />}
     <dialog ref={dialog} className={`glass sheet ${styles.menu}`} aria-label="Command menu" onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} onKeyDown={onKeyDown}>
       <div className={styles.inputRow}>
         {picked && <span className="chip chipPrimary">New {picked.label_singular.toLowerCase()}</span>}

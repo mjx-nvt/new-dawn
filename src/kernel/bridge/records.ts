@@ -18,86 +18,86 @@ export function recordId(record: RecordJson): string {
   return typeof record.id === "string" ? record.id : "";
 }
 
-/** Every object of the workspace's CRM, system ones included (D-060). */
-export function useObjects(slug: string | undefined) {
-  return useQuery({ queryKey: ["objects", slug ?? ""], queryFn: () => unwrap(commands.listObjects()), enabled: !!slug });
+/** Every object of the library's CRM, system ones included (D-060). */
+export function useObjects() {
+  return useQuery({ queryKey: ["objects"], queryFn: () => unwrap(commands.listObjects()) });
 }
 
 /** An object with its fields, by singular name, plural name or id. */
-export function useObject(slug: string | undefined, name: string | undefined) {
-  return useQuery({ queryKey: ["object", slug ?? "", name ?? ""], queryFn: () => unwrap(commands.getObject(name ?? "")), enabled: !!slug && !!name });
+export function useObject(name: string | undefined) {
+  return useQuery({ queryKey: ["object", name ?? ""], queryFn: () => unwrap(commands.getObject(name ?? "")), enabled: !!name });
 }
 
 /** A page of an object's records; the previous page stays while the next loads. */
-export function useRecords(slug: string | undefined, object: string | undefined, query: Query, enabled = true) {
+export function useRecords(object: string | undefined, query: Query, enabled = true) {
   return useQuery({
-    queryKey: ["records", slug ?? "", object ?? "", query],
+    queryKey: ["records", object ?? "", query],
     queryFn: () => unwrap(commands.listRecords(object ?? "", query)),
-    enabled: !!slug && !!object && enabled,
+    enabled: !!object && enabled,
     placeholderData: keepPreviousData,
   });
 }
 
-export function useRecord(slug: string | undefined, object: string | undefined, id: string | undefined) {
+export function useRecord(object: string | undefined, id: string | undefined) {
   return useQuery({
-    queryKey: ["record", slug ?? "", object ?? "", id ?? ""],
+    queryKey: ["record", object ?? "", id ?? ""],
     queryFn: () => unwrap(commands.getRecord(object ?? "", id ?? "")),
-    enabled: !!slug && !!object && !!id,
+    enabled: !!object && !!id,
   });
 }
 
-function useRefresh(slug: string | undefined, object: string | undefined) {
+function useRefresh(object: string | undefined) {
   const queryClient = useQueryClient();
   return () => {
-    void queryClient.invalidateQueries({ queryKey: ["records", slug ?? "", object ?? ""] });
-    void queryClient.invalidateQueries({ queryKey: ["record", slug ?? "", object ?? ""] });
-    void queryClient.invalidateQueries({ queryKey: ["search", slug ?? ""] });
+    void queryClient.invalidateQueries({ queryKey: ["records", object ?? ""] });
+    void queryClient.invalidateQueries({ queryKey: ["record", object ?? ""] });
+    void queryClient.invalidateQueries({ queryKey: ["search"] });
     // The record page's other reads (D-062).
-    for (const key of ["timeline", "neighbours", "linked"]) void queryClient.invalidateQueries({ queryKey: [key, slug ?? ""] });
+    for (const key of ["timeline", "neighbours", "linked"]) void queryClient.invalidateQueries({ queryKey: [key] });
     // What the engine keeps beside its own columns: the people memory, Tasks, Today.
     for (const key of ["people", "people-cards", "tasks", "open-task-count", "today"]) void queryClient.invalidateQueries({ queryKey: [key] });
   };
 }
 
-export function useCreateRecord(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug, object);
+export function useCreateRecord(object: string | undefined) {
+  const refresh = useRefresh(object);
   return useMutation({ mutationFn: (data: RecordJson) => unwrap(commands.createRecord(object ?? "", data)), onSuccess: refresh });
 }
 
-export function useUpdateRecord(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug, object);
+export function useUpdateRecord(object: string | undefined) {
+  const refresh = useRefresh(object);
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: RecordJson }) => unwrap(commands.updateRecord(object ?? "", id, data)),
     onSuccess: refresh,
   });
 }
 
-export function useDeleteRecord(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug, object);
+export function useDeleteRecord(object: string | undefined) {
+  const refresh = useRefresh(object);
   return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteRecord(object ?? "", id)), onSuccess: refresh });
 }
 
-export function useRestoreRecord(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug, object);
+export function useRestoreRecord(object: string | undefined) {
+  const refresh = useRefresh(object);
   return useMutation({ mutationFn: (id: string) => unwrap(commands.restoreRecord(object ?? "", id)), onSuccess: refresh });
 }
 
-export function useDestroyRecord(slug: string | undefined, object: string | undefined) {
-  const refresh = useRefresh(slug, object);
+export function useDestroyRecord(object: string | undefined) {
+  const refresh = useRefresh(object);
   return useMutation({ mutationFn: (id: string) => unwrap(commands.destroyRecord(object ?? "", id)), onSuccess: refresh });
 }
 
 /** Records of every object whose words match, with their labels — the editor's `@` mentions. */
-export function searchRecords(_slug: string, text: string, limit = 8): Promise<Hit[]> {
+export function searchRecords(text: string, limit = 8): Promise<Hit[]> {
   return text.trim() ? unwrap(commands.searchRecords(text, limit)) : Promise.resolve([]);
 }
 
 /** Records of every object whose words match (`/`). */
-export function useSearchRecords(slug: string | undefined, text: string) {
+export function useSearchRecords(text: string) {
   return useQuery({
-    queryKey: ["search", slug ?? "", text],
+    queryKey: ["search", text],
     queryFn: () => unwrap(commands.searchRecords(text, 40)),
-    enabled: !!slug && text.trim().length > 0,
+    enabled: text.trim().length > 0,
     placeholderData: keepPreviousData,
   });
 }

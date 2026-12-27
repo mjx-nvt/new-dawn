@@ -19,7 +19,6 @@ import { richContent } from "./plain";
 /** Where a picture pasted or picked in the editor is kept: as an attachment of this record —
  *  or, when `files` is given, where those say (a work item keeps its own, D-074). */
 export interface EditorHome {
-  slug: string;
   /** The object's plural name (the record route) — also the attachment's link. */
   object: string;
   recordId: string;
@@ -84,7 +83,7 @@ export default function Editor({ value, onChange, placeholder, readOnly, home, p
   const attached = (made: Attached | null, e: TipTapEditor) => {
     if (!made) return;
     e.chain().focus().setImage({ src: convertFileSrc(made.path), alt: made.name }).run();
-    void queryClient.invalidateQueries({ queryKey: ["attachments", home.slug] });
+    void queryClient.invalidateQueries({ queryKey: ["attachments"] });
   };
   const editor = useEditor({
     editable: !readOnly,
@@ -110,7 +109,7 @@ export default function Editor({ value, onChange, placeholder, readOnly, home, p
         renderHTML: ({ node }) => ["span", { class: styles.mention, "data-id": String(node.attrs.id), "data-object": String(node.attrs.object ?? "") }, `@${String(node.attrs.label ?? node.attrs.id)}`],
         suggestion: {
           char: "@",
-          items: ({ query }) => (mentions ? mentions.search(query) : searchRecords(home.slug, query, 8)),
+          items: ({ query }) => (mentions ? mentions.search(query) : searchRecords(query, 8)),
           command: ({ editor: e, range, props }) => {
             const hit = props as unknown as Hit;
             e.chain().focus().insertContentAt(range, [{ type: "mention", attrs: { id: hit.record_id, label: hit.label, object: hit.object_plural } }, { type: "text", text: " " }]).run();
@@ -198,7 +197,7 @@ export default function Editor({ value, onChange, placeholder, readOnly, home, p
   const pickPictures = () =>
     pickFiles(true)
       .then(async (paths) => {
-        for (const path of paths) attached(await (home.files ? home.files.add : (path: string) => addAttachment(home.slug, home.object, home.recordId, path))(path), editor);
+        for (const path of paths) attached(await (home.files ? home.files.add : (path: string) => addAttachment(home.object, home.recordId, path))(path), editor);
       })
       .catch((e: Error) => setTrouble(e.message));
   if (page) {
@@ -323,5 +322,5 @@ export default function Editor({ value, onChange, placeholder, readOnly, home, p
 async function pasteImage(file: File, home: EditorHome): Promise<Attached | null> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const name = file.name && file.name !== "image.png" ? file.name : `Pasted ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${file.type.split("/")[1] || "png"}`;
-  return (home.files ? home.files.addBytes : (name: string, bytes: Uint8Array) => addAttachmentBytes(home.slug, home.object, home.recordId, name, bytes))(name, bytes);
+  return (home.files ? home.files.addBytes : (name: string, bytes: Uint8Array) => addAttachmentBytes(home.object, home.recordId, name, bytes))(name, bytes);
 }

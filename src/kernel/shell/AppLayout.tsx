@@ -1,15 +1,13 @@
 import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { isMainWindow } from "../bridge/app";
-import { useBrandSync } from "../bridge/brand";
 import { useFormats } from "../bridge/formats";
 import { openSettings } from "../bridge/settings";
 import { useUpdateCheckAtLaunch } from "../bridge/updater";
-import { useMenuAction, useWorkspacesSync } from "../bridge/events";
+import { useMenuAction, useProfileSync } from "../bridge/events";
 import { useTranscriptionSync } from "../bridge/meetings";
 import { useRecorderStatus, useRecorderSync } from "../bridge/recorder";
 import { useSummarySync } from "../bridge/summary";
-import { useCurrentWorkspace } from "../bridge/workspaces";
 import RecorderBanner from "../../modules/recorder/RecorderBanner";
 import StartRecordingDialog from "../../modules/recorder/StartRecordingDialog";
 import { useStopAndOpen } from "../../modules/recorder/useStopAndOpen";
@@ -102,19 +100,17 @@ export default function AppLayout() {
     else if (recorder.phase !== "stopping") stop();
   }
 
-  useWorkspacesSync();
-  useBrandSync();
+  useProfileSync();
   useTranscriptionSync();
   useRecorderSync();
   useSummarySync();
   useModuleShortcuts();
   // The workflows' code steps run in this window (D-069).
-  const { data: workspace } = useCurrentWorkspace();
-  useCodeRunner(isMain ? workspace?.slug : undefined);
+  useCodeRunner();
   // The module rail (D-089): the route says which module's; a work item's own window has none.
   const railKind = useMatches({ select: (matches) => matches[matches.length - 1]?.staticData.rail });
   const compact = iconsOnly && !collapsed;
-  const rail = !isMain || collapsed ? undefined : railKind === "projects" ? <ProjectsRail slug={workspace?.slug} compact={compact} /> : railKind === "crm" ? <CrmRail slug={workspace?.slug} compact={compact} /> : undefined;
+  const rail = !isMain || collapsed ? undefined : railKind === "projects" ? <ProjectsRail compact={compact} /> : railKind === "crm" ? <CrmRail compact={compact} /> : undefined;
   // The assistant's panel (D-070): asked for from ⌘K or a record's menu, on a record or not.
   const [asking, setAsking] = useState<{ on: AskTarget | null } | null>(null);
   useEffect(() => {

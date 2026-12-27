@@ -1,5 +1,5 @@
 //! The sidebar's CRM section and ⌘K (D-064, 0.10.7): favorites in folders (a record or a view,
-//! personal pins), the Workspace section's object order and hidden objects, every view for
+//! personal pins), the Data section's object order and hidden objects, every view for
 //! "go to", and the records opened lately.
 
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ use super::{member_id, object, objects};
 use crate::error::AppError;
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
-/// Recents kept per workspace.
+/// Recents kept.
 const RECENTS_KEPT: i64 = 100;
 
 #[derive(Debug, Clone, Serialize, Type, sqlx::FromRow)]
@@ -142,7 +142,7 @@ pub async fn favorites(pool: &SqlitePool) -> Result<Favorites> {
         let folder_id: Option<String> = row.try_get("folder_id")?;
         let position: f64 = row.try_get("position")?;
         // A Projects view (D-077): its object is "pm-views", its record the project (none: the
-        // workspace's).
+        // library's).
         let pm_view: Option<String> = row.try_get("pm_view_id")?;
         if let Some(pm_view) = pm_view {
             let view: Option<(String, Option<String>)> = sqlx::query_as("SELECT name, project_id FROM pm_view WHERE id = ?").bind(&pm_view).fetch_optional(pool).await?;
@@ -281,7 +281,7 @@ pub async fn delete_folder(pool: &SqlitePool, id: &str) -> Result<()> {
     Ok(())
 }
 
-// ---- the Workspace section ----------------------------------------------------------------
+// ---- the Data section ----------------------------------------------------------------
 
 /// Every record object's place in the sidebar; an object without a row yet (a new custom one)
 /// gets one at the end — the only time this read writes.
@@ -394,19 +394,19 @@ pub async fn recents(pool: &SqlitePool, limit: u32) -> Result<Vec<Recent>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::query::{self, Actor};
     use serde_json::json;
 
     /// A record and a view pinned (once each), moved into a folder, the folder gone — the pins
-    /// back at the root; the Workspace section lists every record object; a visit is a recent.
+    /// back at the root; the Data section lists every record object; a visit is a recent.
     #[test]
     fn favorites_folders_navigation_and_recents() {
         let root = std::env::temp_dir().join(format!("newdawn-nav-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = object(&pool, "company").await.unwrap();
             let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();

@@ -3,7 +3,6 @@ import { usePmProjects } from "../../kernel/bridge/pm";
 import { usePmCreatedVsResolved, usePmInsights, usePmOverview } from "../../kernel/bridge/pmAnalytics";
 import { useActivePmCycles, usePmCycles } from "../../kernel/bridge/pmCycles";
 import { usePmModules } from "../../kernel/bridge/pmModules";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { AggregateValue, BarChart, LineChart } from "../../kernel/charts/Charts";
 import { dayString, formatDay } from "../../kernel/format/format";
 import { Progress } from "./items/Cycles";
@@ -51,24 +50,22 @@ function wordFor(axis: string, key: string, label: string): string {
 export default function AnalyticsPage() {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const projects = (usePmProjects(slug).data ?? []).filter((p) => !p.archived_at);
+  const projects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
   // The address's project from the start (a deep link doesn't first read every project).
   const pid = search.aproj ?? null;
   const tab = TABS.find((t) => t.key === search.atab)?.key ?? "overview";
   const period = PERIODS.find((p) => p.key === search.aperiod)?.key ?? "7";
   const axis = AXES.find((a) => a.key === search.ax)?.key ?? "priority";
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/analytics", search: { ...search, ...patch }, replace: true });
-  const overview = usePmOverview(slug, pid);
+  const overview = usePmOverview(pid);
   const from = daysAgo(Number(period) - 1);
   const to = daysAgo(0);
-  const flow = usePmCreatedVsResolved(slug, pid, from, to);
-  const groups = usePmInsights(slug, pid, "state_group");
-  const insight = usePmInsights(slug, pid, axis);
-  const cycles = usePmCycles(slug, pid ?? "");
-  const active = useActivePmCycles(slug);
-  const modules = usePmModules(slug, pid ?? "");
+  const flow = usePmCreatedVsResolved(pid, from, to);
+  const groups = usePmInsights(pid, "state_group");
+  const insight = usePmInsights(pid, axis);
+  const cycles = usePmCycles(pid ?? "");
+  const active = useActivePmCycles();
+  const modules = usePmModules(pid ?? "");
   const o = overview.data;
   const days = flow.data ?? [];
   const lineData = {

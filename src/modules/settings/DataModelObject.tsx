@@ -10,8 +10,8 @@ import OnOff from "./OnOff";
 
 /** An object's page in the data model (D-060, 0.10.5): its labels and identifiers, its fields
  *  (each opens the field sheet; "+ Add field"), its record page layout, and whether it is on. */
-export default function DataModelObject({ slug, objectName, onBack }: { slug: string; objectName: string; onBack: () => void }) {
-  const object = useObject(slug, objectName);
+export default function DataModelObject({ objectName, onBack }: { objectName: string; onBack: () => void }) {
+  const object = useObject(objectName);
   const def = object.data;
   const back = (
     <button type="button" className={`btn btnGhost btnCompact ${styles.back}`} onClick={onBack}>
@@ -37,18 +37,18 @@ export default function DataModelObject({ slug, objectName, onBack }: { slug: st
   return (
     <>
       {back}
-      <ObjectDetail key={def.meta.id} slug={slug} def={def} onBack={onBack} />
+      <ObjectDetail key={def.meta.id} def={def} onBack={onBack} />
     </>
   );
 }
 
-function ObjectDetail({ slug, def, onBack }: { slug: string; def: ObjectDef; onBack: () => void }) {
+function ObjectDetail({ def, onBack }: { def: ObjectDef; onBack: () => void }) {
   const name = def.meta.name_singular;
-  const update = useUpdateObject(slug);
-  const setActive = useSetObjectActive(slug);
-  const remove = useDeleteObject(slug);
-  const objects = useObjects(slug);
-  const layout = useRecordLayout(slug, name);
+  const update = useUpdateObject();
+  const setActive = useSetObjectActive();
+  const remove = useDeleteObject();
+  const objects = useObjects();
+  const layout = useRecordLayout(name);
   const [about, setAbout] = useState({ singular: def.meta.label_singular, plural: def.meta.label_plural, icon: def.meta.icon, description: def.meta.description });
   useEffect(() => setAbout({ singular: def.meta.label_singular, plural: def.meta.label_plural, icon: def.meta.icon, description: def.meta.description }), [def.meta.label_singular, def.meta.label_plural, def.meta.icon, def.meta.description]);
   const [field, setField] = useState<"new" | FieldMeta | null>(null);
@@ -76,7 +76,7 @@ function ObjectDetail({ slug, def, onBack }: { slug: string; def: ObjectDef; onB
               <span className="chip">{def.meta.is_custom ? "Custom" : "Standard"}</span>
               {!def.meta.is_active && <span className="chip">Deactivated</span>}
             </h2>
-            <p className="sectionSubtitle">{def.meta.description || `The ${def.meta.label_singular.toLowerCase()} object: ${def.meta.table_name} in this workspace's database`}</p>
+            <p className="sectionSubtitle">{def.meta.description || `The ${def.meta.label_singular.toLowerCase()} object: ${def.meta.table_name} in the library's database`}</p>
           </div>
         </div>
         {error && (
@@ -193,7 +193,7 @@ function ObjectDetail({ slug, def, onBack }: { slug: string; def: ObjectDef; onB
         <p className="sectionSubtitle">The record page's tabs and widgets (the same editor as ⋯ → Edit page layout on a record)</p>
         {editingLayout && layout.data ? (
           // A blank record marked deleted: every widget shows its structure and nothing edits.
-          <LayoutEditor ctx={{ slug, object: def, record: { id: "", deletedAt: "layout" } }} layout={layout.data} onDone={() => setEditingLayout(false)} />
+          <LayoutEditor ctx={{ object: def, record: { id: "", deletedAt: "layout" } }} layout={layout.data} onDone={() => setEditingLayout(false)} />
         ) : (
           <button type="button" className="btn btnSecondary btnCompact" disabled={!layout.data} onClick={() => setEditingLayout(true)}>
             Edit page layout
@@ -227,7 +227,7 @@ function ObjectDetail({ slug, def, onBack }: { slug: string; def: ObjectDef; onB
         </div>
       </section>
 
-      {field && <DataModelField slug={slug} object={def} field={field === "new" ? null : field} onClose={() => setField(null)} />}
+      {field && <DataModelField object={def} field={field === "new" ? null : field} onClose={() => setField(null)} />}
     </>
   );
 }

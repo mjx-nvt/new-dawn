@@ -4,22 +4,22 @@ import { unwrap } from "./unwrap";
 
 export type { Modules };
 
-/** Until a workspace's choice is read, both modules show. */
+/** Until the choice is read, both modules show. */
 export const ALL_MODULES: Modules = { projects: true, crm: true };
 
-/** Which modules the workspace has on — Projects, CRM (D-059). */
-export function useModules(slug: string | undefined) {
-  return useQuery({ queryKey: ["modules", slug ?? ""], queryFn: () => unwrap(commands.getModules()), enabled: !!slug });
+/** Which modules are on — Projects, CRM (D-059). */
+export function useModules() {
+  return useQuery({ queryKey: ["modules"], queryFn: () => unwrap(commands.getModules()) });
 }
 
-export const setModules = (_slug: string, modules: Modules) => unwrap(commands.setModules(modules));
+export const setModules = (modules: Modules) => unwrap(commands.setModules(modules));
 
-export function useSetModules(slug: string | undefined) {
+export function useSetModules() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (modules: Modules) => setModules(slug ?? "", modules),
+    mutationFn: (modules: Modules) => setModules(modules),
     onSuccess: (modules) => {
-      queryClient.setQueryData(["modules", slug ?? ""], modules);
+      queryClient.setQueryData(["modules"], modules);
       void queryClient.invalidateQueries({ queryKey: ["today"] });
     },
   });

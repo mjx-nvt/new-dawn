@@ -596,14 +596,14 @@ mod tests {
 
     #[test]
     fn minutes_keep_edits_versions_and_their_brand() {
-        use crate::kernel::hub::WorkspaceHub;
+        use crate::kernel::hub::Hub;
         use crate::kernel::upgrade::library_dir;
         use crate::modules::meetings::summarise::Section;
         let root = std::env::temp_dir().join(format!("newdawn-minutes-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let (pool, library) = (hub.pool("").unwrap(), library_dir(hub.root()));
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let (pool, library) = (hub.pool().unwrap(), library_dir(hub.root()));
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T03:00:00Z')").execute(&pool).await.unwrap();
             assert!(get(&pool, &library, "m1", "Tien").await.is_err(), "no summary, no minutes");
             let summary = |text: &str| {

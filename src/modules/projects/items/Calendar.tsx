@@ -17,8 +17,8 @@ function shift(day: string, n: number): string {
  *  the owner's first day of the week; an item dragged to another day takes it as its due date
  *  (its start moves with it, keeping its length); + on a day makes an item due then. Items
  *  without a due date aren't shown — the count says how many. */
-export default function Calendar({ slug, project, items, onPeek, onCreate, span, onSpan }: LayoutProps & { span: "month" | "week"; onSpan: (span: "month" | "week") => void }) {
-  const update = useUpdatePmItem(slug);
+export default function Calendar({ project, items, onPeek, onCreate, span, onSpan }: LayoutProps & { span: "month" | "week"; onSpan: (span: "month" | "week") => void }) {
+  const update = useUpdatePmItem();
   const [cursor, setCursor] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());

@@ -504,7 +504,7 @@ pub async fn remove_link(pool: &SqlitePool, link: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::navigation;
     use crate::modules::pm::filters::PmRule;
     use crate::modules::pm::items::{ItemInput, ItemPatch};
@@ -516,9 +516,9 @@ mod tests {
     fn a_module_lists_its_overdue_and_blocked_items_under_needs_attention() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-modules-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { modules: true, ..Features::default() } };
             let p = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
             let other = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();

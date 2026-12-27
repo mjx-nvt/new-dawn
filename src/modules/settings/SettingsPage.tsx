@@ -1,5 +1,5 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useOpenSettingsTab, useWorkspacesSync } from "../../kernel/bridge/events";
+import { useOpenSettingsTab, useProfileSync } from "../../kernel/bridge/events";
 import type { SettingsTab } from "../../kernel/bridge/settings";
 import ModelsPanel from "../models/ModelsPanel";
 import AboutTab from "./AboutTab";
@@ -13,7 +13,6 @@ import MeetingTypesPanel from "./MeetingTypesPanel";
 import PeoplePanel from "./PeoplePanel";
 import VocabularyPanel from "./VocabularyPanel";
 import AgentsPanel from "./AgentsPanel";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import styles from "./SettingsPage.module.css";
 
 const route = getRouteApi("/settings");
@@ -36,7 +35,6 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] 
 ];
 
 function Pane({ tab }: { tab: SettingsTab }) {
-  const slug = useCurrentWorkspace().data?.slug ?? "";
   switch (tab) {
     case "general":
       return <GeneralTab />;
@@ -47,13 +45,13 @@ function Pane({ tab }: { tab: SettingsTab }) {
     case "brands":
       return <BrandsPanel />;
     case "types":
-      return slug ? <MeetingTypesPanel slug={slug} /> : null;
+      return <MeetingTypesPanel />;
     case "people":
-      return slug ? <PeoplePanel slug={slug} /> : null;
+      return <PeoplePanel />;
     case "vocabulary":
-      return slug ? <VocabularyPanel slug={slug} /> : null;
+      return <VocabularyPanel />;
     case "agents":
-      return slug ? <AgentsPanel slug={slug} /> : null;
+      return <AgentsPanel />;
     case "backup":
       return <BackupPanel />;
     case "storage":
@@ -69,7 +67,7 @@ function Pane({ tab }: { tab: SettingsTab }) {
 export default function SettingsPage() {
   const { tab } = route.useSearch();
   const navigate = useNavigate();
-  useWorkspacesSync();
+  useProfileSync();
   useOpenSettingsTab((next) => void navigate({ to: "/settings", search: { tab: next }, replace: true }));
   const current = SETTINGS_TABS.find((t) => t.id === tab);
   const groups = [...new Set(SETTINGS_TABS.map((t) => t.group))];

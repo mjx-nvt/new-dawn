@@ -69,22 +69,22 @@ pub async fn fields(pool: &SqlitePool, object_id: &str) -> Result<Vec<FieldMeta>
     Ok(rows.into_iter().filter_map(FieldRow::into_meta).collect())
 }
 
-/// The one workspace member: the owner.
+/// The the library member: the owner.
 pub async fn member_id(pool: &SqlitePool) -> Result<Option<String>> {
     let row: Option<(String,)> = sqlx::query_as("SELECT id FROM workspace_member WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1").fetch_optional(pool).await?;
     Ok(row.map(|(id,)| id))
 }
 
-/// The actor for what the owner does by hand in this workspace.
+/// The actor for what the owner does by hand in the library.
 pub async fn owner_actor(pool: &SqlitePool, owner_name: &str) -> Result<Actor> {
     Ok(Actor::manual(member_id(pool).await?, owner_name))
 }
 
-/// The owner, writing by hand in a workspace (Twenty's actor on the record and its activities):
-/// the profile's name on the workspace's member.
-pub async fn actor_of(hub: &crate::kernel::hub::WorkspaceHub, slug: &str) -> Result<Actor> {
+/// The owner, writing by hand in the library (Twenty's actor on the record and its activities):
+/// the profile's name on the library's member.
+pub async fn actor_of(hub: &crate::kernel::hub::Hub) -> Result<Actor> {
     let name = crate::kernel::profile::owner(hub, None).await?.map(|o| o.name).unwrap_or_default();
-    owner_actor(&hub.pool(slug)?, &name).await
+    owner_actor(&hub.pool()?, &name).await
 }
 
 /// A person's name split the way Twenty keeps it: the last word is the last name; one word is a
@@ -97,7 +97,7 @@ pub fn split_name(name: &str) -> (String, String) {
     }
 }
 
-/// Run at every workspace open, after the migrations: the standard metadata, the owner as the
+/// Run at the library open, after the migrations: the standard metadata, the owner as the
 /// workspace member, the people memory's names and organisations carried into Twenty's shape,
 /// and the search index for tables that predate it. Idempotent.
 pub async fn prepare(pool: &SqlitePool, owner_name: &str) -> Result<()> {

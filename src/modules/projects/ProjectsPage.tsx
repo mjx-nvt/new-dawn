@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useArchivePmProject, usePmProjects, useUpdatePmProject, type PmProject } from "../../kernel/bridge/pm";
 import { usePeople } from "../../kernel/bridge/people";
 import { useProjects } from "../../kernel/bridge/projects";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import MenuButton from "../../kernel/shell/MenuButton";
 import NewProjectSheet from "./NewProjectSheet";
 import { STATUS_LABEL } from "./format";
@@ -19,13 +18,11 @@ const route = getRouteApi("/shell/projects");
  *  filtered and sorted; ★ favorites first; Archived apart. A project opens on its Overview —
  *  the updates its meetings brought — beside Plane's work. */
 export default function ProjectsPage() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const search = route.useSearch();
   const navigate = useNavigate();
-  const projects = usePmProjects(slug);
-  const dossiers = useProjects(slug);
-  const people = usePeople(slug ?? "").data ?? [];
+  const projects = usePmProjects();
+  const dossiers = useProjects();
+  const people = usePeople().data ?? [];
   const [q, setQ] = useState("");
   const tags = useTags().data ?? [];
   const set = (patch: Partial<typeof search>) => void navigate({ to: "/projects", search: { ...search, ...patch }, replace: true });
@@ -46,7 +43,7 @@ export default function ProjectsPage() {
       <PageHeader
         title={search.archived ? "Archived projects" : "Projects"}
         actions={
-          <button type="button" className="btn btnPrimary" disabled={!workspace} onClick={() => set({ new: true })}>
+          <button type="button" className="btn btnPrimary" onClick={() => set({ new: true })}>
             New project
           </button>
         }
@@ -88,7 +85,7 @@ export default function ProjectsPage() {
       {projects.error && <p className="formError">{projects.error.message}</p>}
       {list.length ? (
         <div className={cards ? styles.grid : styles.list}>
-          {list.map((p) => (cards ? <ProjectCard key={p.id} slug={slug ?? ""} project={p} lead={whoName(p.lead, people)} waiting={waiting.get(p.id) ?? 0} /> : <ProjectLine key={p.id} slug={slug ?? ""} project={p} lead={whoName(p.lead, people)} waiting={waiting.get(p.id) ?? 0} />))}
+          {list.map((p) => (cards ? <ProjectCard key={p.id} project={p} lead={whoName(p.lead, people)} waiting={waiting.get(p.id) ?? 0} /> : <ProjectLine key={p.id} project={p} lead={whoName(p.lead, people)} waiting={waiting.get(p.id) ?? 0} />))}
         </div>
       ) : (
         <div className={cards ? styles.grid : styles.list}>
@@ -99,14 +96,14 @@ export default function ProjectsPage() {
           ))}
         </div>
       )}
-      {search.new && workspace && <NewProjectSheet slug={workspace.slug} onClose={() => set({ new: undefined })} />}
+      {search.new && <NewProjectSheet onClose={() => set({ new: undefined })} />}
     </div>
   );
 }
 
-function Actions({ slug, project: p }: { slug: string; project: PmProject }) {
-  const update = useUpdatePmProject(slug);
-  const archive = useArchivePmProject(slug);
+function Actions({ project: p }: { project: PmProject }) {
+  const update = useUpdatePmProject();
+  const archive = useArchivePmProject();
   const tags = useTags().data ?? [];
   const setTag = useSetProjectTag();
   const navigate = useNavigate();
@@ -140,7 +137,7 @@ function Chips({ project: p, waiting }: { project: PmProject; waiting: number })
   );
 }
 
-function ProjectCard({ slug, project: p, lead, waiting }: { slug: string; project: PmProject; lead: string; waiting: number }) {
+function ProjectCard({ project: p, lead, waiting }: { project: PmProject; lead: string; waiting: number }) {
   return (
     <div className={`card ${styles.pcard}`}>
       <div className={`${styles.cover} ${coverClass(p.cover)}`} />
@@ -157,14 +154,14 @@ function ProjectCard({ slug, project: p, lead, waiting }: { slug: string; projec
         <p className={styles.pdesc}>{p.description || <span className="ghostText">No description yet</span>}</p>
         <div className={styles.pfoot}>
           <span className="fieldHint">{[lead ? `Lead: ${lead}` : "No lead", p.network === "public" ? "Public" : "Private"].join(" · ")}</span>
-          <Actions slug={slug} project={p} />
+          <Actions project={p} />
         </div>
       </div>
     </div>
   );
 }
 
-function ProjectLine({ slug, project: p, lead, waiting }: { slug: string; project: PmProject; lead: string; waiting: number }) {
+function ProjectLine({ project: p, lead, waiting }: { project: PmProject; lead: string; waiting: number }) {
   return (
     <div className={`card ${styles.pline}`}>
       <span className={styles.logo} aria-hidden>
@@ -180,7 +177,7 @@ function ProjectLine({ slug, project: p, lead, waiting }: { slug: string; projec
         <Chips project={p} waiting={waiting} />
       </p>
       <span className="fieldHint">{[lead ? `Lead: ${lead}` : "No lead", p.network === "public" ? "Public" : "Private"].join(" · ")}</span>
-      <Actions slug={slug} project={p} />
+      <Actions project={p} />
     </div>
   );
 }

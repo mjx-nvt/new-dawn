@@ -17,24 +17,23 @@ import { unwrap } from "./unwrap";
 export type SummaryView = SummaryView_Serialize;
 export type { SummaryLang, SummaryStage, SummaryTranslation };
 
-export type SummaryProgress = Omit<SummaryProgressEvent, "meeting_id" | "workspace_slug"> & {
+export type SummaryProgress = Omit<SummaryProgressEvent, "meeting_id"> & {
   /** When this stage (or part) began, and when its first token arrived (ms since epoch). */
   stageStartedAt: number;
   firstTokenAt: number | null;
 };
 
 const keys = {
-  summary: (slug: string, id: string) => ["summary", slug, id] as const,
+  summary: (id: string) => ["summary", id] as const,
   progress: (id: string) => ["summary-progress", id] as const,
   error: (id: string) => ["summary-error", id] as const,
   ollama: ["ollama-status"] as const,
 };
 
-export function useSummary(slug: string | undefined, meetingId: string) {
+export function useSummary(meetingId: string) {
   return useQuery({
-    queryKey: keys.summary(slug ?? "", meetingId),
+    queryKey: keys.summary(meetingId),
     queryFn: () => unwrap(commands.getSummary(meetingId)),
-    enabled: !!slug,
   });
 }
 
@@ -71,18 +70,18 @@ export function useSummarySync() {
       queryClient.setQueryData(keys.progress(payload.meeting_id), progress);
       if (first) {
         queryClient.setQueryData(keys.error(payload.meeting_id), null);
-        void queryClient.invalidateQueries({ queryKey: ["meeting", payload.workspace_slug, payload.meeting_id] });
-        void queryClient.invalidateQueries({ queryKey: ["meetings", payload.workspace_slug] });
+        void queryClient.invalidateQueries({ queryKey: ["meeting", payload.meeting_id] });
+        void queryClient.invalidateQueries({ queryKey: ["meetings"] });
       }
     });
     const onFinished = events.summaryFinished.listen(({ payload }) => {
       queryClient.setQueryData(keys.progress(payload.meeting_id), null); // notifies mounted cards
       queryClient.setQueryData(keys.error(payload.meeting_id), payload.error?.code === "cancelled" ? null : payload.error);
-      void queryClient.invalidateQueries({ queryKey: keys.summary(payload.workspace_slug, payload.meeting_id) });
-      void queryClient.invalidateQueries({ queryKey: ["meeting", payload.workspace_slug, payload.meeting_id] });
-      void queryClient.invalidateQueries({ queryKey: ["meetings", payload.workspace_slug] });
+      void queryClient.invalidateQueries({ queryKey: keys.summary(payload.meeting_id) });
+      void queryClient.invalidateQueries({ queryKey: ["meeting", payload.meeting_id] });
+      void queryClient.invalidateQueries({ queryKey: ["meetings"] });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
-      invalidateTasks(queryClient, payload.workspace_slug); // the run's tasks pass may have added some
+      invalidateTasks(queryClient); // the run's tasks pass may have added some
     });
     return () => {
       void onProgress.then((stop) => stop());
@@ -94,7 +93,7 @@ export function useSummarySync() {
 export function useSummarise() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ meetingId, deep, keepEdits }: { slug: string; meetingId: string; deep: boolean; keepEdits: boolean }) =>
+    mutationFn: ({ meetingId, deep, keepEdits }: { meetingId: string; deep: boolean; keepEdits: boolean }) =>
       unwrap(commands.summariseMeeting(meetingId, deep, keepEdits)),
     onSuccess: (_, { meetingId }) => queryClient.setQueryData(keys.error(meetingId), null),
   });
@@ -104,91 +103,91 @@ export function cancelSummary(meetingId: string): Promise<null> {
   return unwrap(commands.cancelSummary(meetingId));
 }
 
-export function useUpdateSection(slug: string, meetingId: string) {
+export function useUpdateSection(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ index, markdown }: { index: number; markdown: string }) =>
       unwrap(commands.updateSummarySection(meetingId, index, markdown)),
     onSuccess: (view) => {
-      queryClient.setQueryData(keys.summary(slug, meetingId), view);
-      invalidateTasks(queryClient, slug); // a tick here ticks the item's task too
+      queryClient.setQueryData(keys.summary(meetingId), view);
+      invalidateTasks(queryClient); // a tick here ticks the item's task too
     },
   });
 }
 
 /** Applies the owner's answers to the naming agent (rename everywhere + remember); no AI run. */
-export function useConfirmNames(slug: string, meetingId: string) {
+export function useConfirmNames(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (decisions: NameDecision[]) => unwrap(commands.confirmNames(meetingId, decisions)),
     onSuccess: (view) => {
-      queryClient.setQueryData(keys.summary(slug, meetingId), view);
-      void queryClient.invalidateQueries({ queryKey: ["people", slug] });
-      invalidateTasks(queryClient, slug); // a rename reaches the meeting's tasks
+      queryClient.setQueryData(keys.summary(meetingId), view);
+      void queryClient.invalidateQueries({ queryKey: ["people"] });
+      invalidateTasks(queryClient); // a rename reaches the meeting's tasks
     },
   });
 }
 
-export function useDismissNames(slug: string, meetingId: string) {
+export function useDismissNames(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(commands.dismissNames(meetingId)),
-    onSuccess: (view) => queryClient.setQueryData(keys.summary(slug, meetingId), view),
+    onSuccess: (view) => queryClient.setQueryData(keys.summary(meetingId), view),
   });
 }
 
 /** The corrections agent: applies what the owner says is wrong to the summary, email and
  *  transcript, and remembers the people and terms (no full re-run). */
-export function useApplyCorrections(slug: string, meetingId: string) {
+export function useApplyCorrections(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (text: string) => unwrap(commands.applyCorrections(meetingId, text)),
     onSuccess: (outcome) => {
-      if (outcome.view) queryClient.setQueryData(keys.summary(slug, meetingId), outcome.view);
-      for (const key of [["transcript", slug, meetingId], ["people", slug], ["vocabulary", slug], ["whisper-prompt", slug], ["agents", slug], ["meeting-search"]]) {
+      if (outcome.view) queryClient.setQueryData(keys.summary(meetingId), outcome.view);
+      for (const key of [["transcript", meetingId], ["people"], ["vocabulary"], ["whisper-prompt"], ["agents"], ["meeting-search"]]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
-      invalidateTasks(queryClient, slug); // a rename reaches the meeting's tasks
+      invalidateTasks(queryClient); // a rename reaches the meeting's tasks
     },
   });
 }
 
 /** Writes the cover note again with the email agent (waits for the AI queue; ~20 s). */
-export function useRewriteEmail(slug: string, meetingId: string) {
+export function useRewriteEmail(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(commands.rewriteEmail(meetingId)),
-    onSuccess: (view) => queryClient.setQueryData(keys.summary(slug, meetingId), view),
+    onSuccess: (view) => queryClient.setQueryData(keys.summary(meetingId), view),
   });
 }
 
 /** The summary in `lang`, if translated (D-046). `version` (when the summary was written or
  *  edited) is in the key, so a changed summary refetches and reads "out of date". */
-export function useSummaryTranslation(slug: string, meetingId: string, lang: SummaryLang | undefined, version: string) {
+export function useSummaryTranslation(meetingId: string, lang: SummaryLang | undefined, version: string) {
   return useQuery({
-    queryKey: ["summary-translation", slug, meetingId, lang, version],
+    queryKey: ["summary-translation", meetingId, lang, version],
     queryFn: () => unwrap(commands.getSummaryTranslation(meetingId, lang ?? "vi")),
     enabled: !!lang,
   });
 }
 
-export function useTranslateSummary(slug: string, meetingId: string) {
+export function useTranslateSummary(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (lang: SummaryLang) => unwrap(commands.translateSummary(meetingId, lang)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["summary-translation", slug, meetingId] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["summary-translation", meetingId] }),
   });
 }
 
 export function useCopyEmail() {
   return useMutation({
-    mutationFn: ({ meetingId }: { slug: string; meetingId: string }) => unwrap(commands.copySummaryEmail(meetingId)),
+    mutationFn: ({ meetingId }: { meetingId: string }) => unwrap(commands.copySummaryEmail(meetingId)),
   });
 }
 
 export function useOpenInMail() {
   return useMutation({
-    mutationFn: ({ meetingId }: { slug: string; meetingId: string }) => unwrap(commands.openSummaryInMail(meetingId)),
+    mutationFn: ({ meetingId }: { meetingId: string }) => unwrap(commands.openSummaryInMail(meetingId)),
   });
 }
 

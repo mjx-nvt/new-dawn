@@ -8,7 +8,6 @@ const SUNDAY_FIRST = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const EVENTS = 1_000;
 
 interface Props {
-  slug: string;
   object: ObjectDef;
   /** The date or date-time field the records are placed by. */
   field: FieldMeta;
@@ -20,13 +19,13 @@ interface Props {
 
 /** Twenty's calendar view (D-061): records placed by a date field, a month (Monday to Sunday) or
  *  a week, dragged to another day to move them, "+" on a day to add one. */
-export default function CalendarView({ slug, object, field, query, deleted, onOpen }: Props) {
+export default function CalendarView({ object, field, query, deleted, onOpen }: Props) {
   const name = object.meta.name_singular;
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [mode, setMode] = useState<"month" | "week">("month");
   const [dragging, setDragging] = useState<string | null>(null);
-  const update = useUpdateRecord(slug, name);
-  const create = useCreateRecord(slug, name);
+  const update = useUpdateRecord(name);
+  const create = useCreateRecord(name);
   const first = mode === "month" ? firstOnOrBefore(new Date(anchor.getFullYear(), anchor.getMonth(), 1)) : firstOnOrBefore(anchor);
   // The week's days from its first (Formats, D-072).
   const weekdays = Array.from({ length: 7 }, (_, i) => SUNDAY_FIRST[(weekStartDay() + i) % 7]);
@@ -40,7 +39,7 @@ export default function CalendarView({ slug, object, field, query, deleted, onOp
     filter: { and: [...base, { field: field.name, op: "gte", value: from }, { field: field.name, op: "lt", value: to }] },
     limit: EVENTS,
   };
-  const page = useRecords(slug, name, rangeQuery);
+  const page = useRecords(name, rangeQuery);
   const records = (page.data?.records ?? []).map(asRecord);
   const byDay = new Map<string, RecordJson[]>();
   for (const r of records) {

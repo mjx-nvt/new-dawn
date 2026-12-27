@@ -11,12 +11,12 @@ const route = getRouteApi("/shell/projects/$projectId");
 
 /** A project's archived work items (D-074): read-only, restored or deleted here; one opens in
  *  its peek. */
-export default function Archived({ slug, projectId }: { slug: string; projectId: string }) {
+export default function Archived({ projectId }: { projectId: string }) {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const items = usePmItems(slug, projectId, true);
-  const restore = useArchivePmItem(slug);
-  const remove = useDeletePmItem(slug);
+  const items = usePmItems(projectId, true);
+  const restore = useArchivePmItem();
+  const remove = useDeletePmItem();
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/$projectId", params: { projectId }, search: { ...search, ...patch }, replace: true });
   // Found by key or title (Plane's archives search).
   const [find, setFind] = useState("");
@@ -61,7 +61,6 @@ export default function Archived({ slug, projectId }: { slug: string; projectId:
       </div>
       {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((m) => m === search.mode) ?? "side"}
           tab={search.activity}

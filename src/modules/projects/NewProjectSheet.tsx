@@ -2,15 +2,15 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useCreatePmProject, usePmProjects, type Features, type Network } from "../../kernel/bridge/pm";
 import { usePeople } from "../../kernel/bridge/people";
-import OnOff from "../workspace-settings/OnOff";
+import OnOff from "../settings/OnOff";
 import { COVERS, EMOJI, FEATURES, coverClass, suggestIdentifier } from "./pm";
 import styles from "./Projects.module.css";
 
 /** Plane's New project (D-073): the cover, the logo, the name with its identifier (suggested
  *  until you change it), a description, the network and the lead — then the features. */
-export default function NewProjectSheet({ slug, onClose }: { slug: string; onClose: () => void }) {
-  const create = useCreatePmProject(slug);
-  const people = usePeople(slug).data ?? [];
+export default function NewProjectSheet({ onClose }: { onClose: () => void }) {
+  const create = useCreatePmProject();
+  const people = usePeople().data ?? [];
   const navigate = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<1 | 2>(1);
@@ -24,7 +24,7 @@ export default function NewProjectSheet({ slug, onClose }: { slug: string; onClo
   const [features, setFeatures] = useState<Features>({ cycles: true, modules: true, views: true, pages: true, intake: false });
   const id = identifier ?? suggestIdentifier(name);
   // Identifiers are unique: a taken one is said here, before the features step.
-  const taken = (usePmProjects(slug).data ?? []).find((p) => p.identifier.toUpperCase() === id.toUpperCase());
+  const taken = (usePmProjects().data ?? []).find((p) => p.identifier.toUpperCase() === id.toUpperCase());
   const close = () => !create.isPending && onClose();
   useEffect(() => {
     dialog.current?.showModal();

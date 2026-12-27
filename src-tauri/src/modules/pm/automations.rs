@@ -1,5 +1,5 @@
 //! Plane's project automations (D-075, Settings → Automations): once a day while New Dawn is open
-//! — the first hour it is, a missed day caught up at launch — in each workspace with Projects on:
+//! — the first hour it is, a missed day caught up at launch — in the library with Projects on:
 //! closed items archived after the project's months, idle open ones closed into its cancelled
 //! state, and due-date reminders in the Inbox the day before (on the day, when that was missed).
 //! Everything goes through the items' own functions as "automation": its activity, its notices.
@@ -12,12 +12,12 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
 use super::items::{self, ItemPatch};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::switches;
 
 /// The actor the automations write as.
 pub const AUTOMATION: &str = "automation";
-/// The local day the automations last ran in a workspace (a workspace setting).
+/// The local day the automations last ran in the library (the library setting).
 const DAY_KEY: &str = "pm_automations_day";
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -143,22 +143,20 @@ pub async fn run_due(pool: &SqlitePool) -> Result<Option<Ran>> {
     Ok(Some(ran))
 }
 
-/// A minute and a half after launch, then hourly, over the open workspaces with Projects on.
+/// A minute and a half after launch, then hourly, when the library is open with Projects on.
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(90)).await;
         loop {
-            let hub = app.state::<WorkspaceHub>();
-            for ws in hub.list().await.unwrap_or_default() {
-                let Ok(pool) = hub.pool(&ws.slug) else { continue };
-                if !switches::enabled(&pool).await.map(|m| m.projects).unwrap_or(true) {
-                    continue;
-                }
+            let hub = app.state::<Hub>();
+            if let Ok(pool) = hub.pool()
+                && switches::enabled(&pool).await.map(|m| m.projects).unwrap_or(true)
+            {
                 match run_due(&pool).await {
-                    Ok(Some(ran)) => tracing::info!("project automations in {}: {ran:?}", ws.slug),
+                    Ok(Some(ran)) => tracing::info!("project automations: {ran:?}"),
                     Ok(None) => {}
-                    Err(e) => tracing::warn!("project automations in {}: {e:#}", ws.slug),
+                    Err(e) => tracing::warn!("project automations: {e:#}"),
                 }
             }
             tokio::time::sleep(Duration::from_secs(3600)).await;
@@ -175,9 +173,9 @@ mod tests {
         use crate::modules::pm::modules::{self as pm_modules, ModuleInput, ModulePatch, ModuleStatus};
         let root = std::env::temp_dir().join(format!("newdawn-pm-held-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { modules: true, ..Default::default() } })
                 .await
                 .unwrap();
@@ -211,10 +209,10 @@ mod tests {
     fn work_items_ii_as_plane_says() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-auto-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
-            let folder = hub.workspace("test").await.unwrap().folder_path;
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
+            let folder = hub.folder();
             let new = NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
             let p = pm::create(&pool, new).await.unwrap();
             let states = settings::states(&pool, &p.id).await.unwrap();

@@ -2,7 +2,7 @@
 //! dossier of D-054) its Plane side — identifier, description, logo, cover, network, lead and
 //! defaults, features, automations — with its states, labels and estimates (`settings`). A
 //! project made before 0.11.0, or through the dossier's own path, gets its Plane side the first
-//! time the module reads the workspace.
+//! time the module reads the library.
 
 pub mod analytics;
 pub mod automations;
@@ -536,11 +536,11 @@ impl Default for PmPrefs {
 const PREFS_KEY: &str = "pm_prefs";
 
 /// The owner's choices; what doesn't read is New Dawn's default.
-pub async fn prefs(hub: &crate::kernel::hub::WorkspaceHub) -> Result<PmPrefs> {
+pub async fn prefs(hub: &crate::kernel::hub::Hub) -> Result<PmPrefs> {
     Ok(hub.app_setting(PREFS_KEY).await?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
 }
 
-pub async fn set_prefs(hub: &crate::kernel::hub::WorkspaceHub, prefs: PmPrefs) -> Result<PmPrefs> {
+pub async fn set_prefs(hub: &crate::kernel::hub::Hub, prefs: PmPrefs) -> Result<PmPrefs> {
     if !(1..=relations::ATTACHMENT_MB_MAX).contains(&prefs.attachment_mb) {
         return Err(anyhow!(AppError::invalid(format!("Attachments can be 1 to {} MB", relations::ATTACHMENT_MB_MAX))));
     }
@@ -551,7 +551,7 @@ pub async fn set_prefs(hub: &crate::kernel::hub::WorkspaceHub, prefs: PmPrefs) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn identifiers_come_from_names() {
@@ -568,9 +568,9 @@ mod tests {
     fn projects_keep_unique_identifiers_and_their_states() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             // A dossier made before 0.11.0 gets its Plane side when the module reads.
             sqlx::query("INSERT INTO project (id, name) VALUES ('old', 'WiredScore certification')").execute(&pool).await.unwrap();
             let all = list(&pool).await.unwrap();

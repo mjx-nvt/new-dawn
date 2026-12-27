@@ -196,10 +196,10 @@ fn check_path(path: &Path, format: ExportFormat) -> Result<&'static str> {
 
 /// Work items as the rules keep them (a project's, or every open project's, on this Mac's day and
 /// the owner's week) — see [`export`].
-pub async fn export_query(hub: &crate::kernel::hub::WorkspaceHub, slug: &str, project: Option<&str>, rules: &[PmRule], format: ExportFormat, path: &Path, label: &str) -> Result<PmExportReport> {
+pub async fn export_query(hub: &crate::kernel::hub::Hub, project: Option<&str>, rules: &[PmRule], format: ExportFormat, path: &Path, label: &str) -> Result<PmExportReport> {
     check_path(path, format)?;
-    let list = items::query_now(hub, slug, project, rules).await?;
-    export(&hub.pool(slug)?, &list, format, path, label).await
+    let list = items::query_now(hub, project, rules).await?;
+    export(&hub.pool()?, &list, format, path, label).await
 }
 
 /// Work items into `path` — and into the history. A CSV opens in Excel as UTF-8 (its mark first);
@@ -596,7 +596,7 @@ async fn import_rows(pool: &SqlitePool, project_id: &str, path: &Path, actor: &s
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::formats::WeekStart;
     use crate::modules::pm::{self, Features, NewPmProject, Network, settings};
 
@@ -604,9 +604,9 @@ mod tests {
     fn a_plane_csv_export_imports_back_with_states_labels_parents_and_comments() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-transfer-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
             let a = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
             let b = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();

@@ -16,12 +16,11 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use specta::Type;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Manager};
+
 
 use super::keys::{hex, random_hex};
 use super::plane;
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
 use crate::kernel::records::events::{self, RecordEvent};
 use crate::modules::pm::events::{self as pm_events, PmEvent, KINDS};
 #[cfg(test)]
@@ -57,10 +56,10 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
 #[serde(rename_all = "snake_case")]
 #[sqlx(rename_all = "snake_case")]
 pub enum HookFormat {
-    /// Twenty's record events (Workspace → CRM).
+    /// Twenty's record events (CRM settings).
     #[default]
     Twenty,
-    /// Plane's project events (Workspace → Projects).
+    /// Plane's project events (Projects settings).
     Plane,
 }
 
@@ -300,7 +299,7 @@ async fn post<const N: usize>(pool: &SqlitePool, hook: &Webhook, event: &str, re
     Ok(ok)
 }
 
-/// A record event: every active webhook of its workspace that wants it gets it. How many were sent.
+/// A record event: every active webhook that wants it gets it. How many were sent.
 pub async fn on_record(event: &RecordEvent) -> Result<u32> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM webhook WHERE is_active = 1 AND format = 'twenty'"))).fetch_all(&event.pool).await?;
     let record = event.after.clone().or_else(|| event.before.clone()).unwrap_or(Value::Null);
@@ -315,23 +314,22 @@ pub async fn on_record(event: &RecordEvent) -> Result<u32> {
     Ok(sent)
 }
 
-/// A Projects event: every active Plane webhook of its workspace that wants its kind gets it,
+/// A Projects event: every active Plane webhook that wants its kind gets it,
 /// with the thing as the API reads it (`{ "id" }` once it's gone). How many were sent.
-pub async fn on_pm(hub: &WorkspaceHub, event: &PmEvent) -> Result<u32> {
+pub async fn on_pm(event: &PmEvent) -> Result<u32> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM webhook WHERE is_active = 1 AND format = 'plane'"))).fetch_all(&event.pool).await?;
     let hooks: Vec<Webhook> = rows.into_iter().map(Webhook::from).filter(|h| h.events.iter().any(|e| e == "*" || e == event.kind)).collect();
     if hooks.is_empty() {
         return Ok(0);
     }
-    // Plane's `workspace_id`: the workspace's id, as the hub knows the pool.
-    let Some(workspace) = hub.workspace_of(&event.pool).await?.map(|w| w.id) else { return Ok(0) };
+    let workspace = plane::WORKSPACE_ID;
     let data = match event.action {
         "deleted" => None,
-        _ => plane::data(&event.pool, &workspace, event.kind, &event.id).await,
+        _ => plane::data(&event.pool, workspace, event.kind, &event.id).await,
     }
     .unwrap_or_else(|| json!({ "id": event.id }));
     for hook in &hooks {
-        if let Err(e) = deliver_plane(&event.pool, hook, event, &workspace, data.clone()).await {
+        if let Err(e) = deliver_plane(&event.pool, hook, event, workspace, data.clone()).await {
             tracing::warn!("webhook {}: {e:#}", hook.id);
         }
     }
@@ -339,7 +337,7 @@ pub async fn on_pm(hub: &WorkspaceHub, event: &PmEvent) -> Result<u32> {
 }
 
 /// The listeners: each event's deliveries go on their own task, never holding the next one.
-pub fn spawn(app: &AppHandle) {
+pub fn spawn() {
     let mut events = events::subscribe();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.recv().await {
@@ -351,12 +349,10 @@ pub fn spawn(app: &AppHandle) {
         }
     });
     let mut projects = pm_events::subscribe();
-    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = projects.recv().await {
-            let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = on_pm(&app.state::<WorkspaceHub>(), &event).await {
+                if let Err(e) = on_pm(&event).await {
                     tracing::warn!("Plane webhooks: {e:#}");
                 }
             });
@@ -412,9 +408,9 @@ mod tests {
         use crate::modules::pm::{self, items, Features, NewPmProject, Network};
         tauri::async_runtime::block_on(async {
             let root = std::env::temp_dir().join(format!("newdawn-plane-hooks-{}", uuid::Uuid::now_v7()));
-            let hub = crate::kernel::hub::WorkspaceHub::open(root).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = crate::kernel::hub::Hub::open(root).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() }).await.unwrap();
             let item = items::create(&pool, items::ItemInput { project_id: p.id.clone(), name: "Draft the rules".into(), ..items::ItemInput::default() }, "me").await.unwrap();
             let (port, got) = listen();
@@ -422,15 +418,15 @@ mod tests {
             assert!(list(&pool, HookFormat::Twenty).await.unwrap().is_empty(), "not among the CRM's");
             let change = Change { field: "priority".into(), old: "none".into(), new: "high".into(), old_id: None, new_id: None };
             let event = |kind: &'static str| PmEvent { pool: pool.clone(), kind, action: "updated", id: item.id.clone(), change: Some(change.clone()), actor: "Zapier (API)".into() };
-            assert_eq!(on_pm(&hub, &event("cycle")).await.unwrap(), 0, "a kind it doesn't want");
-            assert_eq!(on_pm(&hub, &event("issue")).await.unwrap(), 1);
+            assert_eq!(on_pm(&event("cycle")).await.unwrap(), 0, "a kind it doesn't want");
+            assert_eq!(on_pm(&event("issue")).await.unwrap(), 1);
             let request = got.join().unwrap();
             let (head, body) = request.split_once("\r\n\r\n").unwrap();
             assert_eq!(header(head, "x-plane-event"), "issue");
             assert_eq!(header(head, "x-plane-signature"), hex(&hmac_sha256(hook.secret.as_bytes(), body.as_bytes())));
             let sent: Value = serde_json::from_str(body).unwrap();
-            let ws = hub.workspace("test").await.unwrap().id;
-            assert_eq!((sent["event"].as_str(), sent["action"].as_str(), sent["webhook_id"].as_str(), sent["workspace_id"].as_str()), (Some("issue"), Some("updated"), Some(hook.id.as_str()), Some(ws.as_str())));
+            let ws = plane::WORKSPACE_ID;
+            assert_eq!((sent["event"].as_str(), sent["action"].as_str(), sent["webhook_id"].as_str(), sent["workspace_id"].as_str()), (Some("issue"), Some("updated"), Some(hook.id.as_str()), Some(ws)));
             assert_eq!((sent["data"]["state"]["name"].as_str(), sent["data"]["assignees"].as_array().map(Vec::len)), (Some("Backlog"), Some(0)), "the work item expanded, as Plane's webhooks send it");
             assert_eq!((sent["data"]["name"].as_str(), sent["data"]["sequence_id"].as_u64()), (Some("Draft the rules"), Some(1)));
             assert_eq!((sent["activity"]["field"].as_str(), sent["activity"]["new_value"].as_str(), sent["activity"]["actor"]["display_name"].as_str()), (Some("priority"), Some("high"), Some("Zapier (API)")), "Plane's value");
@@ -447,9 +443,9 @@ mod tests {
     fn a_delivery_is_signed_and_logged() {
         tauri::async_runtime::block_on(async {
             let root = std::env::temp_dir().join(format!("newdawn-webhooks-{}", uuid::Uuid::now_v7()));
-            let hub = crate::kernel::hub::WorkspaceHub::open(root).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = crate::kernel::hub::Hub::open(root).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let (port, got) = listen();
             let away = concat!("https", "://example.com/hook");
             assert!(save(&pool, &WebhookInput { id: None, url: away.into(), description: String::new(), format: HookFormat::Twenty, events: vec![], is_active: true }).await.is_err());

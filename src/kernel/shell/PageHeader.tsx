@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The one page grammar (D-090): eyebrow (the module or parent — never the workspace, the badge
+/** The one page grammar (D-090): eyebrow (the module or parent — never the library, the badge
  *  shows it; none when it would only repeat the title), the title, one meta line, and the
  *  actions at the right (one primary; the rest in ⋯). */
 export default function PageHeader({ eyebrow, title, meta, actions }: { eyebrow?: string; title: ReactNode; meta?: ReactNode; actions?: ReactNode }) {

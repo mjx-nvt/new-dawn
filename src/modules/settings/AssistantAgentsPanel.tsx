@@ -9,11 +9,11 @@ function blank(): AssistantAgentInput {
 }
 
 /** One agent's settings: name, description, instructions, model, the tools it may use. */
-function Editor({ slug, start, isDefault, onDone }: { slug: string; start: AssistantAgentInput; isDefault: boolean; onDone: () => void }) {
+function Editor({ start, isDefault, onDone }: { start: AssistantAgentInput; isDefault: boolean; onDone: () => void }) {
   const [draft, setDraft] = useState<AssistantAgentInput>(start);
   const ollama = useOllamaStatus();
-  const save = useSaveAssistantAgent(slug);
-  const remove = useDeleteAssistantAgent(slug);
+  const save = useSaveAssistantAgent();
+  const remove = useDeleteAssistantAgent();
   const tools = draft.tools ?? [];
   const set = (patch: Partial<AssistantAgentInput>) => setDraft({ ...draft, ...patch });
   return (
@@ -83,10 +83,10 @@ function Editor({ slug, start, isDefault, onDone }: { slug: string; start: Assis
   );
 }
 
-/** Workspace → CRM → AI agents (D-070): the assistant's agents — the default and the owner's —
+/** CRM settings → AI agents (D-070): the assistant's agents — the default and the owner's —
  *  each its instructions, its model and the tools it may use. Changes are only ever proposals. */
-export default function AssistantAgentsPanel({ slug }: { slug: string }) {
-  const agents = useAssistantAgents(slug);
+export default function AssistantAgentsPanel({  }: { }) {
+  const agents = useAssistantAgents();
   const [editing, setEditing] = useState<{ start: AssistantAgentInput; isDefault: boolean } | null>(null);
   const edit = (a: AssistantAgent) => setEditing({ start: { id: a.id, name: a.name, description: a.description, instructions: a.instructions, model: a.model, tools: a.tools }, isDefault: a.is_default });
   return (
@@ -116,7 +116,7 @@ export default function AssistantAgentsPanel({ slug }: { slug: string }) {
         )}
       </div>
       {editing ? (
-        <Editor key={editing.start.id ?? "new"} slug={slug} start={editing.start} isDefault={editing.isDefault} onDone={() => setEditing(null)} />
+        <Editor key={editing.start.id ?? "new"} start={editing.start} isDefault={editing.isDefault} onDone={() => setEditing(null)} />
       ) : (
         <div className={s.add}>
           <button type="button" className="btn btnSecondary btnCompact" onClick={() => setEditing({ start: blank(), isDefault: false })}>

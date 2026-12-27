@@ -5,55 +5,54 @@ import { unwrap } from "./unwrap";
 export type { Commitment, CommitmentStatus, MetIn, PersonCard, PersonDossier };
 
 /** Everyone in the people memory, with last contact and commitments (D-055). */
-export function usePeopleCards(slug: string | undefined) {
-  return useQuery({ queryKey: ["people-cards", slug ?? ""], queryFn: () => unwrap(commands.listPeopleCards()), enabled: !!slug });
+export function usePeopleCards() {
+  return useQuery({ queryKey: ["people-cards"], queryFn: () => unwrap(commands.listPeopleCards()) });
 }
 
 /** Commitments from new summaries, waiting for you; they arrive after a summary, so it looks again
  *  every minute (the sidebar's count). */
-export function useWaitingCommitments(slug: string | undefined) {
+export function useWaitingCommitments() {
   return useQuery({
-    queryKey: ["commitments-waiting", slug ?? ""],
+    queryKey: ["commitments-waiting"],
     queryFn: () => unwrap(commands.listWaitingCommitments()),
-    enabled: !!slug,
     refetchInterval: 60_000,
   });
 }
 
 /** Confirmed commitments of someone the people memory doesn't know (an organisation, a name). */
-export function useUnlinkedCommitments(slug: string | undefined) {
-  return useQuery({ queryKey: ["commitments-unlinked", slug ?? ""], queryFn: () => unwrap(commands.listUnlinkedCommitments()), enabled: !!slug });
+export function useUnlinkedCommitments() {
+  return useQuery({ queryKey: ["commitments-unlinked"], queryFn: () => unwrap(commands.listUnlinkedCommitments()) });
 }
 
 /** The newest dismissed, for Undo. */
-export function useDismissedCommitments(slug: string | undefined) {
-  return useQuery({ queryKey: ["commitments-dismissed", slug ?? ""], queryFn: () => unwrap(commands.listDismissedCommitments()), enabled: !!slug });
+export function useDismissedCommitments() {
+  return useQuery({ queryKey: ["commitments-dismissed"], queryFn: () => unwrap(commands.listDismissedCommitments()) });
 }
 
-export function usePerson(slug: string | undefined, id: string) {
-  return useQuery({ queryKey: ["person", slug ?? "", id], queryFn: () => unwrap(commands.getPerson(id)), enabled: !!slug });
+export function usePerson(id: string) {
+  return useQuery({ queryKey: ["person", id], queryFn: () => unwrap(commands.getPerson(id)) });
 }
 
-function useRefresh(slug: string | undefined) {
+function useRefresh() {
   const queryClient = useQueryClient();
   return () => {
-    for (const key of ["people-cards", "commitments-waiting", "commitments-unlinked", "commitments-dismissed", "person"]) void queryClient.invalidateQueries({ queryKey: [key, slug ?? ""] });
+    for (const key of ["people-cards", "commitments-waiting", "commitments-unlinked", "commitments-dismissed", "person"]) void queryClient.invalidateQueries({ queryKey: [key] });
   };
 }
 
 /** Confirm (open), kept, dropped or dismissed. */
-export function useSetCommitmentStatus(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useSetCommitmentStatus() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: (v: { id: string; status: CommitmentStatus }) => unwrap(commands.setCommitmentStatus(v.id, v.status)), onSettled: refresh });
 }
 
 /** "Look through earlier meetings": resolves with how many commitments it found. */
-export function useCollectCommitments(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useCollectCommitments() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: () => unwrap(commands.collectCommitments()), onSuccess: refresh });
 }
 
-export function useSetPersonNotes(slug: string | undefined) {
-  const refresh = useRefresh(slug);
+export function useSetPersonNotes() {
+  const refresh = useRefresh();
   return useMutation({ mutationFn: (v: { id: string; notes: string }) => unwrap(commands.setPersonNotes(v.id, v.notes)), onSuccess: refresh });
 }

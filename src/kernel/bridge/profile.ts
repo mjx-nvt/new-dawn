@@ -8,7 +8,7 @@ export type OwnerVoice = OwnerVoice_Serialize;
 
 const PROFILE_KEY = ["profile"] as const;
 
-/** You: your name (app-wide; each workspace adds your title) and who attends by default. */
+/** You: your name (app-wide; the library adds your title) and who attends by default. */
 export function useProfile() {
   return useQuery({ queryKey: PROFILE_KEY, queryFn: () => unwrap(commands.getProfile()) });
 }

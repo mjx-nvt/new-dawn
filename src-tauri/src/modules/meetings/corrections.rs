@@ -17,7 +17,7 @@ use super::summarise::{self, SummaryDoc, SummaryView};
 use crate::error::AppError;
 use crate::kernel::ai::ollama::{self, Message, Request};
 use crate::kernel::ai::queue::{Lane, Task};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile;
 use crate::modules::agents::{self, Agent};
 use crate::modules::feedback::{self, Feedback, Kind, Source};
@@ -244,7 +244,6 @@ fn doc_text(doc: &SummaryDoc) -> String {
 
 pub async fn apply(
     app: &AppHandle,
-    slug: &str,
     meeting_id: &str,
     text: &str,
 ) -> Result<CorrectionsOutcome> {
@@ -257,9 +256,9 @@ pub async fn apply(
             "Corrections are at most 4,000 characters — split them"
         ));
     }
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
-    let workspace = hub.workspace(slug).await?;
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
+    let library = hub.folder();
     let meeting = super::get(&pool, meeting_id).await?;
     if matches!(
         meeting.status,
@@ -274,7 +273,7 @@ pub async fn apply(
     }
 
     // ── The agent ──
-    let folder = Path::new(&workspace.folder_path);
+    let folder = Path::new(&library);
     let guide = agents::guide(folder, Agent::Corrections);
     let summary_text = current
         .as_ref()
@@ -282,7 +281,7 @@ pub async fn apply(
         .unwrap_or_default();
     let cancel = AtomicBool::new(false);
     let model = agents::model_for(&pool, Agent::Corrections).await;
-    let task = Task::meeting("Applying corrections", slug, meeting_id);
+    let task = Task::meeting("Applying corrections", meeting_id);
     let mut session = ollama::session(
         app,
         pool.clone(),
@@ -424,7 +423,7 @@ pub async fn apply(
             // The summary is current with the transcript it just corrected (no "transcript changed" banner).
             v.doc.generated_at =
                 chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-            summarise::save_doc(&pool, &workspace.name, &meeting, &v.doc).await?;
+            summarise::save_doc(&pool, &meeting, &v.doc).await?;
             let mut email = v.email_md.clone();
             if people::rename_in_text(&mut email, &pairs) > 0 {
                 super::save_email(&pool, meeting_id, &v.email_subject, &email).await?;
@@ -468,7 +467,7 @@ pub async fn apply(
     )
     .await;
     // Corrected action items: the commitments follow (D-055).
-    crate::modules::crm::follow(app, slug, meeting_id);
+    crate::modules::crm::follow(app, meeting_id);
     Ok(CorrectionsOutcome {
         view,
         summary_changes,

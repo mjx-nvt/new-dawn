@@ -7,7 +7,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 use error::AppError;
-use kernel::hub::WorkspaceHub;
+use kernel::hub::Hub;
 
 mod error;
 mod events;
@@ -55,7 +55,6 @@ mod kernel {
 
 mod modules {
     pub mod agents;
-    pub mod brand;
     pub mod cockpit;
     pub mod crm;
     pub mod crm_agent;
@@ -96,7 +95,6 @@ mod commands {
     pub mod upgrade;
     pub mod backup;
     pub mod brands;
-    pub mod brand;
     pub mod cockpit;
     pub mod crm;
     pub mod datamodel;
@@ -130,7 +128,6 @@ mod commands {
     pub mod templates;
     pub mod vocabulary;
     pub mod window;
-    pub mod workspace;
 }
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -193,11 +190,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::templates::set_default_meeting_type,
             commands::templates::delete_meeting_type,
             commands::meetings::set_meeting_type,
-            commands::brand::get_brand,
-            commands::brand::update_brand,
-            commands::brand::set_brand_logo,
-            commands::brand::reset_brand,
-            commands::brand::translate_slogan,
             commands::storage::get_storage_report,
             commands::storage::set_retention_days,
             commands::storage::compress_recordings,
@@ -580,15 +572,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::meetings::import_audio,
             commands::meetings::transcribe_meeting,
             commands::meetings::cancel_transcription,
-            commands::workspace::list_workspaces,
-            commands::workspace::get_current_workspace,
-            commands::workspace::set_current_workspace,
-            commands::workspace::create_workspace,
-            commands::workspace::update_workspace,
-            commands::workspace::delete_workspace,
         ])
         .events(collect_events![
-            events::WorkspacesChanged,
+            events::ProfileChanged,
             events::MenuAction,
             events::OpenSettingsTab,
             events::ModelDownloadProgress,
@@ -601,7 +587,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             events::SummaryProgress,
             events::OllamaPullProgress,
             events::OllamaPullFinished,
-            events::BrandChanged,
             events::UpgradeProgress,
             events::FormatsChanged,
             events::SummaryFinished,
@@ -613,7 +598,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
 pub(crate) async fn upgrade_and_open(app: &tauri::AppHandle) -> anyhow::Result<kernel::upgrade::UpgradeReport> {
     use tauri::Manager;
     use tauri_specta::Event;
-    let hub = app.state::<WorkspaceHub>();
+    let hub = app.state::<Hub>();
     let report = kernel::upgrade::run(hub.root(), hub.registry(), |step| {
         let _ = events::UpgradeProgress { step: step.to_owned() }.emit(app);
     })
@@ -622,9 +607,7 @@ pub(crate) async fn upgrade_and_open(app: &tauri::AppHandle) -> anyhow::Result<k
     let interrupted = recover_library(&hub).await;
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        for (slug, jobs) in interrupted {
-            modules::meetings::resume_interrupted(&handle, &slug, jobs).await;
-        }
+        modules::meetings::resume_interrupted(&handle, interrupted).await;
     });
     Ok(report)
 }
@@ -632,18 +615,16 @@ pub(crate) async fn upgrade_and_open(app: &tauri::AppHandle) -> anyhow::Result<k
 /// Jobs a quit interrupted (recordings, model checks, transcriptions and summaries), found once the
 /// library is open (D-048): at launch, and after the upgrade made it. A failure is logged; the app
 /// still starts.
-pub(crate) async fn recover_library(
-    hub: &WorkspaceHub,
-) -> Vec<(String, Vec<modules::meetings::Interrupted>)> {
+pub(crate) async fn recover_library(hub: &Hub) -> Vec<modules::meetings::Interrupted> {
     let recovered = async {
-        let pool = hub.pool(kernel::hub::LIBRARY_SLUG)?;
+        let pool = hub.pool()?;
         recorder::session::recover(&pool).await?;
         modules::model_check::recover(&pool).await?;
         modules::meetings::recover_interrupted(&pool).await
     }
     .await;
     match recovered {
-        Ok(jobs) => vec![(kernel::hub::LIBRARY_SLUG.to_owned(), jobs)],
+        Ok(jobs) => jobs,
         Err(err) => {
             tracing::warn!("recovery skipped for the library: {err:#}");
             Vec::new()
@@ -765,7 +746,7 @@ pub fn run() {
             // The library opens before the window paints (plan v6); on a Mac that still has
             // workspaces it stays closed until the upgrade screen has made it.
             let hub = tauri::async_runtime::block_on(async {
-                let hub = WorkspaceHub::open(root).await?;
+                let hub = Hub::open(root).await?;
                 let interrupted = if hub.open_library().await? {
                     recover_library(&hub).await
                 } else {
@@ -816,9 +797,7 @@ pub fn run() {
             modules::meetings::speakers::spawn_rescan(app.handle());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                for (slug, jobs) in interrupted {
-                    modules::meetings::resume_interrupted(&handle, &slug, jobs).await;
-                }
+                modules::meetings::resume_interrupted(&handle, interrupted).await;
             });
             #[cfg(debug_assertions)]
             if let Err(err) = kernel::windows::dev_open(app.handle()) {
@@ -851,7 +830,7 @@ pub fn run() {
                     if let Some(recorder) = app.try_state::<recorder::session::Recorder>() {
                         recorder.shutdown(); // finalise the WAV before the databases close
                     }
-                    if let Some(hub) = app.try_state::<WorkspaceHub>() {
+                    if let Some(hub) = app.try_state::<Hub>() {
                         tauri::async_runtime::block_on(hub.close_all());
                     }
                     if let Some(guard) = app.try_state::<std::sync::Mutex<Option<WorkerGuard>>>() {

@@ -23,7 +23,7 @@ use tauri::{AppHandle, Manager};
 
 use super::keys;
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::pm::cycles::{self, CycleInput, CyclePatch, CycleStatus, PmCycle};
 use crate::modules::pm::intake::{self, IntakeInput, IntakeStatus, PmIntakeItem};
 use crate::modules::pm::items::{self, ItemInput, ItemPatch, PmItem};
@@ -98,12 +98,14 @@ fn not_allowed(m: &Method) -> Answer {
     Err(PlaneError::detail(StatusCode::METHOD_NOT_ALLOWED, format!("Method \"{m}\" not allowed.")))
 }
 
-/// Who calls: the workspace its key opens — its id (Plane's `workspace`), its folder (for deletes'
-/// files) — and the key's name as the actor.
+/// Plane's `workspace` in its answers and webhooks: always the one library (the workspace slug in
+/// Plane's paths is an alias, so scripts written for Plane keep working).
+pub const WORKSPACE_ID: &str = "library";
+
+/// Who calls: the library (and its folder, for deletes' files) and the key's name as the actor.
 #[derive(Clone)]
 pub struct Caller {
     pub pool: SqlitePool,
-    pub workspace_id: String,
     pub folder: String,
     pub actor: String,
 }
@@ -130,14 +132,14 @@ async fn gate(State(app): State<AppHandle>, mut req: Request, next: Next) -> Res
     let Some(key) = req.headers().get("x-api-key").and_then(|v| v.to_str().ok()).map(str::trim).filter(|k| !k.is_empty()).map(str::to_owned) else {
         return PlaneError::detail(StatusCode::UNAUTHORIZED, "Authentication credentials were not provided.").into_response();
     };
-    let hub = app.state::<WorkspaceHub>();
-    let (slug, name) = match keys::find(&hub, &key).await {
+    let hub = app.state::<Hub>();
+    let name = match keys::find(&hub, &key).await {
         Ok(Some(found)) => found,
         Ok(None) => return PlaneError::detail(StatusCode::UNAUTHORIZED, "Given API token is not valid").into_response(),
         Err(e) => return PlaneError::from(e).into_response(),
     };
     // /api/v1/workspaces/{any}/…: one library (plan v6), so the name in the path is an alias —
-    // scripts written for a workspace's slug keep working.
+    // scripts written for the library's slug keep working.
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (go, left, reset) = take(&keys::sha256_hex(&key), now);
     let mut answer = if !go {
@@ -146,13 +148,12 @@ async fn gate(State(app): State<AppHandle>, mut req: Request, next: Next) -> Res
         r
     } else {
         let caller = async {
-            let pool = hub.pool(&slug)?;
-            // The module turned off in this workspace (D-059): its paths aren't served.
+            let pool = hub.pool()?;
+            // The module turned off (D-059): its paths aren't served.
             if !crate::modules::switches::enabled(&pool).await?.projects {
                 anyhow::bail!(AppError::not_found("The Projects module is off."));
             }
-            let w = hub.workspace(&slug).await?;
-            anyhow::Ok(Caller { pool, workspace_id: w.id, folder: w.folder_path, actor: format!("{name} (API)") })
+            anyhow::Ok(Caller { pool, folder: hub.folder(), actor: format!("{name} (API)") })
         }
         .await;
         match caller {
@@ -712,7 +713,7 @@ async fn dispatch(c: &Caller, m: &Method, p: &HashMap<String, String>, q: &HashM
     let get = Method::GET;
     let m = if *m == Method::HEAD { &get } else { m };
     let at = |k: &str| p.get(k).map(String::as_str);
-    let (pool, ws, actor) = (&c.pool, c.workspace_id.as_str(), c.actor.as_str());
+    let (pool, ws, actor) = (&c.pool, WORKSPACE_ID, c.actor.as_str());
     let today = cycles::today();
     if let Some(key) = at("key") {
         return match *m {
@@ -1103,7 +1104,7 @@ async fn dispatch(c: &Caller, m: &Method, p: &HashMap<String, String>, q: &HashM
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     async fn call(c: &Caller, m: Method, path: &[(&str, &str)], query: &[(&str, &str)], body: Value) -> Answer {
         let p = path.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
@@ -1139,10 +1140,9 @@ mod tests {
     fn answers_like_plane() {
         let root = std::env::temp_dir().join(format!("newdawn-plane-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let w = hub.workspace("test").await.unwrap();
-            let c = Caller { pool: hub.pool("test").unwrap(), workspace_id: w.id.clone(), folder: w.folder_path, actor: "Script (API)".into() };
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let c = Caller { pool: hub.pool().unwrap(), folder: hub.folder(), actor: "Script (API)".into() };
             let made = call(&c, Method::POST, &[], &[], json!({ "name": "VIFC Fintech Hub", "identifier": "VIFC" })).await;
             assert_eq!(status(&made), 201);
             let p = body(made);
@@ -1167,7 +1167,7 @@ mod tests {
             let names = body(call(&c, Method::GET, &at(&pid, &[("kind", "issues")]), &[("order_by", "-sequence_id"), ("fields", "id,name")], Value::Null).await);
             assert_eq!(names["results"][0], json!({ "id": two, "name": "Book the room" }), "ordered, and only the fields asked for");
             assert_eq!(body(call(&c, Method::GET, &[("key", "vifc-1")], &[], Value::Null).await)["id"], one.as_str());
-            assert_eq!(first["workspace"], w.id.as_str(), "Plane's workspace is its id");
+            assert_eq!(first["workspace"], WORKSPACE_ID, "Plane's workspace: the library");
 
             // A description sent back as it was read keeps the rich one (its bold, here).
             let rich = r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Ask "},{"type":"text","text":"Minh","marks":[{"type":"bold"}]}]}]}"#;

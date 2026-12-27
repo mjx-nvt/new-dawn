@@ -48,8 +48,8 @@ function dayOf(meeting: Meeting): string {
 }
 
 /** Minutes (D-099): the document made from the summary, edited on A4 sheets in its brand. */
-export default function MinutesTab({ slug, meeting }: { slug: string; meeting: Meeting }) {
-  const summary = useSummary(slug, meeting.id);
+export default function MinutesTab({ meeting }: { meeting: Meeting }) {
+  const summary = useSummary(meeting.id);
   const hasSummary = !!summary.data;
   const minutes = useMinutes(meeting.id, hasSummary);
   const brands = useBrands();
@@ -94,7 +94,7 @@ export default function MinutesTab({ slug, meeting }: { slug: string; meeting: M
     setMailNote(null);
     const newest = exports.data?.find((e) => e.pdf_path);
     if (!newest || !m || newest.created_at < m.updated_at || save.isPending) await makePdf();
-    const attached = await mail.mutateAsync({ slug, meetingId: meeting.id });
+    const attached = await mail.mutateAsync({ meetingId: meeting.id });
     if (!attached) setMailNote("Mail opened without the PDF — export it again and retry.");
   };
 

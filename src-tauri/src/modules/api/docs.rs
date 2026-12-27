@@ -2,18 +2,17 @@
 //! syntax, the library's objects and fields, Plane's paths (D-084), and curl examples on
 //! this Mac's port.
 
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::records;
 
 fn esc(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-pub async fn page(hub: &WorkspaceHub, port: u16) -> String {
+pub async fn page(hub: &Hub, port: u16) -> String {
     let base = format!("http://localhost:{port}");
     let mut objects = String::new();
-    for ws in hub.list().await.unwrap_or_default().into_iter().filter(|w| !w.archived) {
-        let Ok(pool) = hub.pool(&ws.slug) else { continue };
+    if let Ok(pool) = hub.pool() {
         for meta in records::objects(&pool).await.unwrap_or_default().into_iter().filter(|m| m.is_active && !m.is_system) {
             let Ok(def) = records::object(&pool, &meta.name_singular).await else { continue };
             let fields: Vec<String> = def.fields.iter().filter(|f| f.is_active && !f.is_system).map(|f| format!("<code>{}</code> <small>{}</small>", esc(&f.name), esc(&f.r#type.as_str().to_lowercase()))).collect();

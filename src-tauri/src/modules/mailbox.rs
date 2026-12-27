@@ -38,7 +38,7 @@ fn invalid(message: impl Into<String>) -> anyhow::Error {
 
 // ---- settings and the blocklist ------------------------------------------------------------
 
-/// Twenty's mailbox settings, for this workspace.
+/// Twenty's mailbox settings, for the library.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct MailSettings {
     /// deactivated · sent_received · sent_only — whom the Emails widget proposes as people.
@@ -791,7 +791,7 @@ pub async fn mail_running() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn subjects_senders_and_blocks_read_right() {
@@ -820,9 +820,9 @@ mod tests {
     fn threads_are_kept_linked_and_proposed() {
         let root = std::env::temp_dir().join(format!("newdawn-mail-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = records::object(&pool, "company").await.unwrap();
             let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land", "domainName": { "primaryLinkUrl": "keppel.com" } }), &actor).await.unwrap();

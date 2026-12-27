@@ -1,5 +1,5 @@
 //! Plane's views (D-077): saved filters with a layout and its display — a project's, or the
-//! workspace's across its projects; a name, a description, private and locked flags (one owner:
+//! library's across its projects; a name, a description, private and locked flags (one owner:
 //! labels, not rights). Saved from the Work items tab as it stands, opened back into it, updated,
 //! duplicated ("Copy of …"), deleted, and pinned to the sidebar's Favorites. A locked view keeps
 //! what it has until it is unlocked.
@@ -24,7 +24,7 @@ fn invalid(message: impl Into<String>) -> anyhow::Error {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct PmView {
     pub id: String,
-    /// None: a workspace view, across the projects.
+    /// None: the library view, across the projects.
     pub project_id: Option<String>,
     pub name: String,
     pub description: String,
@@ -97,7 +97,7 @@ const SELECT: &str = "SELECT v.id, v.project_id, v.name, v.description, v.rules_
      v.sub_items, v.empty_groups, v.calendar, v.zoom, v.is_private, v.is_locked, \
      EXISTS (SELECT 1 FROM favorite f WHERE f.pm_view_id = v.id AND f.deleted_at IS NULL) AS favorite, v.sort_order, v.created_at, v.updated_at FROM pm_view v";
 
-/// A project's views, or the workspace's (none), in their order.
+/// A project's views, or the library's (none), in their order.
 pub async fn list(pool: &SqlitePool, project_id: Option<&str>) -> Result<Vec<PmView>> {
     let rows: Vec<Row> = match project_id {
         Some(p) => sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} WHERE v.project_id = ? ORDER BY v.sort_order, v.created_at"))).bind(p).fetch_all(pool).await?,
@@ -291,7 +291,7 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::navigation;
     use crate::modules::pm::items::{self, ItemInput, ItemPatch};
     use crate::modules::pm::{self, Features, NewPmProject, Network, settings};
@@ -304,9 +304,9 @@ mod tests {
     fn assigned_to_me_due_this_week_not_done_is_a_favorite_view() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-views-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
             let p = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
             let q = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();
@@ -334,7 +334,7 @@ mod tests {
             assert!(items::query(&pool, None, &[rule("colour", "in", &["red"])], today, WeekStart::Monday).await.is_err());
             assert!(items::query(&pool, None, &[rule("due", "between", &["this_week"])], today, WeekStart::Monday).await.is_err(), "between needs two days");
 
-            // The workspace view, favorited: the sidebar lists it.
+            // The view across projects, favorited: the sidebar lists it.
             let input = PmViewInput { project_id: None, name: "Mine this week".into(), description: "Assigned to me, due this week, not Done".into(), rules: rules.clone(), display: PmDisplay { layout: "table".into(), ..PmDisplay::default() }, is_private: false };
             let v = create(&pool, input).await.unwrap();
             assert_eq!((v.rules.len(), v.display.layout.as_str(), v.favorite), (3, "table", false));

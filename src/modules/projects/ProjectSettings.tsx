@@ -25,7 +25,7 @@ import { useDeleteProject } from "../../kernel/bridge/projects";
 import { colorOf } from "../../kernel/charts/Charts";
 import { timeZones } from "../../kernel/format/format";
 import DangerButton from "../../kernel/shell/DangerButton";
-import OnOff from "../workspace-settings/OnOff";
+import OnOff from "../settings/OnOff";
 import { COVERS, EMOJI, ESTIMATE_PRESETS, FEATURES, GROUPS, whoName } from "./pm";
 import { PersonPick } from "./items/Props";
 import styles from "./Projects.module.css";
@@ -93,9 +93,9 @@ function Text({ label, value, multiline, maxLength, placeholder, onSave }: { lab
 
 /** A project's settings (D-073, Plane's): General, Members, Features, States, Labels, Estimates
  *  and Automations — each change saved as it is made. */
-export default function ProjectSettings({ slug, project: p, section }: { slug: string; project: PmProject; section?: string }) {
+export default function ProjectSettings({ project: p, section }: { project: PmProject; section?: string }) {
   const navigate = useNavigate();
-  const update = useUpdatePmProject(slug);
+  const update = useUpdatePmProject();
   const current = SECTIONS.find(([s]) => s === section)?.[0] ?? "general";
   const save = (patch: PmProjectPatch) => update.mutate({ id: p.id, patch });
   return (
@@ -113,8 +113,8 @@ export default function ProjectSettings({ slug, project: p, section }: { slug: s
         </p>
       )}
       <div className={styles.settingsBody}>
-        {current === "general" && <General slug={slug} project={p} save={save} />}
-        {current === "members" && <Members slug={slug} project={p} busy={update.isPending} save={save} />}
+        {current === "general" && <General project={p} save={save} />}
+        {current === "members" && <Members project={p} busy={update.isPending} save={save} />}
         {current === "features" && (
           <div className="group">
             {FEATURES.map((f) => (
@@ -124,18 +124,18 @@ export default function ProjectSettings({ slug, project: p, section }: { slug: s
             ))}
           </div>
         )}
-        {current === "states" && <States slug={slug} projectId={p.id} />}
-        {current === "labels" && <Labels slug={slug} projectId={p.id} />}
-        {current === "estimates" && <Estimates slug={slug} projectId={p.id} />}
-        {current === "automations" && <Automations slug={slug} project={p} busy={update.isPending} save={save} />}
+        {current === "states" && <States projectId={p.id} />}
+        {current === "labels" && <Labels projectId={p.id} />}
+        {current === "estimates" && <Estimates projectId={p.id} />}
+        {current === "automations" && <Automations project={p} busy={update.isPending} save={save} />}
       </div>
     </section>
   );
 }
 
-function General({ slug, project: p, save }: { slug: string; project: PmProject; save: (patch: PmProjectPatch) => void }) {
-  const archive = useArchivePmProject(slug);
-  const remove = useDeleteProject(slug);
+function General({ project: p, save }: { project: PmProject; save: (patch: PmProjectPatch) => void }) {
+  const archive = useArchivePmProject();
+  const remove = useDeleteProject();
   const navigate = useNavigate();
   const zones = timeZones();
   if (p.time_zone && !zones.includes(p.time_zone)) zones.unshift(p.time_zone);
@@ -213,15 +213,15 @@ function General({ slug, project: p, save }: { slug: string; project: PmProject;
   );
 }
 
-function Members({ slug, project: p, busy, save }: { slug: string; project: PmProject; busy: boolean; save: (patch: PmProjectPatch) => void }) {
-  const people = usePeople(slug).data ?? [];
+function Members({ project: p, busy, save }: { project: PmProject; busy: boolean; save: (patch: PmProjectPatch) => void }) {
+  const people = usePeople().data ?? [];
   return (
     <div className="group">
       <Row label="Lead" hint="Who leads the project — you or someone in the people memory.">
-        <PersonPick label="Lead" value={p.lead} slug={slug} disabled={busy} onChange={(lead) => save({ lead })} />
+        <PersonPick label="Lead" value={p.lead} disabled={busy} onChange={(lead) => save({ lead })} />
       </Row>
       <Row label="Default assignee" hint="New work items go to them.">
-        <PersonPick label="Default assignee" value={p.default_assignee} slug={slug} disabled={busy} onChange={(default_assignee) => save({ default_assignee })} />
+        <PersonPick label="Default assignee" value={p.default_assignee} disabled={busy} onChange={(default_assignee) => save({ default_assignee })} />
       </Row>
       <Row label="Default subscribers" hint="They follow every new work item.">
         <div className={styles.emojiRow}>
@@ -250,12 +250,12 @@ function Members({ slug, project: p, busy, save }: { slug: string; project: PmPr
   );
 }
 
-function StateRow({ slug, projectId, state: s, many }: { slug: string; projectId: string; state: PmState; many: boolean }) {
+function StateRow({ projectId, state: s, many }: { projectId: string; state: PmState; many: boolean }) {
   const why = s.is_default ? "The default state stays — make another one the default first" : !many ? "Each group keeps one state" : null;
-  const update = usePmStateMutation(slug, projectId, stateCalls.update);
-  const setDefault = usePmStateMutation(slug, projectId, stateCalls.setDefault);
-  const remove = usePmStateMutation(slug, projectId, stateCalls.remove);
-  const move = usePmStateMutation(slug, projectId, stateCalls.move);
+  const update = usePmStateMutation(projectId, stateCalls.update);
+  const setDefault = usePmStateMutation(projectId, stateCalls.setDefault);
+  const remove = usePmStateMutation(projectId, stateCalls.remove);
+  const move = usePmStateMutation(projectId, stateCalls.move);
   const error = update.error ?? setDefault.error ?? remove.error ?? move.error;
   return (
     <div className="groupRow">
@@ -295,8 +295,8 @@ function StateRow({ slug, projectId, state: s, many }: { slug: string; projectId
   );
 }
 
-function AddState({ slug, projectId, group }: { slug: string; projectId: string; group: StateGroup }) {
-  const create = usePmStateMutation(slug, projectId, stateCalls.create);
+function AddState({ projectId, group }: { projectId: string; group: StateGroup }) {
+  const create = usePmStateMutation(projectId, stateCalls.create);
   const [name, setName] = useState("");
   const [color, setColor] = useState("gray");
   const add = () => name.trim() && create.mutate({ projectId, input: { name, description: "", color, group } }, { onSuccess: () => setName("") });
@@ -316,8 +316,8 @@ function AddState({ slug, projectId, group }: { slug: string; projectId: string;
   );
 }
 
-function States({ slug, projectId }: { slug: string; projectId: string }) {
-  const states = usePmStates(slug, projectId).data ?? [];
+function States({ projectId }: { projectId: string }) {
+  const states = usePmStates(projectId).data ?? [];
   return (
     <>
       <p className={`fieldHint ${styles.hint}`}>Every work item is in a state. The five groups are fixed; each keeps at least one state, and one state is where new items start.</p>
@@ -328,9 +328,9 @@ function States({ slug, projectId }: { slug: string; projectId: string }) {
             <p className="groupTitle">{g.label}</p>
             <div className="group">
               {own.map((s) => (
-                <StateRow key={s.id} slug={slug} projectId={projectId} state={s} many={own.length > 1} />
+                <StateRow key={s.id} projectId={projectId} state={s} many={own.length > 1} />
               ))}
-              <AddState slug={slug} projectId={projectId} group={g.key} />
+              <AddState projectId={projectId} group={g.key} />
             </div>
           </div>
         );
@@ -339,9 +339,9 @@ function States({ slug, projectId }: { slug: string; projectId: string }) {
   );
 }
 
-function LabelRow({ slug, projectId, label: l, groups, hasChildren }: { slug: string; projectId: string; label: PmLabel; groups: PmLabel[]; hasChildren: boolean }) {
-  const update = usePmLabelMutation(slug, projectId, labelCalls.update);
-  const remove = usePmLabelMutation(slug, projectId, labelCalls.remove);
+function LabelRow({ projectId, label: l, groups, hasChildren }: { projectId: string; label: PmLabel; groups: PmLabel[]; hasChildren: boolean }) {
+  const update = usePmLabelMutation(projectId, labelCalls.update);
+  const remove = usePmLabelMutation(projectId, labelCalls.remove);
   const put = (patch: Partial<{ name: string; description: string; color: string; parent_id: string | null }>) => update.mutate({ id: l.id, input: { name: l.name, description: l.description, color: l.color, parent_id: l.parent_id, ...patch } });
   return (
     <div className={`groupRow ${l.parent_id ? styles.child : ""}`}>
@@ -373,9 +373,9 @@ function LabelRow({ slug, projectId, label: l, groups, hasChildren }: { slug: st
   );
 }
 
-function Labels({ slug, projectId }: { slug: string; projectId: string }) {
-  const labels = usePmLabels(slug, projectId).data ?? [];
-  const create = usePmLabelMutation(slug, projectId, labelCalls.create);
+function Labels({ projectId }: { projectId: string }) {
+  const labels = usePmLabels(projectId).data ?? [];
+  const create = usePmLabelMutation(projectId, labelCalls.create);
   const [name, setName] = useState("");
   const [color, setColor] = useState("gray");
   const [parent, setParent] = useState("");
@@ -387,7 +387,7 @@ function Labels({ slug, projectId }: { slug: string; projectId: string }) {
       <p className={`fieldHint ${styles.hint}`}>Labels tag work items. A label can sit in a group (one level).</p>
       <div className="group">
         {ordered.map((l) => (
-          <LabelRow key={l.id} slug={slug} projectId={projectId} label={l} groups={top} hasChildren={labels.some((c) => c.parent_id === l.id)} />
+          <LabelRow key={l.id} projectId={projectId} label={l} groups={top} hasChildren={labels.some((c) => c.parent_id === l.id)} />
         ))}
         {!labels.length &&
           [0, 1].map((i) => (
@@ -444,11 +444,11 @@ function Values({ values, onChange }: { values: string[]; onChange: (v: string[]
   );
 }
 
-function Estimates({ slug, projectId }: { slug: string; projectId: string }) {
-  const estimates = usePmEstimates(slug, projectId).data ?? [];
-  const create = usePmEstimateMutation(slug, projectId, estimateCalls.create);
-  const update = usePmEstimateMutation(slug, projectId, estimateCalls.update);
-  const disable = usePmEstimateMutation(slug, projectId, estimateCalls.disable);
+function Estimates({ projectId }: { projectId: string }) {
+  const estimates = usePmEstimates(projectId).data ?? [];
+  const create = usePmEstimateMutation(projectId, estimateCalls.create);
+  const update = usePmEstimateMutation(projectId, estimateCalls.update);
+  const disable = usePmEstimateMutation(projectId, estimateCalls.disable);
   const active = estimates.find((e) => e.active);
   const [preset, setPreset] = useState(0);
   const [kind, setKind] = useState<EstimateKind>(ESTIMATE_PRESETS[0].kind);
@@ -573,8 +573,8 @@ function Estimates({ slug, projectId }: { slug: string; projectId: string }) {
   );
 }
 
-function Automations({ slug, project: p, busy, save }: { slug: string; project: PmProject; busy: boolean; save: (patch: PmProjectPatch) => void }) {
-  const states = usePmStates(slug, p.id).data ?? [];
+function Automations({ project: p, busy, save }: { project: PmProject; busy: boolean; save: (patch: PmProjectPatch) => void }) {
+  const states = usePmStates(p.id).data ?? [];
   const cancelled = states.filter((s) => s.group === "cancelled");
   const a = p.automations;
   const months = (n: number) => (n === 0 ? "Off" : n === 1 ? "After 1 month" : `After ${n} months`);

@@ -26,21 +26,19 @@ const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 10
 /** Above the transcript: who spoke and the voices still to name (pick one to hear it and name it
  *  on its line), or "Find who spoke" for a meeting whose voices weren't found yet. */
 export function VoicesBar({
-  slug,
   meeting,
   speakers,
   hasLines,
   locked,
   onPick,
 }: {
-  slug: string;
   meeting: Meeting;
   speakers: MeetingSpeakers | undefined;
   hasLines: boolean;
   locked: boolean;
   onPick: (voice: MeetingSpeaker) => void;
 }) {
-  const find = useFindSpeakers(slug, meeting.id);
+  const find = useFindSpeakers(meeting.id);
   if (!speakers || !hasLines) return null;
   if (speakers.running || find.isPending) return <Finding durationMs={meeting.duration_ms ?? 0} />;
   const error = find.error && <p className={styles.error} role="alert">{find.error.message}</p>;
@@ -101,7 +99,6 @@ function Finding({ durationMs }: { durationMs: number }) {
 /** Under a line: who said it — hear the voice, step through its lines, say who it is, or give
  *  just this line to another voice. */
 export function VoiceCard({
-  slug,
   meetingId,
   line,
   speakers,
@@ -110,7 +107,6 @@ export function VoiceCard({
   onSample,
   onClose,
 }: {
-  slug: string;
   meetingId: string;
   line: TranscriptSegment;
   speakers: MeetingSpeaker[];
@@ -122,9 +118,9 @@ export function VoiceCard({
   onClose: () => void;
 }) {
   const voice = speakers.find((v) => v.id === line.speaker_id) ?? null;
-  const people = usePeople(slug);
-  const name = useNameSpeaker(slug, meetingId);
-  const move = useSetLineSpeaker(slug, meetingId);
+  const people = usePeople();
+  const name = useNameSpeaker(meetingId);
+  const move = useSetLineSpeaker(meetingId);
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState(false);
   const say = (who: Who) =>

@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager};
 use crate::error::AppError;
 use crate::kernel::ai::ollama::{self, Message, Request};
 use crate::kernel::ai::queue::{AiQueue, Lane, Task};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::agents::{self, Agent};
 
 /// The agents whose guide the owner's own text can teach: the Summary agent (sections rewritten,
@@ -245,21 +245,21 @@ impl Drop for Claim {
     }
 }
 
-fn job_id(slug: &str, agent: Agent) -> String {
-    format!("learn-{slug}-{}", agent.id())
+fn job_id(agent: Agent) -> String {
+    format!("learn-{}", agent.id())
 }
 
 /// Reads the newest decisions about `agent`'s work and stores what the model proposes. Waits for
 /// a free Mac like any catch-up job (D-050) unless the owner asked for it now (`now`), which also
 /// lifts the wait of a scheduled reading already holding it, and then waits for that one instead.
 /// Returns how many lines are waiting for the owner's verdict.
-pub async fn run(app: &AppHandle, slug: &str, agent: Agent, now: bool) -> Result<u32> {
+pub async fn run(app: &AppHandle, agent: Agent, now: bool) -> Result<u32> {
     if !LEARNERS.contains(&agent) {
         bail!(AppError::invalid(
             "This agent doesn't learn from your edits"
         ));
     }
-    let id = job_id(slug, agent);
+    let id = job_id(agent);
     let queue = app.state::<AiQueue>();
     if now {
         queue.run_now(&id);
@@ -271,26 +271,25 @@ pub async fn run(app: &AppHandle, slug: &str, agent: Agent, now: bool) -> Result
         while running(&id) {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
-        let pool = app.state::<WorkspaceHub>().pool(slug)?;
+        let pool = app.state::<Hub>().pool()?;
         return Ok(proposed(&pool, agent).await?.len() as u32);
     };
     if !now {
         // A Run now left over from an earlier reading doesn't skip this one's wait.
         queue.forget_now(&id);
     }
-    read(app, slug, agent, &id).await
+    read(app, agent, &id).await
 }
 
-async fn read(app: &AppHandle, slug: &str, agent: Agent, id: &str) -> Result<u32> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
-    let folder = PathBuf::from(hub.workspace(slug).await?.folder_path);
+async fn read(app: &AppHandle, agent: Agent, id: &str) -> Result<u32> {
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
+    let folder = PathBuf::from(hub.folder());
     if newest_rows(&pool, agent).await?.is_empty() {
         return Ok(0);
     }
     let task = Task {
         id: Some(id.to_owned()),
-        workspace_slug: Some(slug.to_owned()),
         ..Task::new(format!(
             "Learning from your edits ({} agent)",
             agent.label()
@@ -592,24 +591,19 @@ pub async fn forget(pool: &SqlitePool, folder: &Path, agent: Agent, line: &str) 
     Ok(())
 }
 
-/// Every 30 minutes (first after five), each workspace's learners with enough new decisions are
-/// read, one at a time — each waits for a free Mac.
+/// Every 30 minutes (first after five), the learners with enough new decisions are read, one at a
+/// time — each waits for a free Mac.
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(300)).await;
         loop {
-            let hub = app.state::<WorkspaceHub>();
-            let workspaces = hub.list().await.unwrap_or_default();
-            for w in workspaces.into_iter().filter(|w| !w.archived) {
-                let Ok(pool) = hub.pool(&w.slug) else {
-                    continue;
-                };
+            if let Ok(pool) = app.state::<Hub>().pool() {
                 for agent in LEARNERS {
                     if !due(&pool, agent).await.unwrap_or(false) {
                         continue;
                     }
-                    if let Err(err) = run(&app, &w.slug, agent, false).await {
+                    if let Err(err) = run(&app, agent, false).await {
                         tracing::warn!("learning for the {} agent: {err:#}", agent.id());
                     }
                 }
@@ -696,9 +690,9 @@ mod tests {
     fn five_new_decisions_or_a_week_make_a_reading_due() {
         let root = std::env::temp_dir().join(format!("newdawn-lessons-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let add = |id: &'static str, age: &'static str| {
                 let pool = pool.clone();
                 async move {

@@ -1,4 +1,4 @@
-//! Meetings in one workspace database. Pure data: callers get the pool from the hub.
+//! Meetings in the library database. Pure data: callers get the pool from the hub.
 
 pub mod audio;
 pub mod corrections;
@@ -28,7 +28,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 use crate::kernel::ai::whisper::{self, Language, Segment};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 /// A discussion among several people, or a presentation by one main presenter (D-038).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, Type, sqlx::Type)]
@@ -614,15 +614,14 @@ pub async fn recover_interrupted(pool: &SqlitePool) -> Result<Vec<Interrupted>> 
 }
 
 /// A file a meeting's job keeps beside its recording, in `recordings/<meeting id>/` of the
-/// workspace (created if the recording is gone): a checkpoint (D-048).
+/// library (created if the recording is gone): a checkpoint (D-048).
 pub async fn job_file(
     app: &AppHandle,
-    slug: &str,
     meeting_id: &str,
     name: &str,
 ) -> Result<std::path::PathBuf> {
-    let workspace = app.state::<WorkspaceHub>().workspace(slug).await?;
-    let folder = std::path::Path::new(&workspace.folder_path)
+    let library = app.state::<Hub>().folder();
+    let folder = std::path::Path::new(&library)
         .join("recordings")
         .join(meeting_id);
     tokio::fs::create_dir_all(&folder).await?;
@@ -631,13 +630,13 @@ pub async fn job_file(
 
 /// Starts again, from their saved place, the jobs a quit interrupted (D-048): only those that had
 /// saved one, and not after a third try (a recording that crashes the app mustn't loop).
-pub async fn resume_interrupted(app: &AppHandle, slug: &str, jobs: Vec<Interrupted>) {
+pub async fn resume_interrupted(app: &AppHandle, jobs: Vec<Interrupted>) {
     const TRIES: u32 = 3;
     for job in jobs {
         let result = async {
             match job {
                 Interrupted::Transcription(id) => {
-                    let saved = transcribe::checkpoints(app, slug, &id)
+                    let saved = transcribe::checkpoints(app, &id)
                         .await?
                         .iter()
                         .filter_map(|path| whisper::Checkpoint::read(path))
@@ -645,16 +644,16 @@ pub async fn resume_interrupted(app: &AppHandle, slug: &str, jobs: Vec<Interrupt
                         .max();
                     if saved.is_some_and(|attempts| attempts < TRIES) {
                         tracing::info!("resuming the transcription of {id}");
-                        transcribe::start(app, slug, &id).await?;
+                        transcribe::start(app, &id).await?;
                     }
                 }
                 Interrupted::Summary(id) => {
-                    let path = job_file(app, slug, &id, summarise::CHECKPOINT).await?;
+                    let path = job_file(app, &id, summarise::CHECKPOINT).await?;
                     if let Some(saved) =
                         summarise::Checkpoint::read(&path).filter(|c| c.attempts < TRIES)
                     {
                         tracing::info!("resuming the summary of {id}");
-                        summarise::start(app, slug, &id, saved.deep, saved.keep_edits).await?;
+                        summarise::start(app, &id, saved.deep, saved.keep_edits).await?;
                     }
                 }
             }
@@ -662,7 +661,7 @@ pub async fn resume_interrupted(app: &AppHandle, slug: &str, jobs: Vec<Interrupt
         }
         .await;
         if let Err(err) = result {
-            tracing::warn!("could not resume an interrupted job in {slug}: {err:#}");
+            tracing::warn!("could not resume an interrupted job: {err:#}");
         }
     }
 }
@@ -829,15 +828,15 @@ mod tests {
         create, fts_query, label_owner_lines, save_transcript, search, set_translation, transcript,
     };
     use crate::kernel::ai::whisper::{Language, Segment};
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn live_lines_append_and_take_their_translation() {
         let root = std::env::temp_dir().join(format!("newdawn-live-db-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = NewMeeting {
                 id: "m1",
                 meeting_type_id: None,
@@ -976,9 +975,9 @@ mod tests {
     fn searches_titles_and_transcripts() {
         let root = std::env::temp_dir().join(format!("newdawn-search-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = |id: &'static str, title: &'static str| NewMeeting {
                 id,
                 meeting_type_id: None,

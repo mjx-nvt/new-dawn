@@ -16,7 +16,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager};
 
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 const ENABLED: &str = "api.enabled";
 const PORT: &str = "api.port";
@@ -50,7 +50,7 @@ pub async fn start(app: &AppHandle) -> Result<u16> {
     if let Some(port) = running_port() {
         return Ok(port);
     }
-    let hub = app.state::<WorkspaceHub>();
+    let hub = app.state::<Hub>();
     let saved: u16 = hub.app_setting(PORT).await?.and_then(|p| p.parse().ok()).unwrap_or(0);
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", saved)).await {
         Ok(l) => l,
@@ -88,7 +88,7 @@ pub async fn stop() {
 }
 
 pub async fn status(app: &AppHandle) -> Result<ApiStatus> {
-    let hub = app.state::<WorkspaceHub>();
+    let hub = app.state::<Hub>();
     let enabled = hub.app_setting(ENABLED).await?.as_deref() == Some("1");
     let running = running_port();
     let port = match running {
@@ -100,7 +100,7 @@ pub async fn status(app: &AppHandle) -> Result<ApiStatus> {
 
 /// The owner turns the API on or off (kept for the next launch).
 pub async fn set_enabled(app: &AppHandle, on: bool) -> Result<ApiStatus> {
-    app.state::<WorkspaceHub>().set_app_setting(ENABLED, if on { "1" } else { "" }).await?;
+    app.state::<Hub>().set_app_setting(ENABLED, if on { "1" } else { "" }).await?;
     if on {
         start(app).await?;
     } else {
@@ -111,10 +111,10 @@ pub async fn set_enabled(app: &AppHandle, on: bool) -> Result<ApiStatus> {
 
 /// At launch: the webhooks' listener, and the API when it was on.
 pub fn spawn(app: &AppHandle) {
-    webhooks::spawn(app);
+    webhooks::spawn();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let on = app.state::<WorkspaceHub>().app_setting(ENABLED).await.ok().flatten().as_deref() == Some("1");
+        let on = app.state::<Hub>().app_setting(ENABLED).await.ok().flatten().as_deref() == Some("1");
         if on {
             if let Err(e) = start(&app).await {
                 tracing::warn!("the local API didn't start: {e:#}");

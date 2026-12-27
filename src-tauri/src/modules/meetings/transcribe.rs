@@ -19,7 +19,7 @@ use crate::events::{TranscriptionFinished, TranscriptionProgress};
 use crate::kernel::ai::live::overheard;
 use crate::kernel::ai::queue::{JobKind, Lane, Task};
 use crate::kernel::ai::whisper::{self, Language, Progress, Segment, Stage, TranscribeJob};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::vocabulary;
 
 /// A transcription's place, next to its recording (D-048): resumed after a quit, deleted once the
@@ -60,7 +60,6 @@ impl TranscriptionJobs {
 }
 
 pub struct ImportRequest {
-    pub slug: String,
     pub source: PathBuf,
     pub title: String,
     pub language: Language,
@@ -94,11 +93,11 @@ pub async fn import(app: &AppHandle, request: ImportRequest) -> Result<Meeting> 
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs() as i64);
 
-    let hub = app.state::<WorkspaceHub>();
-    let workspace = hub.workspace(&request.slug).await?;
-    let pool = hub.pool(&request.slug)?;
+    let hub = app.state::<Hub>();
+    let library = hub.folder();
+    let pool = hub.pool()?;
     let id = super::new_id();
-    let folder = Path::new(&workspace.folder_path)
+    let folder = Path::new(&library)
         .join("recordings")
         .join(&id);
     tokio::fs::create_dir_all(&folder).await?;
@@ -134,13 +133,13 @@ pub async fn import(app: &AppHandle, request: ImportRequest) -> Result<Meeting> 
     } else {
         super::get(&pool, &id).await?
     };
-    start(app, &request.slug, &id).await?;
+    start(app, &id).await?;
     Ok(meeting)
 }
 
 /// Starts (or re-runs) transcription of a stored meeting in the background.
-pub async fn start(app: &AppHandle, slug: &str, meeting_id: &str) -> Result<()> {
-    let pool = app.state::<WorkspaceHub>().pool(slug)?;
+pub async fn start(app: &AppHandle, meeting_id: &str) -> Result<()> {
+    let pool = app.state::<Hub>().pool()?;
     let meeting = super::get(&pool, meeting_id).await?;
     if !matches!(
         meeting.status,
@@ -164,10 +163,10 @@ pub async fn start(app: &AppHandle, slug: &str, meeting_id: &str) -> Result<()> 
         }
         jobs.insert(meeting_id.to_owned(), cancel.clone());
     }
-    let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
+    let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
         let title = meeting.title.clone();
-        let result = run(&app, &slug, pool, meeting, cancel).await;
+        let result = run(&app, pool, meeting, cancel).await;
         app.state::<TranscriptionJobs>()
             .0
             .lock()
@@ -179,13 +178,12 @@ pub async fn start(app: &AppHandle, slug: &str, meeting_id: &str) -> Result<()> 
         notify_finished(&app, &title, &result);
         // The executive summary follows the transcript automatically (D-021).
         if result.is_ok() {
-            if let Err(err) = super::summarise::start(&app, &slug, &meeting_id, false, true).await {
+            if let Err(err) = super::summarise::start(&app, &meeting_id, false, true).await {
                 tracing::warn!("could not queue the summary: {err:#}");
             }
         }
         let error = result.err().map(AppError::from);
         let _ = TranscriptionFinished {
-            workspace_slug: slug,
             meeting_id,
             error,
         }
@@ -209,7 +207,6 @@ fn notify_finished(app: &AppHandle, meeting_title: &str, result: &Result<()>) {
 /// earlier transcript exists.
 async fn run(
     app: &AppHandle,
-    slug: &str,
     pool: SqlitePool,
     meeting: Meeting,
     cancel: Arc<AtomicBool>,
@@ -222,10 +219,9 @@ async fn run(
             .context("meeting has no audio file")?,
     );
     let progress: Progress = {
-        let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting.id.clone());
+        let (app, meeting_id) = (app.clone(), meeting.id.clone());
         Arc::new(move |stage, percent| {
             let event = TranscriptionProgress {
-                workspace_slug: slug.clone(),
                 meeting_id: meeting_id.clone(),
                 stage,
                 percent,
@@ -234,13 +230,13 @@ async fn run(
         })
     };
     // In the meeting's own folder, whatever layout its audio has (D-048).
-    let checkpoint = Some(super::job_file(app, slug, &meeting.id, CHECKPOINT).await?);
+    let checkpoint = Some(super::job_file(app, &meeting.id, CHECKPOINT).await?);
     super::set_status(&pool, &meeting.id, MeetingStatus::Transcribing).await?;
 
     let outcome: Result<()> = async {
-        // The workspace vocabulary guides Whisper and corrects the result (D-036); the owner's
+        // The vocabulary guides Whisper and corrects the result (D-036); the owner's
         // name leads the people.
-        let owner = crate::kernel::profile::owner(&app.state::<WorkspaceHub>(), Some(&meeting.id)).await?;
+        let owner = crate::kernel::profile::owner(&app.state::<Hub>(), Some(&meeting.id)).await?;
         let people = crate::modules::people::with_owner(
             crate::modules::people::list(&pool).await?,
             owner.as_ref(),
@@ -255,8 +251,7 @@ async fn run(
         let task = Task::job(
             JobKind::Transcription,
             format!("Transcribing “{}”", meeting.title),
-            slug,
-            &meeting.id,
+                        &meeting.id,
         );
         // A discussion recorded with the call's audio is transcribed as the microphone and the
         // call apart (D-051): who spoke is known, and two people talking at once both count.
@@ -272,7 +267,7 @@ async fn run(
         if apart {
             for (name, speaker) in super::CHANNELS {
                 let place =
-                    super::job_file(app, slug, &meeting.id, &channel_checkpoint(name)).await?;
+                    super::job_file(app, &meeting.id, &channel_checkpoint(name)).await?;
                 sources.push((Some(name), Some(speaker), Some(place)));
             }
         } else {
@@ -332,7 +327,7 @@ async fn run(
         let raw: Vec<Option<String>> = lines.iter().map(|(_, r, _)| r.clone()).collect();
         let speakers: Vec<Option<Speaker>> = lines.iter().map(|(.., sp)| *sp).collect();
         super::save_lines(&pool, &meeting.id, &segments, &raw, &speakers, duration_ms).await?;
-        forget_all(app, slug, &meeting.id, checkpoint.as_deref()).await;
+        forget_all(app, &meeting.id, checkpoint.as_deref()).await;
         // Before the compression: a meeting in a room after all is diarized from the mix's WAV.
         // Stop while it waits: the transcript is kept, who spoke is left for Find who spoke.
         let (found, _busy) = match voices {
@@ -390,7 +385,7 @@ async fn run(
         // Cancelled: the owner stopped it, nothing to resume. An error keeps the place, so
         // Transcribe again goes on from it.
         if whisper::is_cancelled(err) {
-            forget_all(app, slug, &meeting.id, checkpoint.as_deref()).await;
+            forget_all(app, &meeting.id, checkpoint.as_deref()).await;
         }
         if let Err(e) = super::set_status(&pool, &meeting.id, status).await {
             tracing::warn!("could not reset meeting status: {e:#}");
@@ -408,16 +403,16 @@ pub fn channel_checkpoint(name: &str) -> String {
 }
 
 /// Every place a transcription of this meeting may have saved (the mix, or each channel).
-pub async fn checkpoints(app: &AppHandle, slug: &str, meeting_id: &str) -> Result<Vec<PathBuf>> {
-    let mut out = vec![super::job_file(app, slug, meeting_id, CHECKPOINT).await?];
+pub async fn checkpoints(app: &AppHandle, meeting_id: &str) -> Result<Vec<PathBuf>> {
+    let mut out = vec![super::job_file(app, meeting_id, CHECKPOINT).await?];
     for (name, _) in super::CHANNELS {
-        out.push(super::job_file(app, slug, meeting_id, &channel_checkpoint(name)).await?);
+        out.push(super::job_file(app, meeting_id, &channel_checkpoint(name)).await?);
     }
     Ok(out)
 }
 
-async fn forget_all(app: &AppHandle, slug: &str, meeting_id: &str, fallback: Option<&Path>) {
-    match checkpoints(app, slug, meeting_id).await {
+async fn forget_all(app: &AppHandle, meeting_id: &str, fallback: Option<&Path>) {
+    match checkpoints(app, meeting_id).await {
         Ok(all) => all.iter().for_each(|path| forget(Some(path))),
         Err(_) => forget(fallback),
     }

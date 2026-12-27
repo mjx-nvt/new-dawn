@@ -32,8 +32,8 @@ function details(u: ProjectUpdate): string {
 }
 
 /** The proposals, each with its evidence and where it came from: Apply or Dismiss (D-054, D-085). */
-export default function Proposals({ slug, updates, readOnly = false }: { slug?: string; updates: ProjectUpdate[]; readOnly?: boolean }) {
-  const decide = useDecideUpdate(slug);
+export default function Proposals({ updates, readOnly = false }: { updates: ProjectUpdate[]; readOnly?: boolean }) {
+  const decide = useDecideUpdate();
   return (
     <div className={styles.list}>
       {decide.error && <p className="formError">{decide.error.message}</p>}
@@ -83,13 +83,13 @@ export default function Proposals({ slug, updates, readOnly = false }: { slug?: 
 /** What the meetings proposed for a project's work: its new work items above the list (shown
  *  while some wait — a queue, not a section), or what they propose for one item (its state, a
  *  comment) in its view, a section like the others there (ghost text when nothing waits). */
-export function MeetingProposals({ slug, projectId, itemId, readOnly = false }: { slug: string; projectId: string; itemId?: string; readOnly?: boolean }) {
-  const waiting = (useProject(slug, projectId).data?.waiting ?? []).filter((u) => (itemId ? u.item_id === itemId : u.field === "work_item"));
+export function MeetingProposals({ projectId, itemId, readOnly = false }: { projectId: string; itemId?: string; readOnly?: boolean }) {
+  const waiting = (useProject(projectId).data?.waiting ?? []).filter((u) => (itemId ? u.item_id === itemId : u.field === "work_item"));
   if (!waiting.length && !itemId) return null;
   return (
     <section className={styles.proposed} aria-label="Proposed from meetings">
       <h3 className="groupTitle">Proposed from meetings</h3>
-      {waiting.length ? <Proposals slug={slug} updates={waiting} readOnly={readOnly} /> : <p className="ghostText">Nothing proposed from meetings</p>}
+      {waiting.length ? <Proposals updates={waiting} readOnly={readOnly} /> : <p className="ghostText">Nothing proposed from meetings</p>}
     </section>
   );
 }

@@ -25,12 +25,12 @@ const composing = (e: React.KeyboardEvent) => e.nativeEvent.isComposing || e.key
 
 /** One relation row of the properties: the related items as chips (each opens), × to remove, +
  *  to find another item of any project by its key or title. */
-export function RelationRow({ slug, item, kind, onOpen }: { slug: string; item: PmItem; kind: PmRelationKind; onOpen: (id: string, projectId?: string) => void }) {
-  const relations = (usePmRelations(slug, item.id).data ?? []).filter((r) => r.kind === kind);
-  const m = useRelationMutations(slug, item.id);
+export function RelationRow({ item, kind, onOpen }: { item: PmItem; kind: PmRelationKind; onOpen: (id: string, projectId?: string) => void }) {
+  const relations = (usePmRelations(item.id).data ?? []).filter((r) => r.kind === kind);
+  const m = useRelationMutations(item.id);
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
-  const hits = useSearchPmItems(slug, query.trim(), item.id, finding).data ?? [];
+  const hits = useSearchPmItems(query.trim(), item.id, finding).data ?? [];
   const label = RELATIONS.find((r) => r.kind === kind)?.label ?? kind;
   const ro = !!item.archived_at;
   return (
@@ -125,9 +125,9 @@ function LinkForm({ initial, busy, onSave, onCancel }: { initial?: PmLink; busy:
 }
 
 /** Plane's Links: an address and a title, opened in the browser or Mail; edit, copy, remove. */
-export function Links({ slug, item }: { slug: string; item: PmItem }) {
-  const links = usePmLinks(slug, item.id);
-  const m = useLinkMutations(slug, item.id);
+export function Links({ item }: { item: PmItem }) {
+  const links = usePmLinks(item.id);
+  const m = useLinkMutations(item.id);
   const [failed, setFailed] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -171,11 +171,11 @@ export function Links({ slug, item }: { slug: string; item: PmItem }) {
 
 const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${formatNumber(bytes / 1024 / 1024, 1)} MB` : `${formatNumber(Math.max(1, Math.round(bytes / 1024)), 0)} KB`);
 
-/** Plane's Attachments: files copied into the workspace (up to the owner's limit), opened,
+/** Plane's Attachments: files copied into the library (up to the owner's limit), opened,
  *  shown in Finder, removed. */
-export function Attachments({ slug, item }: { slug: string; item: PmItem }) {
-  const files = usePmAttachments(slug, item.id);
-  const m = useAttachmentMutations(slug, item.id);
+export function Attachments({ item }: { item: PmItem }) {
+  const files = usePmAttachments(item.id);
+  const m = useAttachmentMutations(item.id);
   const [failed, setFailed] = useState<string | null>(null);
   const open = (a: Parameters<typeof openAttachmentFile>[0], reveal = false) => openAttachmentFile(a, reveal).then(() => setFailed(null), (e: unknown) => setFailed(`Couldn't open ${a.name}: ${String(e)}`));
   const limit = usePmPrefs().data?.attachment_mb ?? 5;

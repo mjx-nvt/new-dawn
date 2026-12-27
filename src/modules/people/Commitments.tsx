@@ -9,8 +9,8 @@ import styles from "./People.module.css";
  *  summary agent's words, so the AI marker), and the actions its status allows — Confirm /
  *  Dismiss while waiting, Kept / Dropped while open, Undo once dismissed. A decision moves the
  *  card away, so focus goes to the list. */
-export default function Commitments({ slug, items, showWho, empty }: { slug?: string; items: Commitment[]; showWho: boolean; empty: string }) {
-  const set = useSetCommitmentStatus(slug);
+export default function Commitments({ items, showWho, empty }: { items: Commitment[]; showWho: boolean; empty: string }) {
+  const set = useSetCommitmentStatus();
   const list = useRef<HTMLDivElement>(null);
   const decide = (id: string, status: Commitment["status"]) => set.mutate({ id, status }, { onSuccess: () => list.current?.focus() });
   if (!items.length) {

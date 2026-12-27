@@ -1,7 +1,6 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useNoticeCounts, useNoticeMutations, useNotices, type InboxShow, type Notice } from "../../kernel/bridge/notices";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { dayString, formatDateTime, formatDay } from "../../kernel/format/format";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { sentence, useWho } from "./items/items";
@@ -41,8 +40,8 @@ function due(on: string | null): string {
   return on === dayString(today) ? "Due today" : on === dayString(tomorrow) ? "Due tomorrow" : `Due ${formatDay(on, { short: true })}`;
 }
 
-function Row({ slug, notice: n, open, m, onOpen }: { slug: string; notice: Notice; open: boolean; m: ReturnType<typeof useNoticeMutations>; onOpen: () => void }) {
-  const who = useWho(slug);
+function Row({ notice: n, open, m, onOpen }: { notice: Notice; open: boolean; m: ReturnType<typeof useNoticeMutations>; onOpen: () => void }) {
+  const who = useWho();
   const [custom, setCustom] = useState(false);
   const reminder = n.kind === "reminder";
   const line = reminder ? due(n.due_on) : sentence({ kind: n.activity_kind, field: n.field, old_value: n.old_value, new_value: n.new_value, actor: n.actor }, who);
@@ -107,14 +106,12 @@ function Row({ slug, notice: n, open, m, onOpen }: { slug: string; notice: Notic
 export default function InboxPage() {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const mentions = search.tab === "mentions";
   const show = SHOWS.find((s) => s.key === search.show)?.key ?? "inbox";
   const types = (search.filter ?? "").split(",").filter((t) => TYPES.some((x) => x.key === t));
-  const notices = useNotices(slug, { mentions, show, assigned: types.includes("assigned"), created: types.includes("created"), subscribed: types.includes("subscribed") });
-  const counts = useNoticeCounts(slug).data;
-  const m = useNoticeMutations(slug);
+  const notices = useNotices({ mentions, show, assigned: types.includes("assigned"), created: types.includes("created"), subscribed: types.includes("subscribed") });
+  const counts = useNoticeCounts().data;
+  const m = useNoticeMutations();
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/inbox", search: { ...search, ...patch }, replace: true });
   const list = notices.data ?? [];
   const toggleType = (t: string) => {
@@ -155,11 +152,9 @@ export default function InboxPage() {
       {(notices.error ?? m.markAll.error) && <p className="formError">{(notices.error ?? m.markAll.error)?.message}</p>}
       <div className={styles.split}>
         <ul className={styles.list} aria-label="Notices">
-          {slug &&
-            list.map((n) => (
+          {list.map((n) => (
               <Row
                 key={n.id}
-                slug={slug}
                 notice={n}
                 open={n.id === search.notice}
                 m={m}
@@ -189,8 +184,8 @@ export default function InboxPage() {
             ))}
         </ul>
         <section className={styles.panel} aria-label="Work item">
-          {slug && search.item ? (
-            <ItemView key={search.item} slug={slug} itemId={search.item} tab={search.activity} onTab={(activity) => set({ activity })} onOpen={(id) => set({ item: id, notice: undefined, activity: undefined })} onGone={() => set({ item: undefined, notice: undefined })} />
+          {search.item ? (
+            <ItemView key={search.item} itemId={search.item} tab={search.activity} onTab={(activity) => set({ activity })} onOpen={(id) => set({ item: id, notice: undefined, activity: undefined })} onGone={() => set({ item: undefined, notice: undefined })} />
           ) : (
             [0, 1].map((k) => (
               <div key={k} className={`${styles.ghost} ghostCard`}>

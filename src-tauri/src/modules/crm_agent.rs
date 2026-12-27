@@ -22,7 +22,7 @@ use tauri::{AppHandle, Manager};
 use crate::error::AppError;
 use crate::kernel::ai::ollama::{self, Message, Request, TextSession};
 use crate::kernel::ai::queue::{Lane, Task};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile;
 use crate::kernel::records::query::{self, Actor};
 use crate::kernel::records::types::Json;
@@ -591,8 +591,8 @@ async fn store(pool: &SqlitePool, said: &Said, p: &Proposed, model: &str) -> Res
 }
 
 /// Asks the model about one source and keeps what holds up. How many it proposed.
-async fn read_and_store(hub: &WorkspaceHub, slug: &str, pool: &SqlitePool, session: TextSession<'_>, said: &Said) -> Result<u32> {
-    let folder = hub.workspace(slug).await?.folder_path;
+async fn read_and_store(hub: &Hub, pool: &SqlitePool, session: TextSession<'_>, said: &Said) -> Result<u32> {
+    let folder = hub.folder();
     let owner = profile::owner(hub, None).await?.map(|o| o.name).unwrap_or_default();
     let all = format!("{}\n{}", said.heading, said.text);
     let crm = Crm::named_in(pool, &words(&all)).await?;
@@ -640,20 +640,20 @@ async fn summary_version(pool: &SqlitePool, meeting_id: &str) -> Result<String> 
 }
 
 /// After a summary: the CRM proposals, in the background (a free Mac first).
-pub fn follow(app: &AppHandle, slug: &str, meeting_id: &str) {
-    let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
+pub fn follow(app: &AppHandle, meeting_id: &str) {
+    let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = propose(&app, &slug, &meeting_id, false).await {
+        if let Err(e) = propose(&app, &meeting_id, false).await {
             tracing::warn!("the CRM agent on {meeting_id}: {e:#}");
         }
     });
 }
 
 /// After an email was read: the same, from the email.
-pub fn follow_email(app: &AppHandle, slug: &str, email_item_id: &str) {
-    let (app, slug, id) = (app.clone(), slug.to_owned(), email_item_id.to_owned());
+pub fn follow_email(app: &AppHandle, email_item_id: &str) {
+    let (app, id) = (app.clone(), email_item_id.to_owned());
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = propose_email(&app, &slug, &id).await {
+        if let Err(e) = propose_email(&app, &id).await {
             tracing::warn!("the CRM agent on email {id}: {e:#}");
         }
     });
@@ -661,9 +661,9 @@ pub fn follow_email(app: &AppHandle, slug: &str, email_item_id: &str) {
 
 /// Reads a meeting's summary. `now`: the owner asked (their lane, and read again even when it
 /// was). How many of the meeting's proposals wait for the owner now.
-pub async fn propose(app: &AppHandle, slug: &str, meeting_id: &str, now: bool) -> Result<u32> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
+pub async fn propose(app: &AppHandle, meeting_id: &str, now: bool) -> Result<u32> {
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
     if !crate::modules::switches::enabled(&pool).await?.crm || summarise::view(&pool, meeting_id).await?.is_none() {
         return Ok(0); // the CRM is off here (D-059), or there's no summary
     }
@@ -673,7 +673,7 @@ pub async fn propose(app: &AppHandle, slug: &str, meeting_id: &str, now: bool) -
     if !now && already {
         return Ok(0);
     }
-    let task = Task::meeting(format!("Finding CRM records in “{}”", meeting.title), slug, meeting_id);
+    let task = Task::meeting(format!("Finding CRM records in “{}”", meeting.title), meeting_id);
     let lane = if now { Lane::Foreground } else { Lane::Background };
     let model = agents::model_for(&pool, Agent::Crm).await;
     let mut session = ollama::session(app, pool.clone(), Some(meeting_id), model, lane, task).await?;
@@ -683,26 +683,26 @@ pub async fn propose(app: &AppHandle, slug: &str, meeting_id: &str, now: bool) -
     let version = summary_version(&pool, meeting_id).await?;
     let text: String = view.doc.sections.iter().map(|s| format!("## {}\n{}\n", s.title, s.markdown.trim())).collect();
     let said = Said { meeting_id: Some(meeting_id.to_owned()), email_item_id: None, what: "the meeting's summary", heading: format!("Meeting: {} ({})", meeting.title, meeting.held_on), text };
-    read_and_store(&hub, slug, &pool, session, &said).await?;
+    read_and_store(&hub, &pool, session, &said).await?;
     READ.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(meeting_id.to_owned(), version);
     let (waiting,): (i64,) = sqlx::query_as("SELECT count(*) FROM crm_proposal WHERE meeting_id = ? AND status = 'proposed'").bind(meeting_id).fetch_one(&pool).await?;
     Ok(u32::try_from(waiting).unwrap_or(0))
 }
 
-async fn propose_email(app: &AppHandle, slug: &str, email_item_id: &str) -> Result<u32> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
+async fn propose_email(app: &AppHandle, email_item_id: &str) -> Result<u32> {
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
     if !crate::modules::switches::enabled(&pool).await?.crm {
         return Ok(0);
     }
     let row: Option<(String, String, String, String)> = sqlx::query_as("SELECT subject, sender, received_text, body FROM email_item WHERE id = ?").bind(email_item_id).fetch_optional(&pool).await?;
     let Some((subject, sender, received, body)) = row.filter(|r| !r.3.trim().is_empty()) else { return Ok(0) };
-    let task = Task { workspace_slug: Some(slug.to_owned()), ..Task::new(format!("Finding CRM records in “{subject}”")) };
+    let task = Task::new(format!("Finding CRM records in “{subject}”"));
     let model = agents::model_for(&pool, Agent::Crm).await;
     let mut session = ollama::session(app, pool.clone(), None, model, Lane::Background, task).await?;
     session.for_agent("crm");
     let said = Said { meeting_id: None, email_item_id: Some(email_item_id.to_owned()), what: "the email", heading: format!("Email from {sender} ({received}): {subject}"), text: body };
-    read_and_store(&hub, slug, &pool, session, &said).await
+    read_and_store(&hub, &pool, session, &said).await
 }
 
 // ── The owner's decision ──
@@ -939,9 +939,9 @@ mod tests {
     fn applied_once_with_what_it_depends_on() {
         let root = std::env::temp_dir().join(format!("newdawn-crm-agent-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Defects review', '2026-10-29')").execute(&pool).await.unwrap();
             sqlx::query("INSERT INTO task (id, title, origin, meeting_id) VALUES ('t1', 'Send the drilling plan', 'auto', 'm1')").execute(&pool).await.unwrap();
             let said = Said { meeting_id: Some("m1".into()), email_item_id: None, what: "the meeting's summary", heading: String::new(), text: String::new() };
@@ -1041,9 +1041,9 @@ mod tests {
     fn names_match_whole_words_whatever_the_crm_holds() {
         let root = std::env::temp_dir().join(format!("newdawn-crm-words-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let people = records::object(&pool, "person").await.unwrap();
             let actor = Actor::system("test");
             query::create(&pool, &people, &json!({ "name": { "firstName": "Hưng", "lastName": "Tran" } }), &actor).await.unwrap();

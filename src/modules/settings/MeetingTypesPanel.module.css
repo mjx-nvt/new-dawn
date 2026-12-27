@@ -18,11 +18,6 @@
   gap: var(--space-4);
 }
 
-.workspace {
-  max-width: 320px;
-  margin-bottom: var(--space-3);
-}
-
 .identity {
   display: flex;
   flex-wrap: wrap;

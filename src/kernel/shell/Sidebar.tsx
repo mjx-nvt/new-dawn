@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { openSettings } from "../bridge/settings";
 import { useOpenTaskCount } from "../bridge/tasks";
-import { useCurrentWorkspace } from "../bridge/workspaces";
 import { useWaitingCommitments } from "../bridge/crm";
 import { ALL_MODULES, useModules } from "../bridge/modules";
 import { useNoticeCounts } from "../bridge/notices";
@@ -31,13 +30,11 @@ export default function Sidebar({ hidden, iconsOnly, onToggleIcons }: Props) {
   );
   const tip = (text: string, n = 0) => (iconsOnly ? (n ? `${text} · ${n}` : text) : undefined);
   const count = (n: number) => n > 0 && (iconsOnly ? <span className={styles.dot} /> : <span className={styles.count}>{n}</span>);
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const { data: due = 0 } = useOpenTaskCount(slug); // due today or overdue
-  const owed = useWaitingCommitments(slug).data?.length ?? 0; // commitments waiting for you
-  const modules = useModules(slug).data ?? ALL_MODULES; // which modules are on (D-059)
-  const notices = useNoticeCounts(modules.projects ? slug : undefined).data;
-  const projectsNeed = (useProjects(modules.projects ? slug : undefined).data ?? []).reduce((n, p) => n + p.waiting, 0) + (notices?.all ?? 0) + (notices?.mentions ?? 0);
+  const { data: due = 0 } = useOpenTaskCount(); // due today or overdue
+  const owed = useWaitingCommitments().data?.length ?? 0; // commitments waiting for you
+  const modules = useModules().data ?? ALL_MODULES; // which modules are on (D-059)
+  const notices = useNoticeCounts().data;
+  const projectsNeed = (useProjects().data ?? []).reduce((n, p) => n + p.waiting, 0) + (notices?.all ?? 0) + (notices?.mentions ?? 0);
 
   return (
     <nav className={iconsOnly ? `${styles.sidebar} ${styles.rail}` : styles.sidebar} inert={hidden} aria-label="Sidebar">
@@ -74,7 +71,7 @@ export default function Sidebar({ hidden, iconsOnly, onToggleIcons }: Props) {
         )}
       </div>
 
-      {(modules.crm || modules.projects) && <Favorites slug={slug} iconsOnly={iconsOnly} />}
+      {(modules.crm || modules.projects) && <Favorites iconsOnly={iconsOnly} />}
 
       {import.meta.env.DEV && (
         <div className={styles.section}>

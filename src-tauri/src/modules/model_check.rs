@@ -19,7 +19,7 @@ use crate::kernel::ai::models::{self, SpeechJob};
 use crate::kernel::ai::ollama;
 use crate::kernel::ai::queue::{AiQueue, Task};
 use crate::kernel::ai::whisper::{self, Language};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile;
 use crate::modules::agents::{self, Agent};
 use crate::modules::meetings::summarise::{self, SectionKind, SummaryDoc};
@@ -208,11 +208,10 @@ macro_rules! text_references {
 /// idle, cool, charged Mac unless the owner says Run now).
 pub async fn start(
     app: &AppHandle,
-    slug: &str,
     kind: CheckKind,
     candidate: &str,
 ) -> Result<ModelCheck> {
-    let pool = app.state::<WorkspaceHub>().pool(slug)?;
+    let pool = app.state::<Hub>().pool()?;
     let baseline = in_use(app, &pool, kind).await?;
     if candidate == baseline {
         bail!(AppError::invalid(
@@ -276,21 +275,16 @@ pub async fn start(
     app.state::<ModelChecks>()
         .lock()
         .insert(id.clone(), cancel.clone());
-    let (app2, slug2, id2, candidate2) = (
-        app.clone(),
-        slug.to_owned(),
-        id.clone(),
-        candidate.to_owned(),
-    );
+    let (app2, id2, candidate2) = (app.clone(), id.clone(), candidate.to_owned());
     tauri::async_runtime::spawn(async move {
-        run(&app2, &slug2, &id2, kind, &baseline, &candidate2, cancel).await;
+        run(&app2, &id2, kind, &baseline, &candidate2, cancel).await;
     });
     get(&pool, &id).await
 }
 
 /// Stops a check: a held one stops waiting for the Mac (Run now lifts the wait) and ends at once;
 /// one this run of the app doesn't know (a launch since) is marked cancelled.
-pub async fn cancel(app: &AppHandle, slug: &str, id: &str) -> Result<()> {
+pub async fn cancel(app: &AppHandle, id: &str) -> Result<()> {
     let flag = app.state::<ModelChecks>().lock().get(id).cloned();
     match flag {
         Some(flag) => {
@@ -298,7 +292,7 @@ pub async fn cancel(app: &AppHandle, slug: &str, id: &str) -> Result<()> {
             app.state::<AiQueue>().run_now(id);
         }
         None => {
-            let pool = app.state::<WorkspaceHub>().pool(slug)?;
+            let pool = app.state::<Hub>().pool()?;
             sqlx::query(
                 "UPDATE model_check SET status = 'cancelled', \
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
@@ -314,7 +308,6 @@ pub async fn cancel(app: &AppHandle, slug: &str, id: &str) -> Result<()> {
 
 async fn run(
     app: &AppHandle,
-    slug: &str,
     id: &str,
     kind: CheckKind,
     baseline: &str,
@@ -322,11 +315,11 @@ async fn run(
     cancel: Arc<AtomicBool>,
 ) {
     let result = async {
-        let pool = app.state::<WorkspaceHub>().pool(slug)?;
+        let pool = app.state::<Hub>().pool()?;
         set_status(&pool, id, CheckStatus::Running, None).await?;
         let mut stored = match kind {
-            CheckKind::Speech => speech(app, slug, &pool, id, baseline, candidate, &cancel).await?,
-            CheckKind::Text => text(app, slug, &pool, id, baseline, candidate, &cancel).await?,
+            CheckKind::Speech => speech(app, &pool, id, baseline, candidate, &cancel).await?,
+            CheckKind::Text => text(app, &pool, id, baseline, candidate, &cancel).await?,
         };
         // A meeting deleted while the check ran takes its words with it (migration 0013).
         let mut gone = Vec::new();
@@ -359,7 +352,7 @@ async fn run(
             tracing::warn!("model check {id} failed: {err:#}");
             (CheckStatus::Failed, Some(AppError::from(err).message))
         };
-        if let Ok(pool) = app.state::<WorkspaceHub>().pool(slug) {
+        if let Ok(pool) = app.state::<Hub>().pool() {
             let _ = set_status(&pool, id, status, message.as_deref()).await;
         }
     }
@@ -395,10 +388,9 @@ async fn set_progress(pool: &SqlitePool, id: &str, done: usize, of: usize) {
     .await;
 }
 
-fn task(id: &str, slug: &str, label: String) -> Task {
+fn task(id: &str, label: String) -> Task {
     Task {
         id: Some(id.to_owned()),
-        workspace_slug: Some(slug.to_owned()),
         ..Task::new(label)
     }
 }
@@ -420,7 +412,6 @@ fn windows(duration: u32) -> Vec<(u32, u32)> {
 /// and polished exactly as a meeting is; the gold is the owner's transcript of the speech covered.
 async fn speech(
     app: &AppHandle,
-    slug: &str,
     pool: &SqlitePool,
     id: &str,
     baseline: &str,
@@ -444,7 +435,7 @@ async fn speech(
     .bind(SPEECH_MEETINGS)
     .fetch_all(pool)
     .await?;
-    let owner = profile::owner(&app.state::<WorkspaceHub>(), None).await?;
+    let owner = profile::owner(&app.state::<Hub>(), None).await?;
     let people = people::with_owner(people::list(pool).await?, owner.as_ref());
     let terms = vocabulary::list(pool).await?;
     let mut stored = Stored::default();
@@ -470,7 +461,7 @@ async fn speech(
             &[baseline, candidate],
             m.language,
             Some(prompt.clone()),
-            task(id, slug, format!("Trying {candidate} on “{}”", m.title)),
+            task(id, format!("Trying {candidate} on “{}”", m.title)),
             cancel.clone(),
             move || audio::load_16k_mono(&source),
         )
@@ -598,7 +589,6 @@ fn saved_doc(json: &str) -> Result<SummaryDoc> {
 /// the owner left it.
 async fn text(
     app: &AppHandle,
-    slug: &str,
     pool: &SqlitePool,
     id: &str,
     baseline: &str,
@@ -627,10 +617,9 @@ async fn text(
         }
         let trial = summarise::trial(
             app,
-            slug,
-            meeting_id,
+                        meeting_id,
             candidate,
-            task(id, slug, format!("Trying {candidate} on “{title}”")),
+            task(id, format!("Trying {candidate} on “{title}”")),
             cancel,
         )
         .await;

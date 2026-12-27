@@ -1,4 +1,4 @@
-//! The AI agents and their guides: one Markdown file per agent in the workspace's
+//! The AI agents and their guides: one Markdown file per agent in the library's
 //! `brand/agents/` folder (the bundled default until the user changes it). The guide is the
 //! human-tunable part of a prompt; the code keeps the data fence and the JSON shape (D-035).
 
@@ -152,7 +152,7 @@ pub struct AgentGuide {
     pub label: String,
     pub description: String,
     pub guide: String,
-    /// The workspace has its own text (else the bundled default is shown).
+    /// The library has its own text (else the bundled default is shown).
     pub customised: bool,
     pub last_run: Option<AgentRun>,
     /// The model this agent uses (None = the app's selected model).
@@ -204,7 +204,7 @@ fn model_key(agent: Agent) -> String {
     format!("agent_model.{}", agent.id())
 }
 
-/// The model `agent` runs on in this workspace (None = the app's selected model).
+/// The model `agent` runs on in the library (None = the app's selected model).
 pub async fn model_for(pool: &SqlitePool, agent: Agent) -> Option<String> {
     let row: Option<(String,)> = sqlx::query_as("SELECT value FROM setting WHERE key = ?")
         .bind(model_key(agent))
@@ -245,7 +245,7 @@ pub async fn set_model(pool: &SqlitePool, agent: Agent, model: Option<&str>) -> 
 pub const LEARNED_HEADING: &str =
     "## Learned from your edits (these win over the rest of this guide)";
 
-/// The guide in force: the workspace's file, else the default — then the lines the owner approved
+/// The guide in force: the library's file, else the default — then the lines the owner approved
 /// from "What I learned", which win over the rest.
 pub fn guide(folder: &Path, agent: Agent) -> String {
     let own = std::fs::read_to_string(file(folder, agent))
@@ -262,7 +262,7 @@ pub fn guide(folder: &Path, agent: Agent) -> String {
 }
 
 /// Approved lines live beside the guide, not in it: Reset to default keeps them, and the bundled
-/// default keeps reaching a workspace that approved some.
+/// default keeps reaching the library that approved some.
 fn learned_file(folder: &Path, agent: Agent) -> PathBuf {
     folder
         .join("brand")
@@ -350,7 +350,7 @@ pub async fn list(pool: &SqlitePool, folder: &Path) -> Result<Vec<AgentGuide>> {
     Ok(out)
 }
 
-/// Saves the workspace's own guide (temp file, fsync, rename). Empty text = back to the default.
+/// Saves the library's own guide (temp file, fsync, rename). Empty text = back to the default.
 pub fn set_guide(folder: &Path, agent: Agent, text: &str) -> Result<()> {
     let text = text.trim();
     if text.chars().count() > 20_000 {
@@ -368,7 +368,7 @@ pub fn set_guide(folder: &Path, agent: Agent, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Removes the workspace's text so the bundled default applies again.
+/// Removes the library's text so the bundled default applies again.
 pub fn reset(folder: &Path, agent: Agent) -> Result<()> {
     match std::fs::remove_file(file(folder, agent)) {
         Ok(()) => Ok(()),

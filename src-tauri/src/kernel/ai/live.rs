@@ -40,7 +40,7 @@ use crate::kernel::ai::queue::{AiQueue, Lane, Task, Turn};
 use crate::kernel::ai::whisper::{
     self, Heard, Language, LiveDecoder, SAMPLE_RATE, SpeechModel, WhisperEngine,
 };
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::agents::{self, Agent};
 use crate::modules::meetings::{
     self, Clarity, Lang, MeetingFormat, Speaker, TranscriptSegment, speakers,
@@ -195,7 +195,6 @@ impl LiveStatus {
 
 /// What a live session is, fixed at Start.
 pub struct LiveMeeting {
-    pub slug: String,
     /// The meeting its lines go into (its row is created right after `start`); None: a quick
     /// translation, whose lines stay in memory (`LiveLines`) — nothing is saved.
     pub id: Option<String>,
@@ -209,7 +208,6 @@ impl LiveMeeting {
     /// A quick translation as it starts, to keep with its lines (`LiveLines::start`).
     pub fn quick(&self) -> Option<QuickSession> {
         self.id.is_none().then(|| QuickSession {
-            slug: self.slug.clone(),
             live: LiveStatus::new(self),
             failed: false,
         })
@@ -220,7 +218,6 @@ impl LiveMeeting {
 /// it has ended — after a reload of the window too.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct QuickSession {
-    pub slug: String,
     /// Its status as the recorder last sent it.
     pub live: LiveStatus,
     /// It stopped on its own: live transcription failed.
@@ -412,7 +409,7 @@ fn busy(job: &str) -> AppError {
     )
 }
 
-/// The app's side of a session: prompts from the workspace, the translator, where the lines go,
+/// The app's side of a session: prompts from the library, the translator, where the lines go,
 /// then `run`. True when every utterance got its line.
 #[allow(clippy::too_many_arguments)]
 async fn session(
@@ -425,10 +422,10 @@ async fn session(
     status: &Mutex<Option<LiveStatus>>,
     cancel: &Arc<AtomicBool>,
 ) -> Result<bool> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(&meeting.slug)?;
-    let folder = PathBuf::from(hub.workspace(&meeting.slug).await?.folder_path);
-    // The workspace vocabulary guides Whisper and corrects each line (D-036), owner first.
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
+    let folder = PathBuf::from(hub.folder());
+    // The vocabulary guides Whisper and corrects each line (D-036), owner first.
     let owner = crate::kernel::profile::owner(&hub, meeting.id.as_deref()).await?;
     let people = people::with_owner(people::list(&pool).await?, owner.as_ref());
     let terms = vocabulary::list(&pool).await?;
@@ -777,7 +774,7 @@ struct Pipeline<'a> {
     vad: &'a Path,
     /// The text session (it holds the AI queue), or why there is no translation.
     text: std::result::Result<&'a TextSession<'a>, String>,
-    /// The workspace's database: `ai_log`, and the lines of a saved session.
+    /// The library's database: `ai_log`, and the lines of a saved session.
     pool: &'a SqlitePool,
     sink: Sink<'a>,
     format: MeetingFormat,
@@ -2044,9 +2041,9 @@ mod tests {
     fn a_quick_translation_keeps_its_lines_in_memory_only() {
         let root = std::env::temp_dir().join(format!("newdawn-quick-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let memory = LiveLines::default();
             let sink = Sink::Memory(&memory);
             assert_eq!(sink.meeting_id(), None, "ai_log rows name no meeting");
@@ -2093,7 +2090,7 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap();
-            assert_eq!(saved, 0, "nothing is written to the workspace");
+            assert_eq!(saved, 0, "nothing is written to the library");
 
             // A recording starting clears them, and keeps what it is when it's a quick one: its
             // status as last sent, and whether it stopped on its own.
@@ -2111,8 +2108,8 @@ mod tests {
             memory.failed();
             let kept = memory.quick().expect("the quick translation");
             assert_eq!(
-                (kept.slug.as_str(), kept.live, kept.failed),
-                ("test", last, true)
+                (kept.live, kept.failed),
+                (last, true)
             );
             memory.start(setup(MeetingFormat::Discussion).quick());
             assert!(memory.quick().is_none(), "a saved session isn't one");
@@ -2230,7 +2227,6 @@ mod tests {
             let people = people::list(&setup.pool).await.unwrap();
             let terms = vocabulary::list(&setup.pool).await.unwrap();
             let meeting = LiveMeeting {
-                slug: "vifc".into(),
                 id: Some("m1".into()),
                 title: setup.meeting.title.clone(),
                 format: MeetingFormat::Discussion,
@@ -2303,7 +2299,6 @@ mod tests {
 
     fn setup(format: MeetingFormat) -> LiveMeeting {
         LiveMeeting {
-            slug: "test".into(),
             id: Some("live".into()),
             title: "Họp".into(),
             format,
@@ -2414,7 +2409,7 @@ mod tests {
 
     /// Real models, real time: runs `windows` (one every 600 ms, as the recorder delivers them)
     /// through the segmenter → Whisper → translation pipeline into a meeting of a temporary
-    /// workspace, with the downloaded Whisper model and Ollama on localhost, then prints each line
+    /// library, with the downloaded Whisper model and Ollama on localhost, then prints each line
     /// — its timings after the speaker paused, clarity, score, language and speaker — and checks
     /// the saved transcript matches. Returns the lines and the session's last status.
     fn run_on(setup: LiveMeeting, windows: Vec<Window>, about: &str) -> (Vec<Line>, LiveStatus) {
@@ -2435,9 +2430,9 @@ mod tests {
             windows.iter().map(|w| w.samples.len()).sum::<usize>() as f32 / SAMPLE_RATE as f32;
 
         let result = tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(tmp.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(tmp.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = NewMeeting {
                 id: "live",
                 meeting_type_id: None,
@@ -2589,7 +2584,6 @@ mod tests {
         };
         let windows = session_windows(&samples, None);
         let setup = LiveMeeting {
-            slug: "test".into(),
             id: Some("live".into()),
             title: "Live test".into(),
             format,
@@ -2623,7 +2617,6 @@ mod tests {
             .collect();
         let windows = session_windows(&mic, Some(&call));
         let setup = LiveMeeting {
-            slug: "test".into(),
             id: Some("live".into()),
             title: "Live test".into(),
             format: MeetingFormat::Discussion,

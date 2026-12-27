@@ -10,7 +10,7 @@ use crate::kernel::hub::{checkpoint_and_close, open_pool, vacuum_into};
 
 static REGISTRY_MIGRATOR: Migrator = sqlx::migrate!("./migrations/registry");
 
-/// Sub-folders every workspace got next to its workspace.db (0.12.x; tests make old data with it).
+/// Sub-folders the library got next to its workspace.db (0.12.x; tests make old data with it).
 #[cfg(test)]
 const WORKSPACE_DIRS: [&str; 4] = ["brand", "recordings", "exports", "files"];
 
@@ -24,7 +24,7 @@ pub struct Workspace {
     pub last_opened_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
-    /// The owner's job title in this workspace ("" = not set); the name is app-wide (D-039).
+    /// The owner's job title in the library ("" = not set); the name is app-wide (D-039).
     pub owner_title: String,
 }
 
@@ -38,7 +38,7 @@ pub struct WorkspacePatch {
     pub owner_title: Option<String>,
 }
 
-/// `registry.db`: the workspace list and app-wide settings.
+/// `registry.db`: the library list and app-wide settings.
 pub struct Registry {
     pool: SqlitePool,
     #[cfg_attr(not(test), allow(dead_code))] // old workspaces are only made by tests now

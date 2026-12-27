@@ -2,14 +2,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { pickAudioFile, useImportAudio, type Language } from "../../kernel/bridge/meetings";
 import { SparkleIcon } from "../../kernel/shell/icons";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import styles from "./ImportAudioSheet.module.css";
 import MeetingFields, { FormatField, LanguageField, rememberTag } from "./MeetingFields";
 
 /** File → Import Audio…: pick a file, its tag, type, title and language; creates the meeting. */
 export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
-  const { data: current } = useCurrentWorkspace();
-  const slug = current?.slug ?? ""; // the library, once loaded
   const [tagId, setTagId] = useState("");
   const [path, setPath] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -38,7 +35,7 @@ export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
     if (!path) return;
     rememberTag(tagId);
     importAudio.mutate(
-      { slug, path, title, language, meetingTypeId: typeId || null, presentation, presenter: presenter.trim() || null, tagId: tagId || null },
+      { path, title, language, meetingTypeId: typeId || null, presentation, presenter: presenter.trim() || null, tagId: tagId || null },
       {
         onSuccess: (meeting) => {
           void navigate({ to: "/meetings/$meetingId", params: { meetingId: meeting.id }, search: { tab: "transcript" } });
@@ -69,7 +66,6 @@ export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
         </div>
 
         <MeetingFields
-          slug={slug}
           tagId={tagId}
           onTagChange={setTagId}
           typeId={typeId}
@@ -102,7 +98,7 @@ export default function ImportAudioSheet({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             className="btn btnPrimary btnAi"
-            disabled={!path || !title.trim() || !slug || importAudio.isPending}
+            disabled={!path || !title.trim() || importAudio.isPending}
             onClick={submit}
           >
             <SparkleIcon />

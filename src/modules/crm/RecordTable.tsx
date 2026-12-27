@@ -48,7 +48,6 @@ export interface Column {
 }
 
 interface Props {
-  slug: string;
   object: ObjectDef;
   columns: Column[];
   /** The working view's query, with the page's search and the deleted switch. */
@@ -77,16 +76,16 @@ interface Props {
  *  view, resized by dragging a border and reordered by dragging a header; a cell edits in place;
  *  rows select for a delete; an Add row at the end of the table or of each group; group rows
  *  with their counts and aggregates; an aggregate footer; the deleted records behind a switch. */
-export default function RecordTable({ slug, object, columns, query, deleted, compact, groupBy, groups, onResize, onReorder, onSort, onHide, onFilter, onAggregate, onOpen, locked, defaults }: Props) {
+export default function RecordTable({ object, columns, query, deleted, compact, groupBy, groups, onResize, onReorder, onSort, onHide, onFilter, onAggregate, onOpen, locked, defaults }: Props) {
   const name = object.meta.name_singular;
-  const update = useUpdateRecord(slug, name);
-  const create = useCreateRecord(slug, name);
-  const remove = useDeleteRecord(slug, name);
-  const restore = useRestoreRecord(slug, name);
-  const destroy = useDestroyRecord(slug, name);
+  const update = useUpdateRecord(name);
+  const create = useCreateRecord(name);
+  const remove = useDeleteRecord(name);
+  const restore = useRestoreRecord(name);
+  const destroy = useDestroyRecord(name);
   // The workflows a selection can start (D-068): Single ones run once a record, Bulk ones once.
-  const manual = useManualWorkflows(slug, name, !deleted).data ?? [];
-  const run = useRunWorkflow(slug);
+  const manual = useManualWorkflows(name, !deleted).data ?? [];
+  const run = useRunWorkflow();
   const [editing, setEditing] = useState<{ id: string; field: string } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [live, setLive] = useState<{ id: string; size: number } | null>(null);
@@ -97,7 +96,7 @@ export default function RecordTable({ slug, object, columns, query, deleted, com
   const openFoot = useDismiss<HTMLTableCellElement>(footerMenu !== null, () => setFooterMenu(null));
   const error = update.error ?? create.error ?? remove.error ?? restore.error ?? destroy.error ?? run.error;
   const ops = columns.filter((c) => c.aggregate).map((c) => ({ field: c.field.name, sub: null, op: c.aggregate as string }));
-  const totals = useAggregates(slug, name, query, ops);
+  const totals = useAggregates(name, query, ops);
 
   const save = (record: RecordJson, field: FieldMeta, value: unknown) => {
     setEditing(null);
@@ -128,7 +127,7 @@ export default function RecordTable({ slug, object, columns, query, deleted, com
   };
   const widthOf = (c: Column) => (live?.id === c.field.id ? live.size : c.size);
   // A workflow run is made and changed by its workflow only (D-068).
-  const rowsProps = { slug, object, columns, deleted, editing, setEditing, selected, setSelected, save, add, onOpen, locked: locked || object.meta.name_singular === "workflowRun" };
+  const rowsProps = { object, columns, deleted, editing, setEditing, selected, setSelected, save, add, onOpen, locked: locked || object.meta.name_singular === "workflowRun" };
 
   return (
     <div className={styles.tableWrap}>
@@ -313,7 +312,6 @@ function formatAggregate(column: Column, value: Json | undefined): string {
 }
 
 interface RowsProps {
-  slug: string;
   object: ObjectDef;
   columns: Column[];
   query: Query;
@@ -335,9 +333,9 @@ interface RowsProps {
 }
 
 /** The rows a query lists, the ghost rows when there are none, and the Add row. */
-function Rows({ slug, object, columns, query, deleted, editing, setEditing, selected, setSelected, save, add, onOpen, locked, extra = {}, ghosts = 2, emptyText }: RowsProps) {
+function Rows({ object, columns, query, deleted, editing, setEditing, selected, setSelected, save, add, onOpen, locked, extra = {}, ghosts = 2, emptyText }: RowsProps) {
   const [limit, setLimit] = useState(PAGE);
-  const page = useRecords(slug, object.meta.name_singular, { ...query, limit });
+  const page = useRecords(object.meta.name_singular, { ...query, limit });
   const rows = (page.data?.records ?? []).map(asRecord);
   const total = page.data?.total ?? 0;
   const [draft, setDraft] = useState("");
@@ -361,7 +359,7 @@ function Rows({ slug, object, columns, query, deleted, editing, setEditing, sele
               <input type="checkbox" aria-label={`Select ${recordLabel(object, record) || "record"}`} checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((x) => x !== id))} />
             </td>
             {columns.map((c, i) => (
-              <Cell key={c.field.id} slug={slug} object={object} field={c.field} record={record} first={i === 0} deleted={deleted} locked={locked} onOpen={onOpen} editing={editing?.id === id && editing.field === c.field.name} onEdit={() => !deleted && !locked && !readOnly(c.field) && setEditing({ id, field: c.field.name })} onSave={(v) => save(record, c.field, v)} onCancel={() => setEditing(null)} />
+              <Cell key={c.field.id} object={object} field={c.field} record={record} first={i === 0} deleted={deleted} locked={locked} onOpen={onOpen} editing={editing?.id === id && editing.field === c.field.name} onEdit={() => !deleted && !locked && !readOnly(c.field) && setEditing({ id, field: c.field.name })} onSave={(v) => save(record, c.field, v)} onCancel={() => setEditing(null)} />
             ))}
           </tr>
         );
@@ -398,15 +396,15 @@ function Rows({ slug, object, columns, query, deleted, editing, setEditing, sele
 /** One group of a grouped table: its header (chip, count, the columns' aggregates), collapsible,
  *  then its rows and its own Add row. */
 function GroupSection({ groupBy, group, ...props }: RowsProps & { groupBy: FieldMeta; group: { value: string; label: string; color: string } }) {
-  const { slug, object, columns, query } = props;
+  const { object, columns, query } = props;
   const [collapsed, setCollapsed] = useState(false);
   const own: Json = group.value ? { field: groupBy.name, op: "is", value: group.value } : { field: groupBy.name, op: "isEmpty" };
   const base = query.filter && typeof query.filter === "object" && query.filter !== null && "and" in query.filter ? (query.filter as { and: Json[] }).and : query.filter ? [query.filter] : [];
   const groupQuery: Query = { ...query, filter: { and: [...base, own] } };
-  const counts = useGroupCounts(slug, object.meta.name_singular, query, groupBy.name);
+  const counts = useGroupCounts(object.meta.name_singular, query, groupBy.name);
   const count = counts.data?.find((c) => c.value === group.value)?.count ?? 0;
   const ops = columns.filter((c) => c.aggregate).map((c) => ({ field: c.field.name, sub: null, op: c.aggregate as string }));
-  const totals = useAggregates(slug, object.meta.name_singular, groupQuery, ops);
+  const totals = useAggregates(object.meta.name_singular, groupQuery, ops);
   return (
     <>
       <tr className={styles.groupRow}>
@@ -434,7 +432,6 @@ function GroupSection({ groupBy, group, ...props }: RowsProps & { groupBy: Field
 }
 
 interface CellProps {
-  slug: string;
   object: ObjectDef;
   field: FieldMeta;
   record: RecordJson;
@@ -448,12 +445,12 @@ interface CellProps {
   onCancel: () => void;
 }
 
-function Cell({ slug, object, field, record, first, deleted, locked, onOpen, editing, onEdit, onSave, onCancel }: CellProps) {
+function Cell({ object, field, record, first, deleted, locked, onOpen, editing, onEdit, onSave, onCancel }: CellProps) {
   const frozen = deleted || !!locked;
   if (editing) {
     return (
       <td className={styles.cellEditing}>
-        <CellEditor slug={slug} field={field} record={record} onSave={onSave} onCancel={onCancel} />
+        <CellEditor field={field} record={record} onSave={onSave} onCancel={onCancel} />
       </td>
     );
   }

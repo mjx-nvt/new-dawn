@@ -41,54 +41,53 @@ export function useSetAiPolicy() {
   });
 }
 
-const checksKey = (slug: string | undefined) => ["model-checks", slug] as const;
-const referencesKey = (slug: string | undefined) => ["references", slug] as const;
+const checksKey = () => ["model-checks"] as const;
+const referencesKey = () => ["references"] as const;
 
-/** The workspace's model checks, newest first; polled while one runs (D-050). */
-export function useModelChecks(slug: string | undefined) {
+/** The model checks, newest first; polled while one runs (D-050). */
+export function useModelChecks() {
   return useQuery({
-    queryKey: checksKey(slug),
+    queryKey: checksKey(),
     queryFn: () => unwrap(commands.listModelChecks()),
-    enabled: !!slug,
     refetchInterval: (query) =>
       query.state.data?.some((c) => c.status === "waiting" || c.status === "running") ? 3000 : false,
   });
 }
 
-export function useStartModelCheck(slug: string | undefined) {
+export function useStartModelCheck() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: { kind: CheckKind; candidate: string }) => unwrap(commands.startModelCheck(v.kind, v.candidate)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: checksKey(slug) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: checksKey() }),
   });
 }
 
-export function cancelModelCheck(_slug: string, id: string): Promise<null> {
+export function cancelModelCheck(id: string): Promise<null> {
   return unwrap(commands.cancelModelCheck(id));
 }
 
-export function usePickModelCheck(slug: string | undefined) {
+export function usePickModelCheck() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; pairId: string; pick: Pick }) => unwrap(commands.pickModelCheck(v.id, v.pairId, v.pick)),
     onSuccess: (check) =>
-      queryClient.setQueryData<ModelCheck[]>(checksKey(slug), (all) => all?.map((c) => (c.id === check.id ? check : c))),
+      queryClient.setQueryData<ModelCheck[]>(checksKey(), (all) => all?.map((c) => (c.id === check.id ? check : c))),
   });
 }
 
 /** The meetings marked as references (their transcript and summary are the gold). */
-export function useReferences(slug: string | undefined) {
-  return useQuery({ queryKey: referencesKey(slug), queryFn: () => unwrap(commands.listReferences()), enabled: !!slug });
+export function useReferences() {
+  return useQuery({ queryKey: referencesKey(), queryFn: () => unwrap(commands.listReferences()) });
 }
 
-export function useSetMeetingReference(slug: string | undefined) {
+export function useSetMeetingReference() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: { meetingId: string; on: boolean }) => unwrap(commands.setMeetingReference(v.meetingId, v.on)),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: referencesKey(slug) });
-      void queryClient.invalidateQueries({ queryKey: ["meetings", slug] });
-      void queryClient.invalidateQueries({ queryKey: ["meeting", slug] });
+      void queryClient.invalidateQueries({ queryKey: referencesKey() });
+      void queryClient.invalidateQueries({ queryKey: ["meetings"] });
+      void queryClient.invalidateQueries({ queryKey: ["meeting"] });
     },
   });
 }

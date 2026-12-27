@@ -7,73 +7,73 @@ export type { Attachment, Layout, LayoutInput, Neighbours, Tab, TabInput, Timeli
 
 /** An object's record page layout — tabs of widgets on a 12-column grid — Twenty's default
  *  until the layout editor saves one (D-062). */
-export function useRecordLayout(slug: string | undefined, object: string | undefined) {
-  return useQuery({ queryKey: ["layout", slug ?? "", object ?? ""], queryFn: () => unwrap(commands.getRecordLayout(object ?? "")), enabled: !!slug && !!object });
+export function useRecordLayout(object: string | undefined) {
+  return useQuery({ queryKey: ["layout", object ?? ""], queryFn: () => unwrap(commands.getRecordLayout(object ?? "")), enabled: !!object });
 }
 
-export function useSaveRecordLayout(slug: string | undefined, object: string | undefined) {
+export function useSaveRecordLayout(object: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: LayoutInput) => unwrap(commands.saveRecordLayout(object ?? "", input)),
-    onSuccess: (layout) => queryClient.setQueryData(["layout", slug ?? "", object ?? ""], layout),
+    onSuccess: (layout) => queryClient.setQueryData(["layout", object ?? ""], layout),
   });
 }
 
-export function useResetRecordLayout(slug: string | undefined, object: string | undefined) {
+export function useResetRecordLayout(object: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(commands.resetRecordLayout(object ?? "")),
-    onSuccess: (layout) => queryClient.setQueryData(["layout", slug ?? "", object ?? ""], layout),
+    onSuccess: (layout) => queryClient.setQueryData(["layout", object ?? ""], layout),
   });
 }
 
 /** A record's timeline, newest first: made, each change with its diff, deleted, restored. */
-export function useTimeline(slug: string | undefined, object: string | undefined, id: string | undefined) {
+export function useTimeline(object: string | undefined, id: string | undefined) {
   return useQuery({
-    queryKey: ["timeline", slug ?? "", object ?? "", id ?? ""],
+    queryKey: ["timeline", object ?? "", id ?? ""],
     queryFn: () => unwrap(commands.listTimeline(object ?? "", id ?? "", 100)),
-    enabled: !!slug && !!object && !!id,
+    enabled: !!object && !!id,
   });
 }
 
 /** The records before and after this one in the list's order, for ‹ › on the page. */
-export function useNeighbours(slug: string | undefined, object: string | undefined, id: string | undefined) {
+export function useNeighbours(object: string | undefined, id: string | undefined) {
   return useQuery({
-    queryKey: ["neighbours", slug ?? "", object ?? "", id ?? ""],
+    queryKey: ["neighbours", object ?? "", id ?? ""],
     queryFn: () => unwrap(commands.recordNeighbours(object ?? "", id ?? "")),
-    enabled: !!slug && !!object && !!id,
+    enabled: !!object && !!id,
   });
 }
 
 export type LinkedKind = "task" | "note";
 
 /** The tasks or notes that target a record, newest first. */
-export function useLinked(slug: string | undefined, object: string | undefined, id: string | undefined, kind: LinkedKind) {
+export function useLinked(object: string | undefined, id: string | undefined, kind: LinkedKind) {
   return useQuery({
-    queryKey: ["linked", slug ?? "", object ?? "", id ?? "", kind],
+    queryKey: ["linked", object ?? "", id ?? "", kind],
     queryFn: async (): Promise<RecordJson[]> => (await unwrap(commands.listLinked(object ?? "", id ?? "", kind))).map(asRecord),
-    enabled: !!slug && !!object && !!id,
+    enabled: !!object && !!id,
   });
 }
 
 /** A new task or note with this title, targeting the record. */
-export function useAddLinked(slug: string | undefined, object: string | undefined, id: string | undefined) {
+export function useAddLinked(object: string | undefined, id: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ kind, title }: { kind: LinkedKind; title: string }) => unwrap(commands.addLinked(object ?? "", id ?? "", kind, title)),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["linked", slug ?? "", object ?? "", id ?? ""] });
-      void queryClient.invalidateQueries({ queryKey: ["records", slug ?? ""] });
+      void queryClient.invalidateQueries({ queryKey: ["linked", object ?? "", id ?? ""] });
+      void queryClient.invalidateQueries({ queryKey: ["records"] });
       for (const key of ["tasks", "open-task-count", "today"]) void queryClient.invalidateQueries({ queryKey: [key] });
     },
   });
 }
 
 /** A record's files, newest first (uploads come with the notes release). */
-export function useAttachments(slug: string | undefined, object: string | undefined, id: string | undefined) {
+export function useAttachments(object: string | undefined, id: string | undefined) {
   return useQuery({
-    queryKey: ["attachments", slug ?? "", object ?? "", id ?? ""],
+    queryKey: ["attachments", object ?? "", id ?? ""],
     queryFn: () => unwrap(commands.listAttachments(object ?? "", id ?? "")),
-    enabled: !!slug && !!object && !!id,
+    enabled: !!object && !!id,
   });
 }

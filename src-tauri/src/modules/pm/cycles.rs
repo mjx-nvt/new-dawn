@@ -138,7 +138,7 @@ pub async fn list(pool: &SqlitePool, project_id: &str, today: NaiveDate) -> Resu
     Ok(rows.into_iter().map(|r| cycle(r, today)).collect())
 }
 
-/// Every open project's active cycles (the workspace's Active cycles page).
+/// Every open project's active cycles (the library's Active cycles page).
 pub async fn active(pool: &SqlitePool, today: NaiveDate) -> Result<Vec<PmCycle>> {
     let day = today.to_string();
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -512,7 +512,7 @@ pub async fn details(pool: &SqlitePool, id: &str, today: NaiveDate) -> Result<Cy
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::pm::filters::PmRule;
     use crate::modules::pm::items::{ItemInput, ItemPatch};
     use crate::modules::pm::{self, Features, NewPmProject, Network, settings};
@@ -521,9 +521,9 @@ mod tests {
     fn a_two_week_cycle_burns_down_and_moves_its_open_work_on_once() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-cycles-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { cycles: true, ..Features::default() } };
             let p = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
             let other = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();
@@ -591,7 +591,7 @@ mod tests {
             assert_eq!((kept.items, kept.done), (5, 2));
             // Completed early, it's out of the way: a cycle can start today.
             assert!(create(&pool, input("Sprint 3", Some(day(0)), Some(day(13))), "me", today).await.is_ok());
-            assert_eq!(active(&pool, today).await.unwrap().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Sprint 3"], "the workspace's active cycles");
+            assert_eq!(active(&pool, today).await.unwrap().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Sprint 3"], "the active cycles across projects");
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);

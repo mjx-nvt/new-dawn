@@ -5,9 +5,9 @@ import styles from "./Items.module.css";
 
 /** Plane's CSV importer (D-083): a file (Plane's export, CSV or a workbook), what it holds —
  *  Plane's columns found, the rows, what won't come in as it says — then Import, and its summary. */
-export default function ImportSheet({ slug, projectId, projectName, onClose }: { slug: string; projectId: string; projectName: string; onClose: () => void }) {
+export default function ImportSheet({ projectId, projectName, onClose }: { projectId: string; projectName: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const run = useImportPmItems(slug);
+  const run = useImportPmItems();
   const [path, setPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<PmImportPreview | null>(null);
   const [summary, setSummary] = useState<PmImportSummary | null>(null);
@@ -28,7 +28,7 @@ export default function ImportSheet({ slug, projectId, projectName, onClose }: {
         setSummary(null);
         setTrouble(null);
         latest.current = p;
-        previewPmImport(slug, projectId, p).then(
+        previewPmImport(projectId, p).then(
           (v) => latest.current === p && setPreview(v),
           (e: Error) => latest.current === p && setTrouble(e.message),
         );

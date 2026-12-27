@@ -2,21 +2,18 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { usePmProjects } from "../../../kernel/bridge/pm";
 import { useDraftMutations, usePmDrafts, type PmDraft } from "../../../kernel/bridge/pmItems";
-import { useCurrentWorkspace } from "../../../kernel/bridge/workspaces";
 import { formatDateTime } from "../../../kernel/format/format";
 import DangerButton from "../../../kernel/shell/DangerButton";
 import CreateItem from "./CreateItem";
 import styles from "./Items.module.css";
 import PageHeader from "../../../kernel/shell/PageHeader";
 
-/** Drafts (D-074, Plane's): work items not made yet, across the workspace's projects — edited
+/** Drafts (D-074, Plane's): work items not made yet, across all projects — edited
  *  (then saved or made), copied, moved to another project, deleted. */
 export default function Drafts() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const drafts = usePmDrafts(slug);
-  const projects = (usePmProjects(slug).data ?? []).filter((p) => !p.archived_at);
-  const m = useDraftMutations(slug);
+  const drafts = usePmDrafts();
+  const projects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
+  const m = useDraftMutations();
   const [editing, setEditing] = useState<PmDraft | null>(null);
   const list = drafts.data ?? [];
   const error = drafts.error ?? m.copy.error ?? m.remove.error ?? m.save.error;
@@ -59,7 +56,7 @@ export default function Drafts() {
             </div>
           ))}
       </div>
-      {editing && slug && <CreateItem slug={slug} projectId={editing.project_id ?? projects[0]?.id ?? ""} draft={editing} onClose={() => setEditing(null)} />}
+      {editing && <CreateItem projectId={editing.project_id ?? projects[0]?.id ?? ""} draft={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

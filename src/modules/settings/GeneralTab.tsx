@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useGlassStatus } from "../../kernel/bridge/glass";
 import { useProfile, useSetProfile } from "../../kernel/bridge/profile";
 import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone, type PermissionState } from "../../kernel/bridge/recorder";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { SUMMARY_LANGS } from "../meetings/format";
 import FormatsGroup from "./FormatsGroup";
 import ModulesGroup from "./ModulesGroup";
@@ -22,7 +21,6 @@ const GLASS_LABELS = { liquid_glass: "Liquid Glass", vibrancy: "Vibrancy (older 
 /** Settings → General: who you are, who attends your meetings, where you are, what macOS has
  *  allowed, how the window is drawn. */
 export default function GeneralTab() {
-  const { data: workspace } = useCurrentWorkspace();
   const { data: glass } = useGlassStatus();
   const mic = useMicrophonePermission();
   const requestMic = useRequestMicrophone();
@@ -119,7 +117,7 @@ export default function GeneralTab() {
       <FormatsGroup />
       <WorkItemsGroup />
 
-      <ModulesGroup slug={workspace?.slug ?? ""} />
+      <ModulesGroup />
 
       <p className="groupTitle">Permissions</p>
       <div className="group">

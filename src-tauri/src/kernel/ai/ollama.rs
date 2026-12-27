@@ -423,7 +423,7 @@ pub async fn select(app: &AppHandle, name: &str) -> Result<OllamaStatus> {
         )));
     }
     unload().await; // the old one leaves memory
-    app.state::<crate::kernel::hub::WorkspaceHub>()
+    app.state::<crate::kernel::hub::Hub>()
         .set_app_setting(MODEL_SETTING, name)
         .await?;
     use_model(name);

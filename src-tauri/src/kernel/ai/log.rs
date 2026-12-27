@@ -2,7 +2,7 @@ use anyhow::Result;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-/// One finished AI call, written to the workspace's `ai_log`.
+/// One finished AI call, written to the library's `ai_log`.
 pub struct AiLogEntry<'a> {
     pub kind: &'a str, // transcribe | complete
     /// summary | naming | email | minutes — which agent asked (None for transcription).

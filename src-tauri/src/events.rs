@@ -5,9 +5,9 @@ use tauri_specta::Event;
 
 use crate::error::AppError;
 
-/// Any workspace was created, changed, archived, deleted or chosen. Every window refreshes.
+/// The owner's profile changed (Settings → General): every window refreshes what shows it.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct WorkspacesChanged {}
+pub struct ProfileChanged {}
 
 /// A native menu item that the UI has to act on.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, Event)]
@@ -55,7 +55,6 @@ pub struct ModelDownloadFinished {
 /// A transcription job moved forward (`percent` 0–100).
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct TranscriptionProgress {
-    pub workspace_slug: String,
     pub meeting_id: String,
     pub stage: crate::kernel::ai::whisper::Stage,
     pub percent: u32,
@@ -64,7 +63,6 @@ pub struct TranscriptionProgress {
 /// A transcription job ended: `error` is None on success; code `cancelled` when stopped.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct TranscriptionFinished {
-    pub workspace_slug: String,
     pub meeting_id: String,
     pub error: Option<AppError>,
 }
@@ -72,7 +70,6 @@ pub struct TranscriptionFinished {
 /// A meeting's voices were found (D-094): by the background pass over older meetings.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct VoicesFound {
-    pub workspace_slug: String,
     pub meeting_id: String,
 }
 
@@ -91,7 +88,6 @@ pub struct RecorderLevel {
 /// A summary job moved forward (`tokens` generated so far in the current call).
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct SummaryProgress {
-    pub workspace_slug: String,
     pub meeting_id: String,
     pub stage: crate::modules::meetings::summarise::SummaryStage,
     pub part: u32,
@@ -108,15 +104,13 @@ pub struct SummaryProgress {
 /// A summary job ended: `error` is None on success; code `cancelled` when stopped.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct SummaryFinished {
-    pub workspace_slug: String,
     pub meeting_id: String,
     pub error: Option<AppError>,
 }
 
-pub fn notify_workspaces_changed(app: &AppHandle) {
-    let event = WorkspacesChanged {};
-    if let Err(err) = event.emit(app) {
-        tracing::warn!("could not emit WorkspacesChanged: {err}");
+pub fn notify_profile_changed(app: &AppHandle) {
+    if let Err(err) = (ProfileChanged {}).emit(app) {
+        tracing::warn!("could not emit ProfileChanged: {err}");
     }
 }
 
@@ -149,8 +143,3 @@ pub struct UpgradeProgress {
     pub step: String,
 }
 
-/// A workspace's brand pack changed (colours, logo, reset): every window re-applies it.
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct BrandChanged {
-    pub slug: String,
-}

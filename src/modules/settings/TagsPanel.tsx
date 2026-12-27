@@ -1,7 +1,6 @@
 import { Fragment, useState } from "react";
 import { useMeetingTypes } from "../../kernel/bridge/meetings";
 import { TAG_COLORS, useCreateTag, useMergeTags, useTags, useUpdateTag, type Tag } from "../../kernel/bridge/tags";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { TagChip } from "../../kernel/shell/TagChip";
 import styles from "./TagsPanel.module.css";
@@ -150,8 +149,7 @@ export default function TagsPanel() {
 
 /** A tag's name, colour and default meeting type, edited in its row. */
 function TagEditor({ tag, onDone }: { tag: Tag; onDone: () => void }) {
-  const { data: library } = useCurrentWorkspace();
-  const types = useMeetingTypes(library?.slug);
+  const types = useMeetingTypes();
   const update = useUpdateTag();
   const [name, setName] = useState(tag.name);
   const [color, setColor] = useState(tag.color);

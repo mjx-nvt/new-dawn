@@ -384,7 +384,6 @@ fn read_suspects(content: &str) -> Result<Vec<AiSuspect>> {
 /// teaches the memory, clears the pending list.
 pub async fn confirm(
     pool: &SqlitePool,
-    workspace: &str,
     meeting_id: &str,
     decisions: &[NameDecision],
 ) -> Result<SummaryView> {
@@ -435,7 +434,7 @@ pub async fn confirm(
         "naming confirmed: {renamed} rename(s), {} remembered",
         edits.len()
     );
-    summarise::save_doc(pool, workspace, &meeting, &current.doc).await?;
+    summarise::save_doc(pool, &meeting, &current.doc).await?;
     super::set_naming(pool, meeting_id, None).await?;
     // Each answer to the check: kept as heard, or the spelling chosen — and whether it was the
     // check's own suggestion (how often it's right).

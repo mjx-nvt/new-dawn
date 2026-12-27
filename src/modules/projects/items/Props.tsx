@@ -17,8 +17,8 @@ export function Dot({ color }: { color: string }) {
   return <span className={styles.dot} style={{ background: colorOf(0, color) }} aria-hidden />;
 }
 
-export function StatePick({ slug, projectId, value, disabled, onChange }: { slug: string; projectId: string; value: string | null; disabled?: boolean; onChange: (id: string) => void }) {
-  const states = (usePmStates(slug, projectId).data ?? []).filter((s) => s.group !== "triage");
+export function StatePick({ projectId, value, disabled, onChange }: { projectId: string; value: string | null; disabled?: boolean; onChange: (id: string) => void }) {
+  const states = (usePmStates(projectId).data ?? []).filter((s) => s.group !== "triage");
   const groups = [...new Set(states.map((s) => s.group))] as StateGroup[];
   const current = states.find((s) => s.id === value);
   return (
@@ -61,8 +61,8 @@ export function PriorityMark({ value }: { value: Priority }) {
 }
 
 /** You and the people of the CRM: chips, and an Add… list. */
-export function PeoplePick({ slug, label, value, disabled, onChange }: { slug: string; label: string; value: string[]; disabled?: boolean; onChange: (who: string[]) => void }) {
-  const people = usePeople(slug).data ?? [];
+export function PeoplePick({ label, value, disabled, onChange }: { label: string; value: string[]; disabled?: boolean; onChange: (who: string[]) => void }) {
+  const people = usePeople().data ?? [];
   return (
     <span className={styles.chips}>
       {value.map((w) => (
@@ -88,8 +88,8 @@ export function PeoplePick({ slug, label, value, disabled, onChange }: { slug: s
   );
 }
 
-export function LabelPick({ slug, projectId, value, disabled, onChange }: { slug: string; projectId: string; value: string[]; disabled?: boolean; onChange: (labels: string[]) => void }) {
-  const labels = usePmLabels(slug, projectId).data ?? [];
+export function LabelPick({ projectId, value, disabled, onChange }: { projectId: string; value: string[]; disabled?: boolean; onChange: (labels: string[]) => void }) {
+  const labels = usePmLabels(projectId).data ?? [];
   const groups = labels.filter((l) => !l.parent_id && labels.some((c) => c.parent_id === l.id));
   return (
     <span className={styles.chips}>
@@ -119,8 +119,8 @@ export function LabelPick({ slug, projectId, value, disabled, onChange }: { slug
   );
 }
 
-export function EstimatePick({ slug, projectId, value, disabled, onChange }: { slug: string; projectId: string; value: string | null; disabled?: boolean; onChange: (id: string) => void }) {
-  const active = (usePmEstimates(slug, projectId).data ?? []).find((e) => e.active);
+export function EstimatePick({ projectId, value, disabled, onChange }: { projectId: string; value: string | null; disabled?: boolean; onChange: (id: string) => void }) {
+  const active = (usePmEstimates(projectId).data ?? []).find((e) => e.active);
   if (!active) return <span className="ghostText">No estimates in this project</span>;
   return (
     <select className="input" aria-label="Estimate" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
@@ -135,8 +135,8 @@ export function EstimatePick({ slug, projectId, value, disabled, onChange }: { s
 }
 
 /** A parent among the project's items (not this one). */
-export function ParentPick({ slug, projectId, value, self, disabled, onChange }: { slug: string; projectId: string; value: string | null; self?: string; disabled?: boolean; onChange: (id: string) => void }) {
-  const all = usePmItems(slug, projectId).data ?? [];
+export function ParentPick({ projectId, value, self, disabled, onChange }: { projectId: string; value: string | null; self?: string; disabled?: boolean; onChange: (id: string) => void }) {
+  const all = usePmItems(projectId).data ?? [];
   // Not the item, nor anything under it at any depth (a loop).
   const under = (i: { parent_id: string | null }): boolean => {
     for (let p = i.parent_id, n = 0; p && n < 50; p = all.find((x) => x.id === p)?.parent_id ?? null, n++) if (p === self) return true;
@@ -203,8 +203,8 @@ const composing = (e: ReactKeyboardEvent) => e.nativeEvent.isComposing || e.keyC
 
 /** Plane's quick add at a group's end: a title, Enter — the item takes the group's state,
  *  priority, label or assignee (a board's cell: its column's and its row's). */
-export function QuickAdd({ slug, projectId, label, value }: { slug: string; projectId: string; label: string; value: Group["value"] }) {
-  const create = useCreatePmItem(slug);
+export function QuickAdd({ projectId, label, value }: { projectId: string; label: string; value: Group["value"] }) {
+  const create = useCreatePmItem();
   const [name, setName] = useState("");
   const add = () =>
     name.trim() &&
@@ -239,8 +239,8 @@ export function DateField({ label, value, disabled, onSave }: { label: string; v
 
 /** A work item's cycle (D-078): the project's cycles that take work (active, upcoming, drafts)
  *  and the one it is in; "No cycle". */
-export function CyclePick({ slug, projectId, value, disabled, onChange }: { slug: string; projectId: string; value: string | null; disabled?: boolean; onChange: (id: string) => void }) {
-  const cycles = (usePmCycles(slug, projectId).data ?? []).filter((c) => c.status !== "completed" || c.id === value);
+export function CyclePick({ projectId, value, disabled, onChange }: { projectId: string; value: string | null; disabled?: boolean; onChange: (id: string) => void }) {
+  const cycles = (usePmCycles(projectId).data ?? []).filter((c) => c.status !== "completed" || c.id === value);
   return (
     <select className="input" aria-label="Cycle" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">No cycle</option>
@@ -256,8 +256,8 @@ export function CyclePick({ slug, projectId, value, disabled, onChange }: { slug
 
 /** A work item's modules (D-079): several — the ones it is in (an archived one stays) and the
  *  project's others not archived. */
-export function ModulePick({ slug, projectId, value, disabled, onChange }: { slug: string; projectId: string; value: string[]; disabled?: boolean; onChange: (modules: string[]) => void }) {
-  const modules = usePmModules(slug, projectId).data ?? [];
+export function ModulePick({ projectId, value, disabled, onChange }: { projectId: string; value: string[]; disabled?: boolean; onChange: (modules: string[]) => void }) {
+  const modules = usePmModules(projectId).data ?? [];
   const open = modules.filter((m) => !m.archived_at && !value.includes(m.id));
   return (
     <span className={styles.chips}>
@@ -285,8 +285,8 @@ export function ModulePick({ slug, projectId, value, disabled, onChange }: { slu
 }
 
 /** One person — "No one", you, or someone in the people memory (one gone since: by its name). */
-export function PersonPick({ label, value, slug, disabled, onChange }: { label: string; value: string | null; slug: string; disabled?: boolean; onChange: (v: string) => void }) {
-  const people = usePeople(slug).data ?? [];
+export function PersonPick({ label, value, disabled, onChange }: { label: string; value: string | null; disabled?: boolean; onChange: (v: string) => void }) {
+  const people = usePeople().data ?? [];
   const gone = !!value && value !== "me" && !people.some((x) => x.id === value);
   return (
     <select className="input" aria-label={label} value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>

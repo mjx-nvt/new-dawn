@@ -30,83 +30,79 @@ export interface TranscriptionProgress {
 const AUDIO_EXTENSIONS = ["m4a", "mp4", "aac", "mp3", "wav", "aif", "aiff", "caf", "flac", "ogg"];
 
 const keys = {
-  meetings: (slug: string) => ["meetings", slug] as const,
-  meeting: (slug: string, id: string) => ["meeting", slug, id] as const,
-  transcript: (slug: string, id: string) => ["transcript", slug, id] as const,
-  waveform: (slug: string, id: string) => ["waveform", slug, id] as const,
-  types: (slug: string) => ["meeting-types", slug] as const,
+  meetings: () => ["meetings"] as const,
+  meeting: (id: string) => ["meeting", id] as const,
+  transcript: (id: string) => ["transcript", id] as const,
+  waveform: (id: string) => ["waveform", id] as const,
+  types: () => ["meeting-types"] as const,
   progress: (id: string) => ["transcription-progress", id] as const,
   error: (id: string) => ["transcription-error", id] as const,
 };
 
-export function useMeetings(slug: string | undefined) {
+export function useMeetings() {
   return useQuery({
-    queryKey: keys.meetings(slug ?? ""),
+    queryKey: keys.meetings(),
     queryFn: () => unwrap(commands.listMeetings()),
-    enabled: !!slug,
   });
 }
 
-export function useMeeting(slug: string | undefined, id: string) {
+export function useMeeting(id: string) {
   return useQuery({
-    queryKey: keys.meeting(slug ?? "", id),
+    queryKey: keys.meeting(id),
     queryFn: () => unwrap(commands.getMeeting(id)),
-    enabled: !!slug,
     retry: false,
   });
 }
 
 /** `live`: a live session is writing it (D-041), so new lines arrive by polling every second. */
-export function useTranscript(slug: string | undefined, id: string, live = false) {
+export function useTranscript(id: string, live = false) {
   return useQuery({
-    queryKey: keys.transcript(slug ?? "", id),
+    queryKey: keys.transcript(id),
     queryFn: () => unwrap(commands.getTranscript(id)),
-    enabled: !!slug,
     refetchInterval: live ? 1000 : false,
   });
 }
 
 /** The recording's peaks for the player; the first call decodes the file (seconds), then it's cached. */
-export function useWaveform(slug: string | undefined, id: string, enabled: boolean) {
+export function useWaveform(id: string, enabled: boolean) {
   return useQuery({
-    queryKey: keys.waveform(slug ?? "", id),
+    queryKey: keys.waveform(id),
     queryFn: () => unwrap(commands.getWaveform(id)),
-    enabled: !!slug && enabled,
+    enabled: enabled,
     staleTime: Infinity,
     retry: false,
   });
 }
 
 /** Title + transcript + summary search (FTS5); disabled for an empty query. */
-export function useSearchMeetings(slug: string | undefined, query: string) {
+export function useSearchMeetings(query: string) {
   const q = query.trim();
   return useQuery({
-    queryKey: ["meeting-search", slug ?? "", q],
+    queryKey: ["meeting-search", q],
     queryFn: () => unwrap(commands.searchMeetings(q)),
-    enabled: !!slug && q.length > 0,
+    enabled: q.length > 0,
     placeholderData: (previous) => previous, // keep results on screen while typing
   });
 }
 
 /** Search by meaning (D-053): meetings close to what the words mean, whatever words they used,
  *  with how many meetings are indexed so far. Needs the embedding model; off below three characters. */
-export function useSearchByMeaning(slug: string | undefined, query: string, enabled: boolean) {
+export function useSearchByMeaning(query: string, enabled: boolean) {
   const q = query.trim();
   return useQuery({
-    queryKey: ["meeting-meaning", slug ?? "", q],
+    queryKey: ["meeting-meaning", q],
     queryFn: () => unwrap(commands.searchByMeaning(q)),
-    enabled: enabled && !!slug && q.length >= 3,
+    enabled: enabled && q.length >= 3,
     placeholderData: (previous) => previous,
     staleTime: 60_000,
     retry: false,
   });
 }
 
-export function useMeetingTypes(slug: string | undefined) {
+export function useMeetingTypes() {
   return useQuery({
-    queryKey: keys.types(slug ?? ""),
+    queryKey: keys.types(),
     queryFn: () => unwrap(commands.listMeetingTypes()),
-    enabled: !!slug,
   });
 }
 
@@ -131,23 +127,23 @@ export function useTranscriptionSync() {
       queryClient.setQueryData(keys.progress(payload.meeting_id), { stage: payload.stage, percent: payload.percent, startedAt: prior && prior.stage !== "queued" ? prior.startedAt : Date.now() });
       if (first) {
         queryClient.setQueryData(keys.error(payload.meeting_id), null);
-        void queryClient.invalidateQueries({ queryKey: keys.meetings(payload.workspace_slug) });
-        void queryClient.invalidateQueries({ queryKey: keys.meeting(payload.workspace_slug, payload.meeting_id) });
+        void queryClient.invalidateQueries({ queryKey: keys.meetings() });
+        void queryClient.invalidateQueries({ queryKey: keys.meeting(payload.meeting_id) });
       }
     });
     const onFinished = events.transcriptionFinished.listen(({ payload }) => {
       queryClient.setQueryData(keys.progress(payload.meeting_id), null); // notifies mounted rows
       const error = payload.error?.code === "cancelled" ? null : payload.error;
       queryClient.setQueryData(keys.error(payload.meeting_id), error);
-      void queryClient.invalidateQueries({ queryKey: keys.meetings(payload.workspace_slug) });
-      void queryClient.invalidateQueries({ queryKey: keys.meeting(payload.workspace_slug, payload.meeting_id) });
-      void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.workspace_slug, payload.meeting_id) });
-      void queryClient.invalidateQueries({ queryKey: ["speakers", payload.workspace_slug, payload.meeting_id] });
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() });
+      void queryClient.invalidateQueries({ queryKey: keys.meeting(payload.meeting_id) });
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.meeting_id) });
+      void queryClient.invalidateQueries({ queryKey: ["speakers", payload.meeting_id] });
     });
     // An older meeting's voices, found in the background (D-094): its lines and voices only.
     const onVoices = events.voicesFound.listen(({ payload }) => {
-      void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.workspace_slug, payload.meeting_id) });
-      void queryClient.invalidateQueries({ queryKey: ["speakers", payload.workspace_slug, payload.meeting_id] });
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(payload.meeting_id) });
+      void queryClient.invalidateQueries({ queryKey: ["speakers", payload.meeting_id] });
     });
     return () => {
       void onProgress.then((stop) => stop());
@@ -158,7 +154,6 @@ export function useTranscriptionSync() {
 }
 
 export interface ImportAudioInput {
-  slug: string;
   path: string;
   title: string;
   language: Language;
@@ -175,13 +170,13 @@ export function useImportAudio() {
   return useMutation({
     mutationFn: (input: ImportAudioInput) =>
       unwrap(commands.importAudio(input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.tagId)),
-    onSuccess: (_, input) => queryClient.invalidateQueries({ queryKey: keys.meetings(input.slug) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.meetings() }),
   });
 }
 
 export function useRetranscribe() {
   return useMutation({
-    mutationFn: ({ meetingId }: { slug: string; meetingId: string }) =>
+    mutationFn: ({ meetingId }: { meetingId: string }) =>
       unwrap(commands.transcribeMeeting(meetingId)),
   });
 }
@@ -202,88 +197,88 @@ export function audioUrl(path: string): string {
 }
 
 /** Corrects one transcript line; the summary's "transcript changed" flag and search follow. */
-export function useUpdateSegment(slug: string, meetingId: string) {
+export function useUpdateSegment(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ seq, text }: { seq: number; text: string }) => unwrap(commands.updateTranscriptSegment(meetingId, seq, text)),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.transcript(slug, meetingId) });
-      void queryClient.invalidateQueries({ queryKey: ["summary", slug, meetingId] });
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(meetingId) });
+      void queryClient.invalidateQueries({ queryKey: ["summary", meetingId] });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
-      void queryClient.invalidateQueries({ queryKey: ["vocabulary", slug] }); // a correction may have taught it
-      void queryClient.invalidateQueries({ queryKey: ["whisper-prompt", slug] });
+      void queryClient.invalidateQueries({ queryKey: ["vocabulary"] }); // a correction may have taught it
+      void queryClient.invalidateQueries({ queryKey: ["whisper-prompt"] });
     },
   });
 }
 
 /** Undoes the vocabulary's correction of one line (back to what Whisper wrote). */
-export function useRestoreSegment(slug: string, meetingId: string) {
+export function useRestoreSegment(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (seq: number) => unwrap(commands.restoreTranscriptSegment(meetingId, seq)),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.transcript(slug, meetingId) });
-      void queryClient.invalidateQueries({ queryKey: ["summary", slug, meetingId] });
+      void queryClient.invalidateQueries({ queryKey: keys.transcript(meetingId) });
+      void queryClient.invalidateQueries({ queryKey: ["summary", meetingId] });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
     },
   });
 }
 
 /** Discussion, or a presentation by one presenter (D-038); the next transcript and summary use it. */
-export function useSetMeetingFormat(slug: string, meetingId: string) {
+export function useSetMeetingFormat(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: { presentation: boolean; presenter: string | null }) =>
       unwrap(commands.setMeetingFormat(meetingId, v.presentation ? "presentation" : "discussion", v.presenter)),
     onSuccess: (meeting) => {
-      queryClient.setQueryData(keys.meeting(slug, meetingId), meeting);
-      void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
+      queryClient.setQueryData(keys.meeting(meetingId), meeting);
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() });
     },
   });
 }
 
-export function useSaveNotes(slug: string, meetingId: string) {
+export function useSaveNotes(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (notes: string) => unwrap(commands.setMeetingNotes(meetingId, notes)),
-    onSuccess: (meeting) => queryClient.setQueryData(keys.meeting(slug, meetingId), meeting),
+    onSuccess: (meeting) => queryClient.setQueryData(keys.meeting(meetingId), meeting),
   });
 }
 
 /** New title; the summary's email subject follows. */
-export function useRenameMeeting(slug: string, meetingId: string) {
+export function useRenameMeeting(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (title: string) => unwrap(commands.renameMeeting(meetingId, title)),
     onSuccess: (meeting) => {
-      queryClient.setQueryData(keys.meeting(slug, meetingId), meeting);
-      void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
-      void queryClient.invalidateQueries({ queryKey: ["summary", slug, meetingId] });
+      queryClient.setQueryData(keys.meeting(meetingId), meeting);
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() });
+      void queryClient.invalidateQueries({ queryKey: ["summary", meetingId] });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
     },
   });
 }
 
 /** Recording to the Trash; transcript, summary and export rows deleted (exported files stay). */
-export function useDeleteMeeting(slug: string, meetingId: string) {
+export function useDeleteMeeting(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(commands.deleteMeeting(meetingId)),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
     },
   });
 }
 
 /** Changes (or clears) a meeting's type; the next minutes export uses its template. */
-export function useSetMeetingType(slug: string, meetingId: string) {
+export function useSetMeetingType(meetingId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (typeId: string | null) => unwrap(commands.setMeetingType(meetingId, typeId)),
     onSuccess: (meeting) => {
-      queryClient.setQueryData(keys.meeting(slug, meetingId), meeting);
-      void queryClient.invalidateQueries({ queryKey: keys.meetings(slug) });
+      queryClient.setQueryData(keys.meeting(meetingId), meeting);
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() });
     },
   });
 }

@@ -1,4 +1,4 @@
-//! Projects (D-054): the projects the owner follows in a workspace, and the Projects expert. After
+//! Projects (D-054): the projects the owner follows in the library, and the Projects expert. After
 //! each summary it reads the active projects and the meeting's summary, links the meeting to the
 //! projects it touched and proposes changes, each with the sentence of the summary it rests on.
 //! Nothing changes until the owner applies one; applied ones are the project's history.
@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use crate::error::AppError;
 use crate::kernel::ai::ollama::{self, Message, Request};
 use crate::kernel::ai::queue::{Lane, Task};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::agents::{self, Agent};
 use crate::modules::feedback::{self, Feedback, Kind, Source};
 use crate::modules::meetings::summarise;
@@ -727,25 +727,25 @@ async fn summary_version(pool: &SqlitePool, meeting_id: &str) -> Result<String> 
 }
 
 /// After a summary: finds the project updates in the background (a free Mac first).
-pub fn follow(app: &AppHandle, slug: &str, meeting_id: &str) {
-    let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
+pub fn follow(app: &AppHandle, meeting_id: &str) {
+    let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = propose(&app, &slug, &meeting_id, false).await {
+        if let Err(err) = propose(&app, &meeting_id, false).await {
             tracing::warn!("projects expert on {meeting_id}: {err:#}");
         }
     });
 }
 
-/// Reads the meeting's summary against the workspace's open projects and stores the changes the
+/// Reads the meeting's summary against the library's open projects and stores the changes the
 /// model proposes that hold up: a project that exists, a field it knows, and evidence found in
 /// the summary. `now`: the owner asked (no wait for a free Mac). Returns how many it proposed.
-pub async fn propose(app: &AppHandle, slug: &str, meeting_id: &str, now: bool) -> Result<u32> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
+pub async fn propose(app: &AppHandle, meeting_id: &str, now: bool) -> Result<u32> {
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
     if !crate::modules::switches::enabled(&pool).await?.projects {
-        return Ok(0); // the module is off in this workspace (D-059)
+        return Ok(0); // the module is off (D-059)
     }
-    let folder = hub.workspace(slug).await?.folder_path;
+    let folder = hub.folder();
     let open: Vec<Project> = list(&pool)
         .await?
         .into_iter()
@@ -761,8 +761,7 @@ pub async fn propose(app: &AppHandle, slug: &str, meeting_id: &str, now: bool) -
     }
     let task = Task::meeting(
         format!("Finding project updates in “{}”", meeting.title),
-        slug,
-        meeting_id,
+                meeting_id,
     );
     // The owner's Find project updates is their job (Foreground); after a summary it waits for a
     // free Mac (Background, D-050).
@@ -959,7 +958,7 @@ async fn sides(pool: &SqlitePool, open: &[Project]) -> Result<std::collections::
     Ok(out)
 }
 
-/// Work items listed in the prompt for a project, and for the whole workspace, at most.
+/// Work items listed in the prompt for a project, and for all projects, at most.
 const LISTED_ITEMS: usize = 40;
 const LISTED_IN_ALL: usize = 150;
 
@@ -1197,7 +1196,7 @@ fn listed<'a>(side: &'a Side, key: &serde_json::Value) -> Option<&'a crate::modu
 }
 
 /// A new work item, if it holds up: a title not already an open item's, evidence from the summary;
-/// its assignee by a name the workspace knows ("me" the owner), real dates (a start after the due
+/// its assignee by a name the library knows ("me" the owner), real dates (a start after the due
 /// date left out), a priority, labels and a parent the project has, the cycle running (D-085).
 fn check_item(w: &RawPlane, side: &Side, people: &[Person], said: &str) -> Option<Proposed> {
     let title = said_text(&w.title)?;
@@ -1511,9 +1510,9 @@ mod tests {
         use crate::modules::pm::{self, comments, cycles, items, settings, Features, NewPmProject, Network};
         let root = std::env::temp_dir().join(format!("newdawn-projects-plane-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let features = Features { cycles: true, ..Features::default() };
             let p = pm::create(&pool, NewPmProject { name: "Block B defects repair".into(), identifier: "BLB".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features }).await.unwrap();
             let sent = items::create(&pool, items::ItemInput { project_id: p.id.clone(), name: "Send the defect list to the contractor".into(), ..items::ItemInput::default() }, "me").await.unwrap();
@@ -1583,7 +1582,7 @@ mod tests {
             // A comment still waiting about the item goes with it; what was applied stays, unlinked.
             let more = Proposed { field: UpdateField::Comment, value: "Another word".into(), due: None, evidence: got[2].evidence.clone(), item_id: got[2].item_id.clone(), work: None };
             store(&pool, &p.id, None, None, &more, "test").await.unwrap();
-            items::delete(&pool, &hub.workspace("test").await.unwrap().folder_path, &sent.id, "me").await.unwrap();
+            items::delete(&pool, &hub.folder(), &sent.id, "me").await.unwrap();
             let d = dossier(&pool, &p.id).await.unwrap();
             assert!(d.waiting.is_empty(), "the waiting comment about it went");
             assert_eq!(d.history.iter().filter(|u| u.field != UpdateField::WorkItem && u.item_id.is_none()).count(), 2, "its applied state and comment stay, unlinked");

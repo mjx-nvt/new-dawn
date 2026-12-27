@@ -1,22 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { openSettings } from "../../kernel/bridge/settings";
 import { useCollectCommitments, useDismissedCommitments, usePeopleCards, useUnlinkedCommitments, useWaitingCommitments, type PersonCard } from "../../kernel/bridge/crm";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { formatWhen } from "../meetings/format";
 import Commitments from "./Commitments";
 import styles from "./People.module.css";
 
 /** People (D-055): the commitments others made in your meetings, waiting for you to confirm, then
  *  everyone you meet — by organisation, with when you last met them. Names and spellings are
- *  managed in Workspace → People. */
+ *  managed in Settings → People. */
 export default function PeoplePage({ embedded = false }: { embedded?: boolean }) {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const cards = usePeopleCards(slug);
-  const waiting = useWaitingCommitments(slug);
-  const collect = useCollectCommitments(slug);
-  const others = useUnlinkedCommitments(slug);
-  const dismissed = useDismissedCommitments(slug);
+  const cards = usePeopleCards();
+  const waiting = useWaitingCommitments();
+  const collect = useCollectCommitments();
+  const others = useUnlinkedCommitments();
+  const dismissed = useDismissedCommitments();
   const groups = byOrganisation(cards.data ?? []);
 
   return (
@@ -47,7 +44,7 @@ export default function PeoplePage({ embedded = false }: { embedded?: boolean })
             {(waiting.error ?? collect.error)?.message}
           </p>
         )}
-        <Commitments slug={slug} items={waiting.data ?? []} showWho empty="Not yet captured — after each summary, others' action items show here" />
+        <Commitments items={waiting.data ?? []} showWho empty="Not yet captured — after each summary, others' action items show here" />
       </section>
 
       <section className="section">
@@ -82,13 +79,13 @@ export default function PeoplePage({ embedded = false }: { embedded?: boolean })
       <section className="section">
         <h2 className="sectionTitle">Others</h2>
         <p className="sectionSubtitle">Confirmed commitments of organisations and people not in the people memory</p>
-        <Commitments slug={slug} items={others.data ?? []} showWho empty="Not yet captured" />
+        <Commitments items={others.data ?? []} showWho empty="Not yet captured" />
       </section>
 
       <section className="section">
         <h2 className="sectionTitle">Dismissed</h2>
         <p className="sectionSubtitle">Set aside as not commitments — Undo brings one back to waiting</p>
-        <Commitments slug={slug} items={dismissed.data ?? []} showWho empty="Not yet captured" />
+        <Commitments items={dismissed.data ?? []} showWho empty="Not yet captured" />
       </section>
     </div>
   );

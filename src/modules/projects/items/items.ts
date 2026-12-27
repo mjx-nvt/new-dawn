@@ -295,8 +295,8 @@ export function asPrompt(item: PmItem, labels: PmLabel[], who: (w: string) => st
 }
 
 /** "You" or a person's name; an agent by its own name; the project automations as Automation. */
-export function useWho(slug: string) {
-  const people = usePeople(slug).data ?? [];
+export function useWho() {
+  const people = usePeople().data ?? [];
   return (w: string) => (w === "automation" ? "Automation" : w === "me" || w.length > 30 || people.some((p) => p.id === w) ? whoName(w, people) : w);
 }
 

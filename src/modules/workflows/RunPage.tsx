@@ -41,10 +41,10 @@ export function runStatusLabel(status: string): string {
 /** A run's page (D-068): the facts, the error, the steps with their outputs — done, waiting,
  *  failed, or still to come — a form the run waits for, Retry and Cancel. */
 export default function RunBody({ ctx }: { ctx: WidgetContext }) {
-  const { slug, record } = ctx;
+  const { record } = ctx;
   const id = recordId(record);
-  const run = useWorkflowRun(slug, id);
-  const act = useRunAction(slug, id);
+  const run = useWorkflowRun(id);
+  const act = useRunAction(id);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [mailTrouble, setMailTrouble] = useState<string | null>(null);
   const r = run.data;

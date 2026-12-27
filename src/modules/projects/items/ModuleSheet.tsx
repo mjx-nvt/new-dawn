@@ -6,8 +6,8 @@ import styles from "./Items.module.css";
 
 /** A new module, or a module's edits (D-079): a name, a description, its status, both dates or
  *  either, a lead and members. */
-export default function ModuleSheet({ slug, projectId, module: m, onClose }: { slug: string; projectId: string; module?: PmModule; onClose: () => void }) {
-  const mutations = useModuleMutations(slug);
+export default function ModuleSheet({ projectId, module: m, onClose }: { projectId: string; module?: PmModule; onClose: () => void }) {
+  const mutations = useModuleMutations();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(m?.name ?? "");
   const [description, setDescription] = useState(m?.description ?? "");
@@ -76,12 +76,12 @@ export default function ModuleSheet({ slug, projectId, module: m, onClose }: { s
           </label>
           <label className={styles.date}>
             <span className="fieldLabel">Lead</span>
-            <PersonPick slug={slug} label="Lead" value={lead || null} onChange={setLead} />
+            <PersonPick label="Lead" value={lead || null} onChange={setLead} />
           </label>
         </div>
         <div className="field">
           <span className="fieldLabel">Members</span>
-          <PeoplePick slug={slug} label="Members" value={members} onChange={setMembers} />
+          <PeoplePick label="Members" value={members} onChange={setMembers} />
         </div>
         {error && (
           <p className="formError" role="alert">

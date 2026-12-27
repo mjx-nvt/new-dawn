@@ -2,23 +2,23 @@ use tauri::{AppHandle, State};
 use tauri_specta::Event;
 
 use crate::error::AppError;
-use crate::events::{FormatsChanged, notify_workspaces_changed};
+use crate::events::{FormatsChanged, notify_profile_changed};
 use crate::kernel::formats::{self, Formats};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile::{self, Profile, ProfilePatch};
 use crate::modules::owner_voice::{self, OwnerVoice, VoiceLang};
 
 /// The owner's formats: time zone, date, time, number, week start (D-072).
 #[tauri::command]
 #[specta::specta]
-pub async fn get_formats(hub: State<'_, WorkspaceHub>) -> Result<Formats, AppError> {
+pub async fn get_formats(hub: State<'_, Hub>) -> Result<Formats, AppError> {
     Ok(formats::get(&hub).await?)
 }
 
 /// Saves the formats; every window redraws its dates and numbers (`FormatsChanged`).
 #[tauri::command]
 #[specta::specta]
-pub async fn set_formats(app: AppHandle, hub: State<'_, WorkspaceHub>, formats: Formats) -> Result<Formats, AppError> {
+pub async fn set_formats(app: AppHandle, hub: State<'_, Hub>, formats: Formats) -> Result<Formats, AppError> {
     let saved = formats::set(&hub, formats).await?;
     let _ = FormatsChanged { formats: saved.clone() }.emit(&app);
     Ok(saved)
@@ -26,21 +26,21 @@ pub async fn set_formats(app: AppHandle, hub: State<'_, WorkspaceHub>, formats: 
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_profile(hub: State<'_, WorkspaceHub>) -> Result<Profile, AppError> {
+pub async fn get_profile(hub: State<'_, Hub>) -> Result<Profile, AppError> {
     Ok(profile::get(&hub).await?)
 }
 
-/// Saves the profile; the main window refreshes through `WorkspacesChanged` (the owner shows
-/// in every workspace).
+/// Saves the profile; the main window refreshes through `ProfileChanged` (the owner shows
+/// in the library).
 #[tauri::command]
 #[specta::specta]
 pub async fn set_profile(
     app: AppHandle,
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     patch: ProfilePatch,
 ) -> Result<Profile, AppError> {
     let saved = profile::set(&hub, patch).await?;
-    notify_workspaces_changed(&app);
+    notify_profile_changed(&app);
     Ok(saved)
 }
 

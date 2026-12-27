@@ -31,29 +31,29 @@ const route = getRouteApi("/shell/projects/$projectId");
  *  comes from the project's display, remembered with every change (with the properties shown,
  *  sub-items and empty groups, the calendar's span, the timeline's zoom, the folded columns). A
  *  row, card or bar opens its peek. `N` or `I` makes a work item. */
-export default function WorkItems({ slug, project }: { slug: string; project: PmProject }) {
+export default function WorkItems({ project }: { project: PmProject }) {
   const search = route.useSearch();
   const navigate = useNavigate();
   // A view open (D-077): its filters and display are the working ones until Save view; the
   // filters the URL holds (`f`) are changes to them, or the tab's own without a view.
-  const viewsQuery = usePmViews(slug, project.id);
+  const viewsQuery = usePmViews(project.id);
   const view = search.view ? viewsQuery.data?.find((v) => v.id === search.view) : undefined;
-  const viewMuts = useViewMutations(slug);
+  const viewMuts = useViewMutations();
   const rules: PmRule[] = readRules(search.f) ?? view?.rules ?? [];
   // Not before an open view is read: its filters, not every item.
-  const items = usePmQuery(slug, project.id, rules, !search.view || viewsQuery.isFetched);
+  const items = usePmQuery(project.id, rules, !search.view || viewsQuery.isFetched);
   const [saving, setSaving] = useState(false);
   const [exported, setExported] = useState<string | null>(null);
-  const states = usePmStates(slug, project.id).data ?? [];
-  const labels = usePmLabels(slug, project.id).data ?? [];
-  const cycles = usePmCycles(slug, project.id).data ?? [];
-  const modules = usePmModules(slug, project.id).data ?? [];
+  const states = usePmStates(project.id).data ?? [];
+  const labels = usePmLabels(project.id).data ?? [];
+  const cycles = usePmCycles(project.id).data ?? [];
+  const modules = usePmModules(project.id).data ?? [];
   // Cycles and modules only where the project has them on.
   const on = (key: string) => (key !== "cycle" || project.features.cycles) && (!["module", "modules"].includes(key) || project.features.modules);
-  const people = usePeople(slug).data ?? [];
-  const update = useUpdatePmItem(slug);
-  const stored = usePmDisplay(slug, project.id);
-  const keep = useSetPmDisplay(slug, project.id);
+  const people = usePeople().data ?? [];
+  const update = useUpdatePmItem();
+  const stored = usePmDisplay(project.id);
+  const keep = useSetPmDisplay(project.id);
   // The open view's working copy, tied to that view as saved (a new view, or the view saved again,
   // starts from what it keeps).
   const [working, setWorking] = useState<{ key: string; d: PmDisplay } | null>(null);
@@ -135,11 +135,11 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
   };
 
   const create = (preset: Partial<ItemInput>) => setCreating(preset);
-  const layoutProps = { slug, project, items: visible, labels, states, cycles, modules, display, has, who, onPeek: peek, onCreate: create };
+  const layoutProps = { project, items: visible, labels, states, cycles, modules, display, has, who, onPeek: peek, onCreate: create };
 
   return (
     <section className={styles.list} aria-label="Work items">
-      <MeetingProposals slug={slug} projectId={project.id} readOnly={ro} />
+      <MeetingProposals projectId={project.id} readOnly={ro} />
       <div className={styles.toolbar}>
         <div className="segmented" role="tablist" aria-label="Layout">
           {LAYOUTS.map((l) => (
@@ -148,7 +148,7 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
             </button>
           ))}
         </div>
-        <FilterBar slug={slug} projectId={project.id} cycles={project.features.cycles} modules={project.features.modules} rules={rules} onChange={filter} only="add" />
+        <FilterBar projectId={project.id} cycles={project.features.cycles} modules={project.features.modules} rules={rules} onChange={filter} only="add" />
         <details className={styles.display}>
           <summary className="btn btnGhost btnCompact">Display</summary>
           <div className={`glass ${styles.displayPanel}`}>
@@ -222,7 +222,7 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
               label: `Export as ${format.toUpperCase()}…`,
               separator: n === 0 && !view,
               onSelect: () =>
-                void exportPmItems(slug, project.id, rules, format, `${project.identifier} work items`).then(
+                void exportPmItems(project.id, rules, format, `${project.identifier} work items`).then(
                   (r) => setExported(r ? `${r.row_count} work item${r.row_count === 1 ? "" : "s"} saved as ${r.file_path}` : null),
                   (e: Error) => setExported(`Couldn't export them: ${e.message}`),
                 ),
@@ -260,7 +260,7 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
           </button>
         </div>
       )}
-      {rules.length > 0 && <FilterBar slug={slug} projectId={project.id} cycles={project.features.cycles} modules={project.features.modules} rules={rules} onChange={filter} only="chips" />}
+      {rules.length > 0 && <FilterBar projectId={project.id} cycles={project.features.cycles} modules={project.features.modules} rules={rules} onChange={filter} only="chips" />}
       {exported && <p className="fieldHint">{exported}</p>}
       {(items.error ?? update.error ?? keep.error ?? viewMuts.update.error) && (
         <p className="formError" role="alert">
@@ -327,7 +327,7 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
                 <span className="ghostText">{all.length ? "Nothing here" : "No work items yet — press N, or type one below"}</span>
               </div>
             )}
-            {!ro && !g.closed && <QuickAdd slug={slug} projectId={project.id} label={g.label} value={g.value} />}
+            {!ro && !g.closed && <QuickAdd projectId={project.id} label={g.label} value={g.value} />}
           </div>
         ))}
       {ready &&
@@ -338,11 +338,10 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
             {n === 0 && <span className="ghostText">{items.isError ? "Couldn't be read" : items.data ? "No work items to show — Display hides sub-work items and empty groups" : "Reading…"}</span>}
           </div>
         ))}
-      {chosen.length > 0 && (layout === "list" || layout === "table") && <BulkBar slug={slug} project={project} ids={chosen} onClear={() => setSelected([])} />}
-      {creating && <CreateItem slug={slug} projectId={project.id} preset={creating} onClose={() => setCreating(null)} />}
+      {chosen.length > 0 && (layout === "list" || layout === "table") && <BulkBar project={project} ids={chosen} onClear={() => setSelected([])} />}
+      {creating && <CreateItem projectId={project.id} preset={creating} onClose={() => setCreating(null)} />}
       {saving && (
         <ViewSheet
-          slug={slug}
           projectId={project.id}
           rules={rules}
           display={{ ...display, layout, group, sub_group: sub, order }}
@@ -355,7 +354,6 @@ export default function WorkItems({ slug, project }: { slug: string; project: Pm
       )}
       {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((m) => m === search.mode) ?? "side"}
           tab={search.activity}

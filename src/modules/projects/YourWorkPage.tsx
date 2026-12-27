@@ -2,7 +2,6 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { usePmMyActivity } from "../../kernel/bridge/pmHome";
 import type { PmItem } from "../../kernel/bridge/pmItems";
 import { usePmQuery, type PmRule } from "../../kernel/bridge/pmViews";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { PieChart } from "../../kernel/charts/Charts";
 import { formatDateTime } from "../../kernel/format/format";
 import ItemPeek, { type PeekMode } from "./items/ItemPeek";
@@ -52,13 +51,11 @@ function Bars({ title, rows }: { title: string; rows: { key: string; label: stri
 export default function YourWorkPage() {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const who = useWho(slug ?? "");
+  const who = useWho();
   const tab = TABS.find((t) => t.key === search.ytab) ?? TABS[0];
-  const lists = { assigned: usePmQuery(slug, null, [TABS[0].rule]), created: usePmQuery(slug, null, [TABS[1].rule]), subscribed: usePmQuery(slug, null, [TABS[2].rule]) };
+  const lists = { assigned: usePmQuery(null, [TABS[0].rule]), created: usePmQuery(null, [TABS[1].rule]), subscribed: usePmQuery(null, [TABS[2].rule]) };
   const items: PmItem[] = lists[tab.key].data ?? [];
-  const activityQuery = usePmMyActivity(slug);
+  const activityQuery = usePmMyActivity();
   const activity = activityQuery.data ?? [];
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/your-work", search: { ...search, ...patch }, replace: true });
   const byGroup = GROUPS.map((g) => ({ key: g.key, label: g.label, n: items.filter((i) => i.state_group === g.key).length }));
@@ -119,9 +116,8 @@ export default function YourWorkPage() {
             ))}
         </aside>
       </div>
-      {slug && search.peek && (
+      {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((x) => x === search.mode) ?? "side"}
           tab={search.activity}

@@ -31,7 +31,7 @@ export const commands = {
 	setAiPolicy: (policy: AiPolicy) => typedError<null, AppError>(__TAURI_INVOKE("set_ai_policy", { policy })),
 	/**  Run now for a catch-up job held back by the Mac's state (the AI activity list). */
 	runAiJobNow: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("run_ai_job_now", { id })),
-	/**  The model checks of a workspace, newest first (D-050). */
+	/**  The model checks of the library, newest first (D-050). */
 	listModelChecks: () => typedError<ModelCheck_Serialize[], AppError>(__TAURI_INVOKE("list_model_checks")),
 	/**  Tries `candidate` (a Whisper catalogue id or an Ollama model) on the reference meetings. */
 	startModelCheck: (kind: CheckKind, candidate: string) => typedError<ModelCheck_Serialize, AppError>(__TAURI_INVOKE("start_model_check", { kind, candidate })),
@@ -42,7 +42,7 @@ export const commands = {
 	/**  Marks a meeting as a reference for the model check, or not. */
 	setMeetingReference: (meetingId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_reference", { meetingId, on })),
 	listMeetingTypes: () => typedError<MeetingTypeSummary[], AppError>(__TAURI_INVOKE("list_meeting_types")),
-	/**  Title, transcript and summary search in one workspace (FTS5). */
+	/**  Title, transcript and summary search in the library (FTS5). */
 	searchMeetings: (query: string) => typedError<MeetingHit_Serialize[], AppError>(__TAURI_INVOKE("search_meetings", { query })),
 	/**  Search by meaning (D-053): the meetings closest to `query`, whatever words they used. */
 	searchByMeaning: (query: string) => typedError<MeaningSearch_Serialize, AppError>(__TAURI_INVOKE("search_by_meaning", { query })),
@@ -100,23 +100,16 @@ export const commands = {
 	deleteMeetingType: (id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("delete_meeting_type", { id })),
 	/**  Changes (or clears) a meeting's type. */
 	setMeetingType: (meetingId: string, typeId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_type", { meetingId, typeId })),
-	getBrand: () => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("get_brand")),
-	updateBrand: (patch: BrandPatch_Deserialize) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("update_brand", { patch })),
-	/**  A picked SVG/PNG becomes the logo (`on_dark`: the variant for dark backgrounds); `None` clears. */
-	setBrandLogo: (path: string | null, onDark: boolean) => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("set_brand_logo", { path, onDark })),
-	resetBrand: () => typedError<BrandView_Serialize, AppError>(__TAURI_INVOKE("reset_brand")),
-	/**  The English slogan in Vietnamese, by the Translation agent (the UI saves it). */
-	translateSlogan: (text: string) => typedError<string, AppError>(__TAURI_INVOKE("translate_slogan", { text })),
 	getStorageReport: () => typedError<StorageReport, AppError>(__TAURI_INVOKE("get_storage_report")),
 	/**  0 keeps recordings forever. */
 	setRetentionDays: (days: number) => typedError<null, AppError>(__TAURI_INVOKE("set_retention_days", { days })),
-	/**  Compresses every original recording in the workspace; returns how many. */
+	/**  Compresses every original recording in the library; returns how many. */
 	compressRecordings: () => typedError<number, AppError>(__TAURI_INVOKE("compress_recordings")),
 	/**  Trashes recordings of summarised meetings older than `days`; returns how many. */
 	trashOldRecordings: (days: number) => typedError<number, AppError>(__TAURI_INVOKE("trash_old_recordings", { days })),
 	/**  Saves corrected attendees; `remember` teaches the people memory (D-028). */
 	updateAttendees: (meetingId: string, attendees: AttendeeEdit_Deserialize[], remember: boolean) => typedError<SummaryView_Serialize, AppError>(__TAURI_INVOKE("update_attendees", { meetingId, attendees, remember })),
-	/**  The workspace's tasks: today (overdue included), upcoming, no date, completed. */
+	/**  The tasks: today (overdue included), upcoming, no date, completed. */
 	listTasks: () => typedError<TaskList_Serialize, AppError>(__TAURI_INVOKE("list_tasks")),
 	/**  A task typed in Tasks (no date). */
 	addTask: (title: string) => typedError<TaskView_Serialize, AppError>(__TAURI_INVOKE("add_task", { title })),
@@ -132,7 +125,7 @@ export const commands = {
 	/**  Open tasks due today or earlier: the sidebar badge. */
 	openTaskCount: () => typedError<number, AppError>(__TAURI_INVOKE("open_task_count")),
 	listAgents: () => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("list_agents")),
-	/**  Saves the workspace's own guide for an agent; empty text restores the default. */
+	/**  Saves the library's own guide for an agent; empty text restores the default. */
 	setAgentGuide: (agent: Agent, text: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("set_agent_guide", { agent, text })),
 	resetAgentGuide: (agent: Agent) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("reset_agent_guide", { agent })),
 	/**  Chooses the model an agent runs on (None = the app's selected model). */
@@ -148,7 +141,7 @@ export const commands = {
 	dismissLesson: (id: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("dismiss_lesson", { id })),
 	/**  Stops using a line approved from "What I learned"; it isn't proposed again. */
 	forgetLearned: (agent: Agent, line: string) => typedError<AgentGuide_Serialize[], AppError>(__TAURI_INVOKE("forget_learned", { agent, line })),
-	/**  The workspace's projects: active first, then on hold, then done. */
+	/**  The projects: active first, then on hold, then done. */
 	listProjects: () => typedError<Project_Serialize[], AppError>(__TAURI_INVOKE("list_projects")),
 	/**  A project's page: the project, the updates waiting, its history and meetings. */
 	getProject: (id: string) => typedError<ProjectDossier_Serialize, AppError>(__TAURI_INVOKE("get_project", { id })),
@@ -213,7 +206,7 @@ export const commands = {
 	listPmRelations: (itemId: string) => typedError<PmRelation[], AppError>(__TAURI_INVOKE("list_pm_relations", { itemId })),
 	addPmRelation: (itemId: string, kind: PmRelationKind, otherId: string) => typedError<PmRelation, AppError>(__TAURI_INVOKE("add_pm_relation", { itemId, kind, otherId })),
 	removePmRelation: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_pm_relation", { id })),
-	/**  Work items to relate to, from every project of the workspace. */
+	/**  Work items to relate to, from every project of the library. */
 	searchPmItems: (query: string, except: string | null, projectId: string | null) => typedError<PmItemRef[], AppError>(__TAURI_INVOKE("search_pm_items", { query, except, projectId })),
 	listPmLinks: (itemId: string) => typedError<PmLink[], AppError>(__TAURI_INVOKE("list_pm_links", { itemId })),
 	addPmLink: (itemId: string, url: string, title: string) => typedError<PmLink, AppError>(__TAURI_INVOKE("add_pm_link", { itemId, url, title })),
@@ -240,9 +233,9 @@ export const commands = {
 	setPmPrefs: (prefs: PmPrefs) => typedError<PmPrefs, AppError>(__TAURI_INVOKE("set_pm_prefs", { prefs })),
 	getPmDisplay: (projectId: string) => typedError<PmDisplay, AppError>(__TAURI_INVOKE("get_pm_display", { projectId })),
 	setPmDisplay: (projectId: string, display: PmDisplay) => typedError<PmDisplay, AppError>(__TAURI_INVOKE("set_pm_display", { projectId, display })),
-	/**  Work items as the filters say — a project's, or the workspace's open projects' (none). */
+	/**  Work items as the filters say — a project's, or the library's open projects' (none). */
 	queryPmItems: (projectId: string | null, rules: PmRule[]) => typedError<PmItem_Serialize[], AppError>(__TAURI_INVOKE("query_pm_items", { projectId, rules })),
-	/**  A project's views, or the workspace's (none). */
+	/**  A project's views, or the library's (none). */
 	listPmViews: (projectId: string | null) => typedError<PmView_Serialize[], AppError>(__TAURI_INVOKE("list_pm_views", { projectId })),
 	createPmView: (input: PmViewInput_Deserialize) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("create_pm_view", { input })),
 	updatePmView: (id: string, patch: PmViewPatch_Deserialize) => typedError<PmView_Serialize, AppError>(__TAURI_INVOKE("update_pm_view", { id, patch })),
@@ -382,16 +375,16 @@ export const commands = {
 	calendarEvents: (object: string, id: string) => typedError<CalendarEvent_Serialize[], AppError>(__TAURI_INVOKE("calendar_events", { object, id })),
 	/**  Whether Mail is running (the Accounts pane's status). */
 	mailRunning: () => typedError<boolean, AppError>(__TAURI_INVOKE("mail_running")),
-	/**  What needs the owner today, across every open workspace (D-057). */
+	/**  What needs the owner today, in the library (D-057). */
 	cockpitToday: () => typedError<Today_Serialize, AppError>(__TAURI_INVOKE("cockpit_today")),
-	/**  Which modules the workspace has on — Projects, CRM (D-059). */
+	/**  Which modules the library has on — Projects, CRM (D-059). */
 	getModules: () => typedError<Modules, AppError>(__TAURI_INVOKE("get_modules")),
 	/**
-	 *  Turns the workspace's modules on or off. Off hides the module and pauses its agents; its data
+	 *  Turns the library's modules on or off. Off hides the module and pauses its agents; its data
 	 *  stays.
 	 */
 	setModules: (modules: Modules) => typedError<Modules, AppError>(__TAURI_INVOKE("set_modules", { modules })),
-	/**  Every object of the workspace's CRM, system ones included (D-060). */
+	/**  Every object of the library's CRM, system ones included (D-060). */
 	listObjects: () => typedError<ObjectMeta_Serialize[], AppError>(__TAURI_INVOKE("list_objects")),
 	/**  An object with its fields, by singular name, plural name or id. */
 	getObject: (object: string) => typedError<ObjectDef_Serialize, AppError>(__TAURI_INVOKE("get_object", { object })),
@@ -448,7 +441,7 @@ export const commands = {
 	updateField: (object: string, id: string, patch: FieldPatch_Deserialize) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("update_field", { object, id, patch })),
 	setFieldActive: (object: string, id: string, active: boolean) => typedError<FieldMeta_Serialize, AppError>(__TAURI_INVOKE("set_field_active", { object, id, active })),
 	deleteField: (object: string, id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_field", { object, id })),
-	/**  Copies a file into the workspace and attaches it to the record. */
+	/**  Copies a file into the library and attaches it to the record. */
 	addAttachment: (object: string, id: string, path: string) => typedError<Json, AppError>(__TAURI_INVOKE("add_attachment", { object, id, path })),
 	/**  A picture pasted or dropped into the editor, as bytes. */
 	addAttachmentBytes: (object: string, id: string, name: string, bytes: number[]) => typedError<Json, AppError>(__TAURI_INVOKE("add_attachment_bytes", { object, id, name, bytes })),
@@ -465,7 +458,7 @@ export const commands = {
 	createFavoriteFolder: (name: string) => typedError<FavoriteFolder, AppError>(__TAURI_INVOKE("create_favorite_folder", { name })),
 	renameFavoriteFolder: (id: string, name: string) => typedError<null, AppError>(__TAURI_INVOKE("rename_favorite_folder", { id, name })),
 	deleteFavoriteFolder: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_favorite_folder", { id })),
-	/**  The Workspace section: every record object's place, hidden ones included. */
+	/**  The data section: every record object's place, hidden ones included. */
 	listNavigation: () => typedError<NavItem[], AppError>(__TAURI_INVOKE("list_navigation")),
 	setNavigation: (items: NavItemInput_Deserialize[]) => typedError<null, AppError>(__TAURI_INVOKE("set_navigation", { items })),
 	/**  Every view of every record object, for ⌘K. */
@@ -525,7 +518,7 @@ export const commands = {
 	/**  A new key (a Twenty key, or a Plane token with its description): shown this once. */
 	createApiKey: (name: string, description: string, expiresDays: number | null) => typedError<NewApiKey_Serialize, AppError>(__TAURI_INVOKE("create_api_key", { name, description, expiresDays })),
 	revokeApiKey: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("revoke_api_key", { id })),
-	/**  Twenty's webhooks (Workspace → CRM) or Plane's (Workspace → Projects). */
+	/**  Twenty's webhooks (CRM settings) or Plane's (Projects settings). */
 	listWebhooks: (format: HookFormat) => typedError<Webhook[], AppError>(__TAURI_INVOKE("list_webhooks", { format })),
 	saveWebhook: (input: WebhookInput_Deserialize) => typedError<Webhook, AppError>(__TAURI_INVOKE("save_webhook", { input })),
 	/**  A new secret for a webhook (Plane's "Re-generate key"): the old one stops at once. */
@@ -595,8 +588,8 @@ export const commands = {
 	setOnboardingDone: (done: boolean) => typedError<null, AppError>(__TAURI_INVOKE("set_onboarding_done", { done })),
 	getProfile: () => typedError<Profile, AppError>(__TAURI_INVOKE("get_profile")),
 	/**
-	 *  Saves the profile; the main window refreshes through `WorkspacesChanged` (the owner shows
-	 *  in every workspace).
+	 *  Saves the profile; the main window refreshes through `ProfileChanged` (the owner shows
+	 *  in the library).
 	 */
 	setProfile: (patch: ProfilePatch_Deserialize) => typedError<Profile, AppError>(__TAURI_INVOKE("set_profile", { patch })),
 	/**  The owner's formats: time zone, date, time, number, week start (D-072). */
@@ -675,22 +668,15 @@ export const commands = {
 	getWaveform: (meetingId: string) => typedError<Waveform, AppError>(__TAURI_INVOKE("get_waveform", { meetingId })),
 	/**  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary. */
 	setMeetingFormat: (meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { meetingId, format, presenter })),
-	/**  Copies the audio into the workspace, creates the meeting and starts transcription. */
+	/**  Copies the audio into the library, creates the meeting and starts transcription. */
 	importAudio: (path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, tagId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { path, title, language, meetingTypeId, presentation, presenter, tagId })),
 	/**  Re-runs transcription (after a failure or cancel, or to retry with another model). */
 	transcribeMeeting: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("transcribe_meeting", { meetingId })),
 	cancelTranscription: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_transcription", { meetingId })),
-	listWorkspaces: () => typedError<Workspace_Serialize[], AppError>(__TAURI_INVOKE("list_workspaces")),
-	getCurrentWorkspace: () => typedError<Workspace_Serialize | null, AppError>(__TAURI_INVOKE("get_current_workspace")),
-	setCurrentWorkspace: (slug: string) => typedError<Workspace_Serialize, AppError>(__TAURI_INVOKE("set_current_workspace", { slug })),
-	createWorkspace: (name: string, slug: string) => typedError<Workspace_Serialize, AppError>(__TAURI_INVOKE("create_workspace", { name, slug })),
-	updateWorkspace: (slug: string, patch: WorkspacePatch_Deserialize) => typedError<Workspace_Serialize, AppError>(__TAURI_INVOKE("update_workspace", { slug, patch })),
-	deleteWorkspace: (slug: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_workspace", { slug })),
 };
 
 /** Events */
 export const events = {
-	brandChanged: makeEvent<BrandChanged, BrandChanged>("brand-changed"),
 	formatsChanged: makeEvent<FormatsChanged_Serialize, FormatsChanged_Deserialize>("formats-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	modelDownloadFinished: makeEvent<ModelDownloadFinished_Serialize, ModelDownloadFinished_Deserialize>("model-download-finished"),
@@ -698,6 +684,7 @@ export const events = {
 	ollamaPullFinished: makeEvent<OllamaPullFinished_Serialize, OllamaPullFinished_Deserialize>("ollama-pull-finished"),
 	ollamaPullProgress: makeEvent<OllamaPullProgress, OllamaPullProgress>("ollama-pull-progress"),
 	openSettingsTab: makeEvent<OpenSettingsTab, OpenSettingsTab>("open-settings-tab"),
+	profileChanged: makeEvent<ProfileChanged, ProfileChanged>("profile-changed"),
 	recorderLevel: makeEvent<RecorderLevel, RecorderLevel>("recorder-level"),
 	recorderStatusChanged: makeEvent<RecorderStatusChanged_Serialize, RecorderStatusChanged_Deserialize>("recorder-status-changed"),
 	summaryFinished: makeEvent<SummaryFinished_Serialize, SummaryFinished_Deserialize>("summary-finished"),
@@ -706,7 +693,6 @@ export const events = {
 	transcriptionProgress: makeEvent<TranscriptionProgress, TranscriptionProgress>("transcription-progress"),
 	upgradeProgress: makeEvent<UpgradeProgress, UpgradeProgress>("upgrade-progress"),
 	voicesFound: makeEvent<VoicesFound, VoicesFound>("voices-found"),
-	workspacesChanged: makeEvent<WorkspacesChanged, WorkspacesChanged>("workspaces-changed"),
 };
 
 /* Types */
@@ -766,7 +752,7 @@ export type AgentGuide_Deserialize = {
 	label: string,
 	description: string,
 	guide: string,
-	/**  The workspace has its own text (else the bundled default is shown). */
+	/**  The library has its own text (else the bundled default is shown). */
 	customised: boolean,
 	last_run?: AgentRun_Deserialize | null,
 	/**  The model this agent uses (None = the app's selected model). */
@@ -789,7 +775,7 @@ export type AgentGuide_Serialize = {
 	label: string,
 	description: string,
 	guide: string,
-	/**  The workspace has its own text (else the bundled default is shown). */
+	/**  The library has its own text (else the bundled default is shown). */
 	customised: boolean,
 	last_run: AgentRun_Serialize | null,
 	/**  The model this agent uses (None = the app's selected model). */
@@ -1121,11 +1107,6 @@ export type Blocked = {
 
 export type Brand = Brand_Serialize | Brand_Deserialize;
 
-/**  A workspace's brand pack changed (colours, logo, reset): every window re-applies it. */
-export type BrandChanged = {
-	slug: string,
-};
-
 export type BrandEdit = BrandEdit_Serialize | BrandEdit_Deserialize;
 
 export type BrandEdit_Deserialize = {
@@ -1138,60 +1119,6 @@ export type BrandEdit_Serialize = {
 	name: string | null,
 	organisation: string | null,
 	tokens: BrandTokens_Serialize | null,
-};
-
-/**
- *  Fields the Brand screen can change (each `None` = leave as is; `Some("")` clears an
- *  optional colour or text).
- */
-export type BrandPatch = BrandPatch_Serialize | BrandPatch_Deserialize;
-
-/**
- *  Fields the Brand screen can change (each `None` = leave as is; `Some("")` clears an
- *  optional colour or text).
- */
-export type BrandPatch_Deserialize = {
-	primary?: string | null,
-	secondary?: string | null,
-	accent?: string | null,
-	text?: string | null,
-	canvas?: string | null,
-	positive?: string | null,
-	warning?: string | null,
-	negative?: string | null,
-	/**  sharp | soft | round */
-	radius_preset?: string | null,
-	button_shape?: string | null,
-	button_primary?: string | null,
-	button_secondary?: string | null,
-	slogan_en?: string | null,
-	slogan_vi?: string | null,
-	font_heading?: string | null,
-	font_body?: string | null,
-};
-
-/**
- *  Fields the Brand screen can change (each `None` = leave as is; `Some("")` clears an
- *  optional colour or text).
- */
-export type BrandPatch_Serialize = {
-	primary: string | null,
-	secondary: string | null,
-	accent: string | null,
-	text: string | null,
-	canvas: string | null,
-	positive: string | null,
-	warning: string | null,
-	negative: string | null,
-	/**  sharp | soft | round */
-	radius_preset: string | null,
-	button_shape: string | null,
-	button_primary: string | null,
-	button_secondary: string | null,
-	slogan_en: string | null,
-	slogan_vi: string | null,
-	font_heading: string | null,
-	font_body: string | null,
 };
 
 export type BrandTokens = BrandTokens_Serialize | BrandTokens_Deserialize;
@@ -1244,55 +1171,6 @@ export type BrandTokens_Serialize = {
 	reference_prefix: string,
 };
 
-/**  What the UI gets: every value resolved, logos as absolute paths (asset protocol). */
-export type BrandView = BrandView_Serialize | BrandView_Deserialize;
-
-/**  What the UI gets: every value resolved, logos as absolute paths (asset protocol). */
-export type BrandView_Deserialize = {
-	name: string,
-	/**  The starter pack this workspace's brand came from (its slug, or "default"). */
-	starter: string,
-	primary: string,
-	/**  50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950. */
-	ramp: string[],
-	secondary?: string | null,
-	accent?: string | null,
-	text: string,
-	canvas: string,
-	status: Status_Deserialize,
-	radius: Radius_Deserialize,
-	button: Button_Deserialize,
-	slogan: Slogan_Deserialize,
-	document_fonts: Fonts_Deserialize,
-	logo_primary?: string | null,
-	logo_on_dark?: string | null,
-	/**  Changes whenever a logo file is replaced (its name carries a timestamp): cache-busting. */
-	logo_version: string,
-};
-
-/**  What the UI gets: every value resolved, logos as absolute paths (asset protocol). */
-export type BrandView_Serialize = {
-	name: string,
-	/**  The starter pack this workspace's brand came from (its slug, or "default"). */
-	starter: string,
-	primary: string,
-	/**  50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950. */
-	ramp: string[],
-	secondary: string | null,
-	accent: string | null,
-	text: string,
-	canvas: string,
-	status: Status_Serialize,
-	radius: Radius_Serialize,
-	button: Button_Serialize,
-	slogan: Slogan_Serialize,
-	document_fonts: Fonts_Serialize,
-	logo_primary: string | null,
-	logo_on_dark: string | null,
-	/**  Changes whenever a logo file is replaced (its name carries a timestamp): cache-busting. */
-	logo_version: string,
-};
-
 export type Brand_Deserialize = {
 	id: string,
 	name: string,
@@ -1335,26 +1213,6 @@ export type BurnDay_Serialize = {
 	ideal: number | null,
 	/**  What was still open at the day's end (none for days to come). */
 	remaining: number | null,
-};
-
-export type Button = Button_Serialize | Button_Deserialize;
-
-export type Button_Deserialize = {
-	/**  square | rounded | pill */
-	shape?: string,
-	/**  filled | soft | outline */
-	primary?: string,
-	/**  soft | outline | ghost */
-	secondary?: string,
-};
-
-export type Button_Serialize = {
-	/**  square | rounded | pill */
-	shape: string,
-	/**  filled | soft | outline */
-	primary: string,
-	/**  soft | outline | ghost */
-	secondary: string,
 };
 
 /**  A meeting as a record's calendar shows it (D-066). */
@@ -1747,64 +1605,11 @@ export type DateFormat =
 /**  "2026-10-24". */
 "yearFirst";
 
-/**  One workspace's part of the day. */
-export type Day = Day_Serialize | Day_Deserialize;
-
 export type DayCount = {
 	day: string,
 	created: number,
 	/**  Moved into a completed state that day. */
 	resolved: number,
-};
-
-/**  One workspace's part of the day. */
-export type Day_Deserialize = {
-	slug: string,
-	name: string,
-	/**  Open tasks due today or earlier, as Tasks lists them under Today. */
-	tasks: TaskView_Deserialize[],
-	/**  Active projects whose next milestone is due within a week or overdue, soonest first. */
-	projects: Project_Deserialize[],
-	/**  Commitments the owner confirmed and follows up, newest first (the first 8). */
-	commitments: Commitment_Deserialize[],
-	/**  How many there are in all. */
-	open_commitments: number,
-	/**  This week's meetings (from the week's first day, as Formats sets it), in order. */
-	meetings: WeekMeeting_Deserialize[],
-	/**
-	 *  Open opportunities to close within 30 days (soonest first), then those past their date in
-	 *  the last 90 (latest first) (D-072).
-	 */
-	opportunities: ToClose_Deserialize[],
-	/**  Proposals waiting for the owner. */
-	waiting: Waiting,
-	/**  The Projects module's work for today (D-085); empty when the module is off. */
-	work: WorkToday,
-};
-
-/**  One workspace's part of the day. */
-export type Day_Serialize = {
-	slug: string,
-	name: string,
-	/**  Open tasks due today or earlier, as Tasks lists them under Today. */
-	tasks: TaskView_Serialize[],
-	/**  Active projects whose next milestone is due within a week or overdue, soonest first. */
-	projects: Project_Serialize[],
-	/**  Commitments the owner confirmed and follows up, newest first (the first 8). */
-	commitments: Commitment_Serialize[],
-	/**  How many there are in all. */
-	open_commitments: number,
-	/**  This week's meetings (from the week's first day, as Formats sets it), in order. */
-	meetings: WeekMeeting_Serialize[],
-	/**
-	 *  Open opportunities to close within 30 days (soonest first), then those past their date in
-	 *  the last 90 (latest first) (D-072).
-	 */
-	opportunities: ToClose_Serialize[],
-	/**  Proposals waiting for the owner. */
-	waiting: Waiting,
-	/**  The Projects module's work for today (D-085); empty when the module is off. */
-	work: WorkToday,
 };
 
 export type Decision = {
@@ -2303,20 +2108,6 @@ export type FontKind =
 /**  A file kept with the brand (`fonts/<file>`). */
 "file";
 
-export type Fonts = Fonts_Serialize | Fonts_Deserialize;
-
-export type Fonts_Deserialize = {
-	heading?: string,
-	body?: string,
-	files?: string[],
-};
-
-export type Fonts_Serialize = {
-	heading: string,
-	body: string,
-	files?: string[],
-};
-
 export type Formats = Formats_Serialize | Formats_Deserialize;
 
 /**
@@ -2416,9 +2207,9 @@ export type HomeWidget = {
 
 /**  The API a webhook speaks. */
 export type HookFormat = 
-/**  Twenty's record events (Workspace → CRM). */
+/**  Twenty's record events (CRM settings). */
 "twenty" | 
-/**  Plane's project events (Workspace → Projects). */
+/**  Plane's project events (Projects settings). */
 "plane";
 
 /**
@@ -2723,6 +2514,15 @@ export type Lesson = {
 	created_at: string,
 };
 
+/**  Sizes are bytes as f64: the bindings export refuses u64. */
+export type LibraryStorage = {
+	recordings_bytes: number | null,
+	/**  Recordings still in their original (uncompressed) form. */
+	originals: number,
+	exports_bytes: number | null,
+	database_bytes: number | null,
+};
+
 export type LinkedMeeting = {
 	id: string,
 	title: string,
@@ -2810,7 +2610,7 @@ export type LiveStatus_Serialize = {
 
 export type LogoPosition = "left" | "center" | "right";
 
-/**  Twenty's mailbox settings, for this workspace. */
+/**  Twenty's mailbox settings, for the library. */
 export type MailSettings = {
 	/**  deactivated · sent_received · sent_only — whom the Emails widget proposes as people. */
 	auto_create: string,
@@ -2836,10 +2636,10 @@ export type MatchChoice = {
 	label: string,
 };
 
-/**  What a search by meaning found, and how much of the workspace it could look at. */
+/**  What a search by meaning found, and how much of the library it could look at. */
 export type MeaningSearch = MeaningSearch_Serialize | MeaningSearch_Deserialize;
 
-/**  What a search by meaning found, and how much of the workspace it could look at. */
+/**  What a search by meaning found, and how much of the library it could look at. */
 export type MeaningSearch_Deserialize = {
 	hits: MeetingHit_Deserialize[],
 	/**  Meetings indexed with the current model, of those with a transcript. */
@@ -2847,7 +2647,7 @@ export type MeaningSearch_Deserialize = {
 	meetings: number,
 };
 
-/**  What a search by meaning found, and how much of the workspace it could look at. */
+/**  What a search by meaning found, and how much of the library it could look at. */
 export type MeaningSearch_Serialize = {
 	hits: MeetingHit_Serialize[],
 	/**  Meetings indexed with the current model, of those with a transcript. */
@@ -4671,7 +4471,7 @@ export type PmViewPatch_Serialize = {
 
 export type PmView_Deserialize = {
 	id: string,
-	/**  None: a workspace view, across the projects. */
+	/**  None: the library view, across the projects. */
 	project_id?: string | null,
 	name: string,
 	description: string,
@@ -4688,7 +4488,7 @@ export type PmView_Deserialize = {
 
 export type PmView_Serialize = {
 	id: string,
-	/**  None: a workspace view, across the projects. */
+	/**  None: the library view, across the projects. */
 	project_id: string | null,
 	name: string,
 	description: string,
@@ -4732,6 +4532,9 @@ export type Profile = {
 	/**  The summary's second language, chosen once for every meeting. */
 	summary_language: SummaryLang,
 };
+
+/**  The owner's profile changed (Settings → General): every window refreshes what shows it. */
+export type ProfileChanged = Record<string, never>;
 
 export type ProfilePatch = ProfilePatch_Serialize | ProfilePatch_Deserialize;
 
@@ -4979,7 +4782,6 @@ export type QuickSession = QuickSession_Serialize | QuickSession_Deserialize;
  *  it has ended — after a reload of the window too.
  */
 export type QuickSession_Deserialize = {
-	slug: string,
 	/**  Its status as the recorder last sent it. */
 	live: LiveStatus_Deserialize,
 	/**  It stopped on its own: live transcription failed. */
@@ -4991,29 +4793,10 @@ export type QuickSession_Deserialize = {
  *  it has ended — after a reload of the window too.
  */
 export type QuickSession_Serialize = {
-	slug: string,
 	/**  Its status as the recorder last sent it. */
 	live: LiveStatus_Serialize,
 	/**  It stopped on its own: live transcription failed. */
 	failed: boolean,
-};
-
-export type Radius = Radius_Serialize | Radius_Deserialize;
-
-export type Radius_Deserialize = {
-	preset?: string,
-	card?: number,
-	chip?: number,
-	control?: number,
-	modal?: number,
-};
-
-export type Radius_Serialize = {
-	preset: string,
-	card: number,
-	chip: number,
-	control: number,
-	modal: number,
 };
 
 export type Reaction = {
@@ -5061,7 +4844,6 @@ export type RecorderStatusChanged_Serialize = RecorderStatus_Serialize;
 
 export type RecorderStatus_Deserialize = {
 	phase: RecorderPhase,
-	workspace_slug?: string | null,
 	/**  None while idle, and for a quick translation (nothing is saved). */
 	meeting_id?: string | null,
 	elapsed_ms: number,
@@ -5078,7 +4860,6 @@ export type RecorderStatus_Deserialize = {
 
 export type RecorderStatus_Serialize = {
 	phase: RecorderPhase,
-	workspace_slug: string | null,
 	/**  None while idle, and for a quick translation (nothing is saved). */
 	meeting_id: string | null,
 	elapsed_ms: number,
@@ -5291,18 +5072,6 @@ export type Share = {
 	done: number,
 };
 
-export type Slogan = Slogan_Serialize | Slogan_Deserialize;
-
-export type Slogan_Deserialize = {
-	en?: string,
-	vi?: string,
-};
-
-export type Slogan_Serialize = {
-	en: string,
-	vi: string,
-};
-
 export type Sort = Sort_Serialize | Sort_Deserialize;
 
 export type SortInput = SortInput_Serialize | SortInput_Deserialize;
@@ -5375,7 +5144,6 @@ export type Stage = "queued" | "decoding" | "detecting_speech" | "transcribing" 
 export type StartRequest = StartRequest_Serialize | StartRequest_Deserialize;
 
 export type StartRequest_Deserialize = {
-	slug: string,
 	title: string,
 	language: Language,
 	meeting_type_id?: string | null,
@@ -5397,7 +5165,6 @@ export type StartRequest_Deserialize = {
 };
 
 export type StartRequest_Serialize = {
-	slug: string,
 	title: string,
 	language: Language,
 	meeting_type_id: string | null,
@@ -5443,22 +5210,8 @@ export type StatePatch_Serialize = {
 	color: string | null,
 };
 
-export type Status = Status_Serialize | Status_Deserialize;
-
-export type Status_Deserialize = {
-	positive?: string,
-	warning?: string,
-	negative?: string,
-};
-
-export type Status_Serialize = {
-	positive: string,
-	warning: string,
-	negative: string,
-};
-
 export type StorageReport = {
-	workspaces: WorkspaceStorage[],
+	library: LibraryStorage,
 	models_bytes: number | null,
 	logs_bytes: number | null,
 	retention_days: number,
@@ -5516,14 +5269,12 @@ export type SummaryFinished = SummaryFinished_Serialize | SummaryFinished_Deseri
 
 /**  A summary job ended: `error` is None on success; code `cancelled` when stopped. */
 export type SummaryFinished_Deserialize = {
-	workspace_slug: string,
 	meeting_id: string,
 	error?: AppError | null,
 };
 
 /**  A summary job ended: `error` is None on success; code `cancelled` when stopped. */
 export type SummaryFinished_Serialize = {
-	workspace_slug: string,
 	meeting_id: string,
 	error: AppError | null,
 };
@@ -5533,7 +5284,6 @@ export type SummaryLang = "vi" | "fr" | "de" | "ja" | "ko" | "zh" | "es";
 
 /**  A summary job moved forward (`tokens` generated so far in the current call). */
 export type SummaryProgress = {
-	workspace_slug: string,
 	meeting_id: string,
 	stage: SummaryStage,
 	part: number,
@@ -5842,7 +5592,6 @@ export type TaskView_Serialize = {
 export type Task_Deserialize = {
 	/**  "Transcribing “Weekly sync”", "Applying corrections"… */
 	label: string,
-	workspace_slug?: string | null,
 	meeting_id?: string | null,
 	kind?: JobKind | null,
 	/**  A catch-up job the activity list can run now (a model check's id). */
@@ -5853,7 +5602,6 @@ export type Task_Deserialize = {
 export type Task_Serialize = {
 	/**  "Transcribing “Weekly sync”", "Applying corrections"… */
 	label: string,
-	workspace_slug: string | null,
 	meeting_id: string | null,
 	kind: JobKind | null,
 	/**  A catch-up job the activity list can run now (a model check's id). */
@@ -5897,7 +5645,7 @@ export type TimelineEvent = {
 	name: string,
 	/**  For an update: `{ "diff": { "<field>": { "before", "after", "label", "type" } } }`. */
 	properties: Json,
-	/**  Who: the workspace member's name, else "New Dawn" (an agent, an import, the carry-over). */
+	/**  Who: the library member's name, else "New Dawn" (an agent, an import, the carry-over). */
 	actor: string,
 };
 
@@ -5931,24 +5679,57 @@ export type ToClose_Serialize = {
 	currency: string,
 };
 
+/**  What needs the owner today. */
 export type Today = Today_Serialize | Today_Deserialize;
 
+/**  What needs the owner today. */
 export type Today_Deserialize = {
 	/**  The day on this Mac, YYYY-MM-DD. */
 	day: string,
-	/**  The current workspace first, then the others. */
-	workspaces: Day_Deserialize[],
-	/**  Workspaces that couldn't be read (not open, or an error), by name. */
-	unread: string[],
+	/**  Open tasks due today or earlier, as Tasks lists them under Today. */
+	tasks: TaskView_Deserialize[],
+	/**  Active projects whose next milestone is due within a week or overdue, soonest first. */
+	projects: Project_Deserialize[],
+	/**  Commitments the owner confirmed and follows up, newest first (the first 8). */
+	commitments: Commitment_Deserialize[],
+	/**  How many there are in all. */
+	open_commitments: number,
+	/**  This week's meetings (from the week's first day, as Formats sets it), in order. */
+	meetings: WeekMeeting_Deserialize[],
+	/**
+	 *  Open opportunities to close within 30 days (soonest first), then those past their date in
+	 *  the last 90 (latest first) (D-072).
+	 */
+	opportunities: ToClose_Deserialize[],
+	/**  Proposals waiting for the owner. */
+	waiting: Waiting,
+	/**  The Projects module's work for today (D-085); empty when the module is off. */
+	work: WorkToday,
 };
 
+/**  What needs the owner today. */
 export type Today_Serialize = {
 	/**  The day on this Mac, YYYY-MM-DD. */
 	day: string,
-	/**  The current workspace first, then the others. */
-	workspaces: Day_Serialize[],
-	/**  Workspaces that couldn't be read (not open, or an error), by name. */
-	unread: string[],
+	/**  Open tasks due today or earlier, as Tasks lists them under Today. */
+	tasks: TaskView_Serialize[],
+	/**  Active projects whose next milestone is due within a week or overdue, soonest first. */
+	projects: Project_Serialize[],
+	/**  Commitments the owner confirmed and follows up, newest first (the first 8). */
+	commitments: Commitment_Serialize[],
+	/**  How many there are in all. */
+	open_commitments: number,
+	/**  This week's meetings (from the week's first day, as Formats sets it), in order. */
+	meetings: WeekMeeting_Serialize[],
+	/**
+	 *  Open opportunities to close within 30 days (soonest first), then those past their date in
+	 *  the last 90 (latest first) (D-072).
+	 */
+	opportunities: ToClose_Serialize[],
+	/**  Proposals waiting for the owner. */
+	waiting: Waiting,
+	/**  The Projects module's work for today (D-085); empty when the module is off. */
+	work: WorkToday,
 };
 
 /**  One agenda item / topic and what was said about it. */
@@ -6029,21 +5810,18 @@ export type TranscriptionFinished = TranscriptionFinished_Serialize | Transcript
 
 /**  A transcription job ended: `error` is None on success; code `cancelled` when stopped. */
 export type TranscriptionFinished_Deserialize = {
-	workspace_slug: string,
 	meeting_id: string,
 	error?: AppError | null,
 };
 
 /**  A transcription job ended: `error` is None on success; code `cancelled` when stopped. */
 export type TranscriptionFinished_Serialize = {
-	workspace_slug: string,
 	meeting_id: string,
 	error: AppError | null,
 };
 
 /**  A transcription job moved forward (`percent` 0–100). */
 export type TranscriptionProgress = {
-	workspace_slug: string,
 	meeting_id: string,
 	stage: Stage,
 	percent: number,
@@ -6092,7 +5870,7 @@ export type UpgradeReport = {
 	workspace: string,
 	tag: string,
 	brand: string,
-	/**  Every table's rows, the same in the library as in the workspace. */
+	/**  Every table's rows, the same in the library as in the library. */
 	tables: TableRows[],
 	meeting_people: number,
 	people_with_origin: number,
@@ -6394,7 +6172,6 @@ export type VoiceState = "unknown" | "proposed" | "auto" | "named" | "ignored";
 
 /**  A meeting's voices were found (D-094): by the background pass over older meetings. */
 export type VoicesFound = {
-	workspace_slug: string,
 	meeting_id: string,
 };
 
@@ -6519,64 +6296,6 @@ export type WorkToday = {
 	/**  The Inbox's unread notices. */
 	unread: number,
 };
-
-export type Workspace = Workspace_Serialize | Workspace_Deserialize;
-
-export type WorkspacePatch = WorkspacePatch_Serialize | WorkspacePatch_Deserialize;
-
-export type WorkspacePatch_Deserialize = {
-	name?: string | null,
-	archived?: boolean | null,
-	/**  "" clears it. */
-	owner_title?: string | null,
-};
-
-export type WorkspacePatch_Serialize = {
-	name: string | null,
-	archived: boolean | null,
-	/**  "" clears it. */
-	owner_title: string | null,
-};
-
-/**  Sizes are bytes as f64: the bindings export refuses u64. */
-export type WorkspaceStorage = {
-	slug: string,
-	name: string,
-	recordings_bytes: number | null,
-	/**  Recordings still in their original (uncompressed) form. */
-	originals: number,
-	exports_bytes: number | null,
-	database_bytes: number | null,
-};
-
-export type Workspace_Deserialize = {
-	id: string,
-	slug: string,
-	name: string,
-	folder_path: string,
-	archived: boolean,
-	last_opened_at?: string | null,
-	created_at: string,
-	updated_at: string,
-	/**  The owner's job title in this workspace ("" = not set); the name is app-wide (D-039). */
-	owner_title: string,
-};
-
-export type Workspace_Serialize = {
-	id: string,
-	slug: string,
-	name: string,
-	folder_path: string,
-	archived: boolean,
-	last_opened_at: string | null,
-	created_at: string,
-	updated_at: string,
-	/**  The owner's job title in this workspace ("" = not set); the name is app-wide (D-039). */
-	owner_title: string,
-};
-
-/**  Any workspace was created, changed, archived, deleted or chosen. Every window refreshes. */
-export type WorkspacesChanged = Record<string, never>;
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

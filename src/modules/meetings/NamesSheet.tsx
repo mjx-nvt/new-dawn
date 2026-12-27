@@ -27,9 +27,9 @@ const toRow = (s: NameSuspect): Row => ({
 /** The naming agent's doubts, one row each: heard as → use this name (editable), why, where it
  *  was said; Confirm or Keep. Applying renames across the summary, email and minutes and
  *  teaches the people memory — no AI run. */
-export default function NamesSheet({ slug, meetingId, suspects, onClose }: { slug: string; meetingId: string; suspects: NameSuspect[]; onClose: () => void }) {
+export default function NamesSheet({ meetingId, suspects, onClose }: { meetingId: string; suspects: NameSuspect[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const confirm = useConfirmNames(slug, meetingId);
+  const confirm = useConfirmNames(meetingId);
   const [rows, setRows] = useState<Row[]>(() => suspects.map(toRow));
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const close = () => !confirm.isPending && dialog.current?.close();

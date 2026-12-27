@@ -14,14 +14,14 @@ function splitAliases(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Settings → People: the people memory of a workspace — the right spelling, job title and
+/** Settings → People: the people memory of the library — the right spelling, job title and
  *  organisation, and the other spellings that mean the same person. Summaries are corrected
  *  with it; saving a meeting's attendees adds to it. */
-export default function PeoplePanel({ slug }: { slug: string }) {
+export default function PeoplePanel({  }: { }) {
   const [filter, setFilter] = useState("");
-  const people = usePeople(slug);
-  const memory = useVoiceMemory(slug);
-  const forget = useForgetVoice(slug);
+  const people = usePeople();
+  const memory = useVoiceMemory();
+  const forget = useForgetVoice();
   const prints = (id: string | null) => memory.data?.find((m) => m.person_id === id)?.prints ?? 0;
   const recorded = (useOwnerVoice().data?.samples ?? []).map((s) => (s.lang === "vi" ? "Vietnamese" : "English"));
   const q = filter.trim().toLowerCase();
@@ -68,7 +68,7 @@ export default function PeoplePanel({ slug }: { slug: string }) {
           {people.data?.length ? (
             // Keyed by updated_at: a merge or a remembered attendee resets the draft, so a stale
             // one can't overwrite it.
-            shown.map((p) => <PersonRow key={`${p.id}:${p.updated_at}`} slug={slug} person={p} prints={prints(p.id)} others={people.data.filter((o) => o.id !== p.id)} />)
+            shown.map((p) => <PersonRow key={`${p.id}:${p.updated_at}`} person={p} prints={prints(p.id)} others={people.data.filter((o) => o.id !== p.id)} />)
           ) : (
             <>
               <p className="ghostText">Not yet captured — save a meeting's attendees, or add someone below</p>
@@ -79,16 +79,16 @@ export default function PeoplePanel({ slug }: { slug: string }) {
           )}
         </div>
       </section>
-      {slug && <AddPerson key={slug} slug={slug} />}
+      {<AddPerson />}
     </>
   );
 }
 
-function PersonRow({ slug, person, prints, others }: { slug: string; person: Person; prints: number; others: Person[] }) {
-  const save = useSavePerson(slug);
-  const forget = useForgetVoice(slug);
-  const remove = useDeletePerson(slug);
-  const merge = useMergePeople(slug);
+function PersonRow({ person, prints, others }: { person: Person; prints: number; others: Person[] }) {
+  const save = useSavePerson();
+  const forget = useForgetVoice();
+  const remove = useDeletePerson();
+  const merge = useMergePeople();
   const [draft, setDraft] = useState({
     name: person.name,
     title: person.title,
@@ -184,8 +184,8 @@ function PersonRow({ slug, person, prints, others }: { slug: string; person: Per
   );
 }
 
-function AddPerson({ slug }: { slug: string }) {
-  const save = useSavePerson(slug);
+function AddPerson({  }: { }) {
+  const save = useSavePerson();
   const empty = { name: "", title: "", organisation: "", aliases: "" };
   const [draft, setDraft] = useState(empty);
   const field = (key: keyof typeof draft, label: string, placeholder: string) => (

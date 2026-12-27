@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 const KEY: &str = "formats";
 
@@ -69,13 +69,13 @@ pub struct Formats {
     pub week_start: WeekStart,
 }
 
-pub async fn get(hub: &WorkspaceHub) -> Result<Formats> {
+pub async fn get(hub: &Hub) -> Result<Formats> {
     Ok(hub.app_setting(KEY).await?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
 }
 
 /// Keeps the formats. A zone is checked for its shape here and against the system's zones in
 /// the window that picks it.
-pub async fn set(hub: &WorkspaceHub, formats: Formats) -> Result<Formats> {
+pub async fn set(hub: &Hub, formats: Formats) -> Result<Formats> {
     let zone = formats.time_zone.trim().to_owned();
     if zone.len() > 64 || zone.starts_with('/') || !zone.chars().all(|c| c.is_ascii_alphanumeric() || "/_+-".contains(c)) {
         return Err(AppError::invalid("That isn't a time zone").into());
@@ -93,7 +93,7 @@ mod tests {
     fn formats_are_kept_and_read_back() {
         let root = std::env::temp_dir().join(format!("newdawn-formats-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
             assert_eq!(get(&hub).await.unwrap(), Formats::default(), "New Dawn's own until changed");
             let chosen = Formats { time_zone: " Asia/Ho_Chi_Minh ".into(), date: DateFormat::YearFirst, time: TimeFormat::Hours12, number: NumberFormat::DotsAndComma, week_start: WeekStart::Sunday };
             let kept = set(&hub, chosen).await.unwrap();

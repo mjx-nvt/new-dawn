@@ -1,17 +1,17 @@
 use tauri::{AppHandle, State};
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_onboarding_done(hub: State<'_, WorkspaceHub>) -> Result<bool, AppError> {
+pub async fn get_onboarding_done(hub: State<'_, Hub>) -> Result<bool, AppError> {
     Ok(hub.onboarding_done().await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_onboarding_done(hub: State<'_, WorkspaceHub>, done: bool) -> Result<(), AppError> {
+pub async fn set_onboarding_done(hub: State<'_, Hub>, done: bool) -> Result<(), AppError> {
     Ok(hub.set_onboarding_done(done).await?)
 }
 

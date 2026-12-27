@@ -2,11 +2,11 @@ use tauri::State;
 
 use crate::error::AppError;
 use crate::kernel::backup::{self, BackupStatus};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_backup_status(hub: State<'_, WorkspaceHub>) -> Result<BackupStatus, AppError> {
+pub async fn get_backup_status(hub: State<'_, Hub>) -> Result<BackupStatus, AppError> {
     Ok(backup::status(&hub).await?)
 }
 
@@ -14,7 +14,7 @@ pub async fn get_backup_status(hub: State<'_, WorkspaceHub>) -> Result<BackupSta
 #[tauri::command]
 #[specta::specta]
 pub async fn set_backup_folder(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     folder: Option<String>,
 ) -> Result<BackupStatus, AppError> {
     Ok(backup::set_folder(&hub, folder.as_deref()).await?)
@@ -22,6 +22,6 @@ pub async fn set_backup_folder(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn backup_now(hub: State<'_, WorkspaceHub>) -> Result<BackupStatus, AppError> {
+pub async fn backup_now(hub: State<'_, Hub>) -> Result<BackupStatus, AppError> {
     Ok(backup::run(&hub).await?)
 }

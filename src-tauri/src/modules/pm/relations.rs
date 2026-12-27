@@ -1,6 +1,6 @@
 //! What a work item is tied to (D-075, Plane's): relations to other items — Relates to,
 //! Duplicate of, Blocked by and, read from the other side, Blocking — one a pair, shown on both;
-//! links (an address and a title); attached files, kept in the workspace's files folder up to the
+//! links (an address and a title); attached files, kept in the library's files folder up to the
 //! owner's size limit. Each change is the item's activity (and so the Inbox's, when not the
 //! owner's).
 

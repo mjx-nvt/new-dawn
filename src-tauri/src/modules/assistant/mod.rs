@@ -518,7 +518,7 @@ pub async fn dismiss(pool: &SqlitePool, message_id: &str) -> Result<ChatMessage>
 mod tests {
     use super::*;
     use crate::kernel::ai::ollama::ToolCall;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::Query;
     use std::collections::VecDeque;
     use std::sync::Mutex;
@@ -555,11 +555,11 @@ mod tests {
         ChatReply { content: text.into(), tool_calls: Vec::new() }
     }
 
-    async fn workspace() -> SqlitePool {
+    async fn library() -> SqlitePool {
         let root = std::env::temp_dir().join(format!("newdawn-assistant-{}", uuid::Uuid::now_v7()));
-        let hub = WorkspaceHub::open(root).await.unwrap();
-        hub.create_workspace("VIFC", "test").await.unwrap();
-        hub.pool("test").unwrap()
+        let hub = Hub::open(root).await.unwrap();
+        assert!(hub.open_library().await.unwrap());
+        hub.pool().unwrap()
     }
 
     /// Plan 0.10.13's "done when": opportunities above 50k with no activity for 30 days come back
@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn tools_find_quiet_deals_and_notes_wait_for_apply() {
         tauri::async_runtime::block_on(async {
-            let pool = workspace().await;
+            let pool = library().await;
             let actor = Actor::system("test");
             let opportunity = records::object(&pool, "opportunity").await.unwrap();
             let company = records::object(&pool, "company").await.unwrap();
@@ -677,7 +677,7 @@ mod tests {
     #[test]
     fn agents_are_settings_with_a_default() {
         tauri::async_runtime::block_on(async {
-            let pool = workspace().await;
+            let pool = library().await;
             let (a, b) = futures_util::future::join(agents(&pool), agents(&pool)).await;
             assert_eq!((a.unwrap().len(), b.unwrap().len()), (1, 1), "two first asks make one default");
             let default = agent(&pool, None).await.unwrap();

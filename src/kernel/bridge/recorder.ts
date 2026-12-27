@@ -18,7 +18,7 @@ import { unwrap } from "./unwrap";
 export type RecorderStatus = RecorderStatus_Serialize;
 export type LiveStatus = LiveStatus_Serialize;
 export type NotetakerStatus = NotetakerStatus_Serialize;
-/** A quick translation: its workspace, its last status, and whether it stopped on its own. */
+/** A quick translation: its library, its last status, and whether it stopped on its own. */
 export type QuickSession = QuickSession_Serialize;
 export type { PermissionState, SystemAudio };
 
@@ -41,7 +41,7 @@ export function useRecorderSync() {
       queryClient.setQueryData(STATUS_KEY, payload);
       // A recording can end by itself (the notetaker left the meeting): its meeting changed.
       if (payload.phase === "idle") for (const key of ["meetings", "meeting"]) void queryClient.invalidateQueries({ queryKey: [key] });
-      if (payload.live?.quick && payload.workspace_slug) queryClient.setQueryData<QuickSession>(LAST_QUICK_KEY, { slug: payload.workspace_slug, live: payload.live, failed: false });
+      if (payload.live?.quick) queryClient.setQueryData<QuickSession>(LAST_QUICK_KEY, { live: payload.live, failed: false });
       else if (!payload.live && !payload.meeting_id) void queryClient.invalidateQueries({ queryKey: LAST_QUICK_KEY });
     });
     return () => void unlisten.then((stop) => stop());
@@ -69,7 +69,6 @@ export function useRecorderLevel(active: boolean): RecorderLevel | null {
 }
 
 export interface StartRecordingInput {
-  slug: string;
   title: string;
   language: Language;
   meetingTypeId: string | null;
@@ -96,7 +95,6 @@ export function useStartRecording() {
     mutationFn: (input: StartRecordingInput) =>
       unwrap(
         commands.startRecording({
-          slug: input.slug,
           title: input.title,
           language: input.language,
           meeting_type_id: input.meetingTypeId,

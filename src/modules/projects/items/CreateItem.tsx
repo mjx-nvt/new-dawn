@@ -35,10 +35,10 @@ const NO_FILES = {
 /** Plane's create modal (D-074): the project, the title, the description, every property;
  *  Create more keeps it open for the next; closing it with something written asks to keep it as
  *  a draft. With a draft, it edits the draft — Save draft, or Create. */
-export default function CreateItem({ slug, projectId, preset, draft, onClose, onCreated }: { slug: string; projectId: string; preset?: Partial<ItemInput>; draft?: PmDraft; onClose: () => void; onCreated?: (item: PmItem) => void }) {
-  const projects = (usePmProjects(slug).data ?? []).filter((p) => !p.archived_at);
-  const create = useCreatePmItem(slug);
-  const drafts = useDraftMutations(slug);
+export default function CreateItem({ projectId, preset, draft, onClose, onCreated }: { projectId: string; preset?: Partial<ItemInput>; draft?: PmDraft; onClose: () => void; onCreated?: (item: PmItem) => void }) {
+  const projects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
+  const create = useCreatePmItem();
+  const drafts = useDraftMutations();
   const dialog = useRef<HTMLDialogElement>(null);
   const [input, setInput] = useState<ItemInput>(draft ? { ...blank(projectId), ...draft.input, project_id: draft.input.project_id || projectId } : blank(projectId, preset));
   // A draft is asked about only when it was changed here.
@@ -134,14 +134,14 @@ export default function CreateItem({ slug, projectId, preset, draft, onClose, on
             <div className="field">
               <span className="fieldLabel">Description</span>
               <div className={styles.editorBox}>
-                <Editor key={`${round}-${input.project_id}`} value={input.description ?? null} placeholder="Add a description…" home={{ slug, object: "pm-items", recordId: "", files: NO_FILES }} onChange={(json) => set({ description: json })} />
+                <Editor key={`${round}-${input.project_id}`} value={input.description ?? null} placeholder="Add a description…" home={{ object: "pm-items", recordId: "", files: NO_FILES }} onChange={(json) => set({ description: json })} />
               </div>
             </div>
             <div className={styles.props}>
-              <StatePick slug={slug} projectId={input.project_id} value={input.state_id ?? null} onChange={(state_id) => set({ state_id })} />
+              <StatePick projectId={input.project_id} value={input.state_id ?? null} onChange={(state_id) => set({ state_id })} />
               <PriorityPick value={input.priority ?? "none"} onChange={(priority) => set({ priority })} />
-              <PeoplePick slug={slug} label="Assignees" value={input.assignees} onChange={(assignees) => set({ assignees })} />
-              <LabelPick slug={slug} projectId={input.project_id} value={input.labels} onChange={(labels) => set({ labels })} />
+              <PeoplePick label="Assignees" value={input.assignees} onChange={(assignees) => set({ assignees })} />
+              <LabelPick projectId={input.project_id} value={input.labels} onChange={(labels) => set({ labels })} />
               <label className={styles.date}>
                 <span className="fieldLabel">Start</span>
                 <input className="input" type="date" value={input.start_date ?? ""} onChange={(e) => set({ start_date: e.target.value || null })} />
@@ -150,10 +150,10 @@ export default function CreateItem({ slug, projectId, preset, draft, onClose, on
                 <span className="fieldLabel">Due</span>
                 <input className="input" type="date" value={input.target_date ?? ""} onChange={(e) => set({ target_date: e.target.value || null })} />
               </label>
-              <EstimatePick slug={slug} projectId={input.project_id} value={input.estimate_point_id ?? null} onChange={(id) => set({ estimate_point_id: id || null })} />
-              <ParentPick slug={slug} projectId={input.project_id} value={input.parent_id ?? null} onChange={(id) => set({ parent_id: id || null })} />
-              {cyclesOn && <CyclePick slug={slug} projectId={input.project_id} value={input.cycle_id ?? null} onChange={(id) => set({ cycle_id: id || null })} />}
-              {modulesOn && <ModulePick slug={slug} projectId={input.project_id} value={input.modules ?? []} onChange={(modules) => set({ modules })} />}
+              <EstimatePick projectId={input.project_id} value={input.estimate_point_id ?? null} onChange={(id) => set({ estimate_point_id: id || null })} />
+              <ParentPick projectId={input.project_id} value={input.parent_id ?? null} onChange={(id) => set({ parent_id: id || null })} />
+              {cyclesOn && <CyclePick projectId={input.project_id} value={input.cycle_id ?? null} onChange={(id) => set({ cycle_id: id || null })} />}
+              {modulesOn && <ModulePick projectId={input.project_id} value={input.modules ?? []} onChange={(modules) => set({ modules })} />}
             </div>
             {error && (
               <p className="formError" role="alert">

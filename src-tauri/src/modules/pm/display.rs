@@ -147,16 +147,16 @@ pub async fn set(pool: &SqlitePool, project_id: &str, display: PmDisplay) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::pm::{self, Features, NewPmProject, Network};
 
     #[test]
     fn a_projects_display_is_remembered_and_checked() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-display-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let new = NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
             let p = pm::create(&pool, new).await.unwrap();
             assert_eq!(get(&pool, &p.id).await.unwrap(), PmDisplay::default(), "none kept: the defaults");

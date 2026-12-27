@@ -12,7 +12,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile::{self, Owner};
 use crate::modules::meetings::summarise::{self, Attendee, SummaryDoc};
 use crate::modules::meetings::tasks::{Mine, Who};
@@ -222,10 +222,10 @@ pub async fn add_from_email(
 }
 
 /// One meeting's commitments from its stored summary (after a summary or an edit of it).
-pub async fn sync(hub: &WorkspaceHub, slug: &str, meeting_id: &str) -> Result<u32> {
-    let pool = hub.pool(slug)?;
+pub async fn sync(hub: &Hub, meeting_id: &str) -> Result<u32> {
+    let pool = hub.pool()?;
     if !crate::modules::switches::enabled(&pool).await?.crm {
-        return Ok(0); // the module is off in this workspace (D-059)
+        return Ok(0); // the module is off (D-059)
     }
     let Some(summary) = crate::modules::meetings::summary(&pool, meeting_id).await? else {
         return Ok(0);
@@ -239,8 +239,8 @@ pub async fn sync(hub: &WorkspaceHub, slug: &str, meeting_id: &str) -> Result<u3
 
 /// "Look through earlier meetings": every summary's commitments (what the owner already decided
 /// isn't proposed again). Returns how many were added.
-pub async fn collect(hub: &WorkspaceHub, slug: &str) -> Result<u32> {
-    let pool = hub.pool(slug)?;
+pub async fn collect(hub: &Hub) -> Result<u32> {
+    let pool = hub.pool()?;
     let owner = profile::owner(hub, None).await?;
     let known = people::list(&pool).await?;
     let rows: Vec<(String, String)> =
@@ -258,10 +258,10 @@ pub async fn collect(hub: &WorkspaceHub, slug: &str) -> Result<u32> {
 }
 
 /// After a summary is written or edited: its commitments, in the background (no model, a moment).
-pub fn follow(app: &AppHandle, slug: &str, meeting_id: &str) {
-    let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
+pub fn follow(app: &AppHandle, meeting_id: &str) {
+    let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = sync(&app.state::<WorkspaceHub>(), &slug, &meeting_id).await {
+        if let Err(err) = sync(&app.state::<Hub>(), &meeting_id).await {
             tracing::warn!("commitments of {meeting_id}: {err:#}");
         }
     });
@@ -407,8 +407,8 @@ pub async fn calendar(pool: &SqlitePool, person_ids: &[String]) -> Result<Vec<Ca
 
 /// The People list: everyone in the people memory but the owner, with when the owner last met them
 /// and their commitments open or waiting.
-pub async fn people(hub: &WorkspaceHub, slug: &str) -> Result<Vec<PersonCard>> {
-    let pool = hub.pool(slug)?;
+pub async fn people(hub: &Hub) -> Result<Vec<PersonCard>> {
+    let pool = hub.pool()?;
     let owner = profile::owner(hub, None).await?;
     let mut known = people::list(&pool).await?;
     if let Some(me) = owner

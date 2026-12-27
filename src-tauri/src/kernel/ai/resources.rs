@@ -8,7 +8,7 @@ use specta::Type;
 use tauri::{AppHandle, Manager};
 
 use crate::kernel::ai::queue::{AiQueue, Lane, Task, Turn};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 /// Input within this many seconds: the owner is at the Mac.
 const ACTIVE_SECS: f64 = 120.0;
@@ -41,7 +41,7 @@ pub struct AiPolicy {
     pub background_while_working: bool,
 }
 
-pub async fn policy(hub: &WorkspaceHub) -> Result<AiPolicy> {
+pub async fn policy(hub: &Hub) -> Result<AiPolicy> {
     Ok(AiPolicy {
         pace: match hub.app_setting(PACE_SETTING).await?.as_deref() {
             Some("full") => Pace::Full,
@@ -52,7 +52,7 @@ pub async fn policy(hub: &WorkspaceHub) -> Result<AiPolicy> {
     })
 }
 
-pub async fn set_policy(hub: &WorkspaceHub, policy: AiPolicy) -> Result<()> {
+pub async fn set_policy(hub: &Hub, policy: AiPolicy) -> Result<()> {
     let pace = match policy.pace {
         Pace::Full => "full",
         Pace::Gentle => "gentle",
@@ -68,7 +68,7 @@ pub async fn set_policy(hub: &WorkspaceHub, policy: AiPolicy) -> Result<()> {
 
 /// The pace in force (gentle when the setting can't be read).
 pub async fn pace(app: &AppHandle) -> Pace {
-    policy(&app.state::<WorkspaceHub>())
+    policy(&app.state::<Hub>())
         .await
         .map_or(Pace::Gentle, |p| p.pace)
 }
@@ -108,7 +108,7 @@ pub async fn background_blocker(app: &AppHandle) -> Option<&'static str> {
     if app.state::<AiQueue>().recording() {
         return Some("Waiting until the recording ends");
     }
-    let while_working = policy(&app.state::<WorkspaceHub>())
+    let while_working = policy(&app.state::<Hub>())
         .await
         .is_ok_and(|p| p.background_while_working);
     Snapshot::now().await.background_blocker(while_working)

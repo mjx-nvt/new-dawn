@@ -272,7 +272,7 @@ pub(crate) async fn file_from_email(pool: &SqlitePool, project_id: &str, title: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::pm::items::ItemPatch;
     use crate::modules::pm::{self, Features, NewPmProject, Network, settings};
     use chrono::Duration;
@@ -281,10 +281,10 @@ mod tests {
     fn an_accepted_request_is_work_in_its_state_and_a_snoozed_one_returns_on_its_day() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-intake-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
-            let folder = hub.workspace("test").await.unwrap().folder_path;
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
+            let folder = hub.folder();
             let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { intake: true, ..Features::default() } })
                 .await
                 .unwrap();

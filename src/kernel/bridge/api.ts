@@ -20,46 +20,46 @@ export function useSetApiEnabled() {
   return useMutation({ mutationFn: (on: boolean) => unwrap(commands.setApiEnabled(on)), onSuccess: (status) => queryClient.setQueryData(["api-status"], status) });
 }
 
-export function useApiKeys(slug: string | undefined) {
-  return useQuery({ queryKey: ["api-keys", slug ?? ""], queryFn: () => unwrap(commands.listApiKeys()), enabled: !!slug });
+export function useApiKeys() {
+  return useQuery({ queryKey: ["api-keys"], queryFn: () => unwrap(commands.listApiKeys()) });
 }
 
-export function useCreateApiKey(slug: string | undefined) {
+export function useCreateApiKey() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, description, expiresDays }: { name: string; description?: string; expiresDays: number | null }) => unwrap(commands.createApiKey(name, description ?? "", expiresDays)),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys", slug ?? ""] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys"] }),
   });
 }
 
-export function useRevokeApiKey(slug: string | undefined) {
+export function useRevokeApiKey() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.revokeApiKey(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys", slug ?? ""] }) });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.revokeApiKey(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["api-keys"] }) });
 }
 
-export function useWebhooks(slug: string | undefined, format: HookFormat = "twenty") {
-  return useQuery({ queryKey: ["webhooks", slug ?? "", format], queryFn: () => unwrap(commands.listWebhooks(format)), enabled: !!slug });
+export function useWebhooks(format: HookFormat = "twenty") {
+  return useQuery({ queryKey: ["webhooks", format], queryFn: () => unwrap(commands.listWebhooks(format)) });
 }
 
-export function useSaveWebhook(slug: string | undefined) {
+export function useSaveWebhook() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (input: WebhookInput) => unwrap(commands.saveWebhook(input)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
+  return useMutation({ mutationFn: (input: WebhookInput) => unwrap(commands.saveWebhook(input)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks"] }) });
 }
 
 /** A new secret for a webhook: the old one stops at once. */
-export function useRegenerateWebhookSecret(slug: string | undefined) {
+export function useRegenerateWebhookSecret() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.regenerateWebhookSecret(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.regenerateWebhookSecret(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks"] }) });
 }
 
-export function useDeleteWebhook(slug: string | undefined) {
+export function useDeleteWebhook() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteWebhook(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks", slug ?? ""] }) });
+  return useMutation({ mutationFn: (id: string) => unwrap(commands.deleteWebhook(id)), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["webhooks"] }) });
 }
 
 /** A webhook's last deliveries, read again every few seconds while shown. */
-export function useWebhookDeliveries(slug: string | undefined, webhookId: string | null) {
-  return useQuery({ queryKey: ["webhook-deliveries", slug ?? "", webhookId ?? ""], queryFn: () => unwrap(commands.webhookDeliveries(webhookId ?? "")), enabled: !!slug && !!webhookId, refetchInterval: 5000 });
+export function useWebhookDeliveries(webhookId: string | null) {
+  return useQuery({ queryKey: ["webhook-deliveries", webhookId ?? ""], queryFn: () => unwrap(commands.webhookDeliveries(webhookId ?? "")), enabled: !!webhookId, refetchInterval: 5000 });
 }
 
 /** The docs page of the running API, in the browser (an address on this Mac). */

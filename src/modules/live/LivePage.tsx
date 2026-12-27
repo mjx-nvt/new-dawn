@@ -2,7 +2,6 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useMeeting } from "../../kernel/bridge/meetings";
 import { useCopyLiveText, useLastQuick, useLiveLines, useRecorderStatus, type LiveStatus } from "../../kernel/bridge/recorder";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { liveStatusWord } from "../meetings/format";
 import TranscriptView, { LiveLines, TranscriptGhost, TranscriptHeads, type TextSize } from "../meetings/TranscriptView";
 import StartRecordingDialog from "../recorder/StartRecordingDialog";
@@ -25,17 +24,15 @@ const OVERHEARD_HINT = 3;
 export default function LivePage() {
   const { start } = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
   const { data: status } = useRecorderStatus();
   const idle = !status || status.phase === "idle";
-  const slug = status?.workspace_slug;
   const meetingId = status?.meeting_id;
   const live = status?.live ?? null;
   const paused = status?.phase === "paused";
   // A quick translation that has ended (Stop from anywhere, or it stopped on its own) stays here,
   // read-only, until another session starts — the recorder keeps it, so a reload doesn't lose it.
   const lastQuick = useLastQuick();
-  const quick = live?.quick && slug ? { slug, live, failed: false } : meetingId ? null : lastQuick;
+  const quick = live?.quick ? { live, failed: false } : meetingId ? null : lastQuick;
   const openStart = () => void navigate({ to: "/live", search: { start: true } });
 
   function openRecording(meetingId: string) {
@@ -44,17 +41,16 @@ export default function LivePage() {
 
   return (
     <>
-      {live && !live.quick && slug && meetingId ? (
-        <LiveSession slug={slug} meetingId={meetingId} live={live} running paused={paused} eyebrow="Live" />
+      {live && !live.quick && meetingId ? (
+        <LiveSession meetingId={meetingId} live={live} running paused={paused} eyebrow="Live" />
       ) : quick ? (
         <LiveSession
-          slug={quick.slug}
           live={quick.live}
           running={!!live?.quick}
           failed={quick.failed}
           paused={paused}
           eyebrow="Live"
-          onNewSession={idle && workspace ? openStart : undefined}
+          onNewSession={idle ? openStart : undefined}
         />
       ) : (
         <div className="page">
@@ -63,7 +59,7 @@ export default function LivePage() {
             Writes down what's said and translates it as people speak — Tiếng Việt and English, either way. Save the session as a meeting, or use a quick
             translation that keeps nothing.
           </p>
-          {!idle && slug && meetingId && (
+          {!idle && meetingId && (
             <div className={`card ${styles.running}`}>
               <p>A recording is running without live translation — it's transcribed after Stop.</p>
               <button type="button" className="btn btnSecondary btnCompact" onClick={() => openRecording(meetingId)}>
@@ -71,7 +67,7 @@ export default function LivePage() {
               </button>
             </div>
           )}
-          <button type="button" className={`btn btnRecord ${styles.start}`} disabled={!idle || !workspace} onClick={openStart}>
+          <button type="button" className={`btn btnRecord ${styles.start}`} disabled={!idle} onClick={openStart}>
             <span className="recordDot" />
             Start live translation
           </button>
@@ -88,7 +84,6 @@ export default function LivePage() {
 }
 
 function LiveSession({
-  slug,
   meetingId,
   live,
   running,
@@ -97,7 +92,6 @@ function LiveSession({
   eyebrow,
   onNewSession,
 }: {
-  slug: string;
   /** None: a quick translation, whose lines are in memory. */
   meetingId?: string;
   live: LiveStatus;
@@ -110,7 +104,7 @@ function LiveSession({
   /** An ended quick translation's New session; absent while something else records. */
   onNewSession?: () => void;
 }) {
-  const meeting = useMeeting(meetingId ? slug : undefined, meetingId ?? "");
+  const meeting = useMeeting(meetingId ?? "");
   const [size, setSize] = useState(() => remembered(SIZE_KEY, SIZES));
   const page = useRef<HTMLDivElement>(null);
   const { following, jump } = useFollow(page);
@@ -158,7 +152,7 @@ function LiveSession({
       {!meetingId ? (
         <QuickLines live={live} running={running} textSize={size} onNewSession={onNewSession} />
       ) : meeting.data ? (
-        <TranscriptView slug={slug} meeting={meeting.data} textSize={size} />
+        <TranscriptView meeting={meeting.data} textSize={size} />
       ) : (
         <section className="section">
           <TranscriptHeads columns={columnTitles(live.direction)} />

@@ -70,7 +70,7 @@ pub struct TranscribeJob<'a> {
     pub meeting_id: &'a str,
     pub language: Language,
     pub cancel: Arc<AtomicBool>,
-    /// Names and terms that bias Whisper's spelling (the workspace vocabulary, D-036).
+    /// Names and terms that bias Whisper's spelling (the library vocabulary, D-036).
     pub prompt: Option<String>,
     /// Its lane, and what the AI activity list says (D-048).
     pub lane: Lane,
@@ -437,7 +437,7 @@ pub async fn trial(
 
 /// Saves the idle period in `registry.db` and applies it to the running engine.
 pub async fn set_idle_unload(
-    hub: &crate::kernel::hub::WorkspaceHub,
+    hub: &crate::kernel::hub::Hub,
     engine: &WhisperEngine,
     secs: u32,
 ) -> Result<()> {
@@ -1147,7 +1147,7 @@ mod tests {
 
     use super::{Language, SpeechModel, WhisperEngine, clean_text};
     use crate::kernel::ai::models::{BUNDLED_VAD, CATALOGUE, ModelStore, SpeechJob};
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::meetings::{self, NewMeeting, audio};
 
     /// Encoder benchmark (D-017): `NEWDAWN_BENCH_MODEL=<ggml .bin> NEWDAWN_BENCH_AUDIO=<file>
@@ -1224,7 +1224,7 @@ mod tests {
     }
 
     /// Model comparison, step 1 (see `modules::meetings::eval`): a recording transcribed the way
-    /// a meeting is — language auto, the workspace's people and terms as Whisper's prompt, echoes
+    /// a meeting is — language auto, the library's people and terms as Whisper's prompt, echoes
     /// of the prompt dropped, the vocabulary's corrections — with the debug build's Meetings
     /// model (or `NEWDAWN_EVAL_WHISPER`). `NEWDAWN_EVAL_AUDIO=<file> NEWDAWN_EVAL_SEGMENTS=<out .json>
     /// [NEWDAWN_EVAL_PEOPLE_SQL=<.sql>] cargo test eval_transcribe -- --ignored --nocapture`.
@@ -1436,9 +1436,9 @@ mod tests {
         assert!(super::is_cancelled(&err), "{err:#}");
 
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(tmp.join("data")).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(tmp.join("data")).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let id = meetings::new_id();
             let new = NewMeeting {
                 id: &id,

@@ -39,22 +39,22 @@ const SKELETON = ["Overview", "Key points", "Decisions", "Action items", "Open q
 /** Executive summary: your notes on top (pinned while you scroll), then the summary with its
  *  highlights and sections — in English, or translated into `lang` (D-046); the email and
  *  attendees on the right, which stay in view too. */
-export default function SummaryTab({ slug, meeting, lang, onLang }: { slug: string; meeting: Meeting; lang?: SummaryLang; onLang: (lang?: SummaryLang) => void }) {
-  const summary = useSummary(slug, meeting.id);
+export default function SummaryTab({ meeting, lang, onLang }: { meeting: Meeting; lang?: SummaryLang; onLang: (lang?: SummaryLang) => void }) {
+  const summary = useSummary(meeting.id);
   const progress = useSummaryProgress(meeting.id);
   const lastError = useSummaryError(meeting.id);
   const ollama = useOllamaStatus();
   const summarise = useSummarise();
   const writing = !!progress || meeting.status === "summarising";
   const transcribed = ["transcribed", "summarising", "summarised"].includes(meeting.status);
-  const agents = useAgents(slug);
+  const agents = useAgents();
   const profile = useProfile();
   // The Summary agent's own model, or the app's (the backend falls back to it when the agent's is gone).
   const agentModel = agents.data?.find((g) => g.agent === "summary")?.model;
   const ollamaReady = !!ollama.data?.running && (ollama.data.model_installed || ollama.data.installed.some((m) => m.name === agentModel));
   // The newest problem wins: a fresh start attempt clears an older job error and vice versa.
   const error = summarise.error ?? lastError ?? summary.error;
-  const run = (deep: boolean, keepEdits: boolean) => summarise.mutate({ slug, meetingId: meeting.id, deep, keepEdits });
+  const run = (deep: boolean, keepEdits: boolean) => summarise.mutate({ meetingId: meeting.id, deep, keepEdits });
   const busy = writing || summarise.isPending;
   const view = summary.data;
 
@@ -69,11 +69,10 @@ export default function SummaryTab({ slug, meeting, lang, onLang }: { slug: stri
           </p>
         )}
         <div className={`card ${styles.asideCard} ${styles.notesPinned}`}>
-          <NotesCard key={meeting.id} slug={slug} meeting={meeting} canRun={!!view && ollamaReady && !busy} onRerun={() => run(false, true)} />
+          <NotesCard key={meeting.id} meeting={meeting} canRun={!!view && ollamaReady && !busy} onRerun={() => run(false, true)} />
         </div>
         {view ? (
           <Sections
-            slug={slug}
             meeting={meeting}
             view={view}
             busy={busy}
@@ -112,12 +111,12 @@ export default function SummaryTab({ slug, meeting, lang, onLang }: { slug: stri
       </div>
 
       <aside className={styles.aside}>
-        <EmailCard slug={slug} meeting={meeting} view={view ?? undefined} busy={busy} />
+        <EmailCard meeting={meeting} view={view ?? undefined} busy={busy} />
         <div className={`card ${styles.asideCard}`}>
-          <AttendeesBlock key={view?.doc.generated_at ?? "none"} slug={slug} meetingId={meeting.id} attendees={view?.doc.attendees ?? []} you={profile.data?.name ?? ""} locked={busy || !view} />
+          <AttendeesBlock key={view?.doc.generated_at ?? "none"} meetingId={meeting.id} attendees={view?.doc.attendees ?? []} you={profile.data?.name ?? ""} locked={busy || !view} />
         </div>
         <div className={`card ${styles.asideCard}`}>
-          <CorrectionsCard slug={slug} meetingId={meeting.id} canRun={transcribed && ollamaReady && !busy} />
+          <CorrectionsCard meetingId={meeting.id} canRun={transcribed && ollamaReady && !busy} />
         </div>
       </aside>
     </div>
@@ -166,7 +165,6 @@ function ProgressCard({ meetingId, progress }: { meetingId: string; progress: Su
 }
 
 interface BodyProps {
-  slug: string;
   meeting: Meeting;
   view: SummaryView;
   busy: boolean;
@@ -179,7 +177,7 @@ interface BodyProps {
 }
 
 /** The sections, each editable, with the re-run choice when something was edited. */
-function Sections({ slug, meeting, view, busy, canRun, onRun, lang, otherLang, onLang }: BodyProps) {
+function Sections({ meeting, view, busy, canRun, onRun, lang, otherLang, onLang }: BodyProps) {
   const [pendingRun, setPendingRun] = useState<null | boolean>(null); // deep? while choosing keep/discard
   const edited = !!view.edited_at;
   const editedCount = view.doc.sections.filter((s) => s.edited).length;
@@ -245,7 +243,7 @@ function Sections({ slug, meeting, view, busy, canRun, onRun, lang, otherLang, o
       {view.transcript_changed && !busy && <p className={`fieldHint ${styles.stale}`}>The transcript changed since — re-run to use it; your edits are kept.</p>}
 
       <LanguageBar lang={lang} other={lang ?? otherLang} onLang={onLang} />
-      {lang ? <TranslatedSummary slug={slug} meetingId={meeting.id} view={view} lang={lang} /> : <EnglishSummary slug={slug} meeting={meeting} view={view} busy={busy} />}
+      {lang ? <TranslatedSummary meetingId={meeting.id} view={view} lang={lang} /> : <EnglishSummary meeting={meeting} view={view} busy={busy} />}
     </>
   );
 }
@@ -278,10 +276,10 @@ function LanguageBar({ lang, other, onLang }: { lang?: SummaryLang; other: Summa
 
 /** The summary translated into `lang` on this Mac — only when asked (Translate), kept per meeting,
  *  marked out of date when the summary changes. Read-only: edits happen in English. */
-function TranslatedSummary({ slug, meetingId, view, lang }: { slug: string; meetingId: string; view: SummaryView; lang: SummaryLang }) {
+function TranslatedSummary({ meetingId, view, lang }: { meetingId: string; view: SummaryView; lang: SummaryLang }) {
   const version = `${view.doc.generated_at}|${view.edited_at ?? ""}`;
-  const translation = useSummaryTranslation(slug, meetingId, lang, version);
-  const translate = useTranslateSummary(slug, meetingId);
+  const translation = useSummaryTranslation(meetingId, lang, version);
+  const translate = useTranslateSummary(meetingId);
   const [startedAt, setStartedAt] = useState(0);
   const label = summaryLangLabel(lang);
   // One translation at a time; its progress and any error belong to the language it was for.
@@ -382,10 +380,10 @@ function TranslatedSummary({ slug, meetingId, view, lang }: { slug: string; meet
 }
 
 /** The summary as written (English): names to confirm, highlights, the editable sections. */
-function EnglishSummary({ slug, meeting, view, busy }: { slug: string; meeting: Meeting; view: SummaryView; busy: boolean }) {
+function EnglishSummary({ meeting, view, busy }: { meeting: Meeting; view: SummaryView; busy: boolean }) {
   return (
     <>
-      {view.naming && !busy && <NamesCard slug={slug} meetingId={meeting.id} suspects={view.naming.suspects} aiChecked={view.naming.ai_checked} />}
+      {view.naming && !busy && <NamesCard meetingId={meeting.id} suspects={view.naming.suspects} aiChecked={view.naming.ai_checked} />}
 
       {(view.doc.highlights.length > 0 || meeting.notes_md?.trim()) && (
         <div className={`${styles.section} ${styles.highlights}`}>
@@ -405,8 +403,7 @@ function EnglishSummary({ slug, meeting, view, busy }: { slug: string; meeting: 
 
       {view.doc.sections.map((section, index) => (
         <SectionBlock
-          key={`${view.doc.generated_at}-${index}`} // only a new AI summary resets open editors
-          slug={slug}
+          key={`${view.doc.generated_at}-${index}`}
           meetingId={meeting.id}
           index={index}
           kind={section.kind}
@@ -425,9 +422,9 @@ function EnglishSummary({ slug, meeting, view, busy }: { slug: string; meeting: 
 }
 
 /** The naming agent's doubts: how many, open the sheet, or dismiss. */
-function NamesCard({ slug, meetingId, suspects, aiChecked }: { slug: string; meetingId: string; suspects: NameSuspect[]; aiChecked: boolean }) {
+function NamesCard({ meetingId, suspects, aiChecked }: { meetingId: string; suspects: NameSuspect[]; aiChecked: boolean }) {
   const [open, setOpen] = useState(false);
-  const dismiss = useDismissNames(slug, meetingId);
+  const dismiss = useDismissNames(meetingId);
   const n = suspects.length;
   return (
     <div className={`card ${styles.notice}`} role="status">
@@ -453,16 +450,16 @@ function NamesCard({ slug, meetingId, suspects, aiChecked }: { slug: string; mee
           Review names
         </button>
       </div>
-      {open && <NamesSheet slug={slug} meetingId={meetingId} suspects={suspects} onClose={() => setOpen(false)} />}
+      {open && <NamesSheet meetingId={meetingId} suspects={suspects} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
 /** The summary as an email: subject, copy, open in Mail, and a preview on request. */
-function EmailCard({ slug, meeting, view, busy }: { slug: string; meeting: Meeting; view: SummaryView | undefined; busy: boolean }) {
+function EmailCard({ meeting, view, busy }: { meeting: Meeting; view: SummaryView | undefined; busy: boolean }) {
   const copy = useCopyEmail();
   const mail = useOpenInMail();
-  const rewrite = useRewriteEmail(slug, meeting.id);
+  const rewrite = useRewriteEmail(meeting.id);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -476,10 +473,10 @@ function EmailCard({ slug, meeting, view, busy }: { slug: string; meeting: Meeti
       {view ? <p className={styles.subject}>{view.email_subject}</p> : <p className="ghostText">Not yet captured</p>}
       <p className="fieldHint">{view?.edited_at ? "Edited since the email was written — Rewrite refreshes it." : "A cover note: the minutes attached, the key points in detail. Open in Mail attaches the latest export."}</p>
       <div className={styles.asideActions}>
-        <button type="button" className="btn btnPrimary btnCompact" disabled={!view || busy || copy.isPending} onClick={() => copy.mutate({ slug, meetingId: meeting.id }, { onSuccess: () => setCopied(true) })}>
+        <button type="button" className="btn btnPrimary btnCompact" disabled={!view || busy || copy.isPending} onClick={() => copy.mutate({ meetingId: meeting.id }, { onSuccess: () => setCopied(true) })}>
           {copied ? "Copied" : "Copy as email"}
         </button>
-        <button type="button" className="btn btnSecondary btnCompact" disabled={!view || busy} onClick={() => mail.mutate({ slug, meetingId: meeting.id })}>
+        <button type="button" className="btn btnSecondary btnCompact" disabled={!view || busy} onClick={() => mail.mutate({ meetingId: meeting.id })}>
           Open in Mail
         </button>
         <button type="button" className="btn btnCompact btnAi" aria-busy={rewrite.isPending || undefined} disabled={!view || busy || rewrite.isPending} title="The email agent writes the cover note again from the summary as it is now" onClick={() => rewrite.mutate()}>
@@ -506,7 +503,6 @@ function EmailCard({ slug, meeting, view, busy }: { slug: string; meeting: Meeti
 }
 
 interface SectionProps {
-  slug: string;
   meetingId: string;
   index: number;
   kind: SectionKind;
@@ -531,10 +527,10 @@ const FORMAT_HINT: Partial<Record<SectionKind, string>> = {
   open_questions: "One “- ” line per question",
 };
 
-function SectionBlock({ slug, meetingId, index, kind, edited, title, markdown, html, locked, untasked = [], items, inTasks = [] }: SectionProps) {
+function SectionBlock({ meetingId, index, kind, edited, title, markdown, html, locked, untasked = [], items, inTasks = [] }: SectionProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const update = useUpdateSection(slug, meetingId);
-  const add = useAddActionItemToTasks(slug, meetingId);
+  const update = useUpdateSection(meetingId);
+  const add = useAddActionItemToTasks(meetingId);
   const lines = toLines(markdown);
   const error = update.error ?? add.error;
   return (
@@ -712,11 +708,11 @@ function CorrectionsProgress({ startedAt, typical }: { startedAt: number; typica
 /** Corrections (D-037): names, titles, terms or facts that are wrong. The corrections agent
  *  patches the summary, the email and the transcript — no full re-run — and remembers the
  *  people and terms for the next transcript. */
-function CorrectionsCard({ slug, meetingId, canRun }: { slug: string; meetingId: string; canRun: boolean }) {
+function CorrectionsCard({ meetingId, canRun }: { meetingId: string; canRun: boolean }) {
   const [draft, setDraft] = useState("");
   const [startedAt, setStartedAt] = useState(0);
-  const apply = useApplyCorrections(slug, meetingId);
-  const agents = useAgents(slug);
+  const apply = useApplyCorrections(meetingId);
+  const agents = useAgents();
   const typical = agents.data?.find((a) => a.agent === "corrections")?.last_run?.duration_ms ?? null;
   const done = apply.data;
   return (
@@ -762,8 +758,8 @@ function CorrectionsCard({ slug, meetingId, canRun }: { slug: string; meetingId:
 }
 
 /** The owner's notes: saved as you type, read by the next summary run. */
-function NotesCard({ slug, meeting, canRun, onRerun }: { slug: string; meeting: Meeting; canRun: boolean; onRerun: () => void }) {
-  const save = useSaveNotes(slug, meeting.id);
+function NotesCard({ meeting, canRun, onRerun }: { meeting: Meeting; canRun: boolean; onRerun: () => void }) {
+  const save = useSaveNotes(meeting.id);
   const [draft, setDraft] = useState(meeting.notes_md ?? "");
   const saved = useRef(meeting.notes_md ?? "");
   const latest = useRef(draft);

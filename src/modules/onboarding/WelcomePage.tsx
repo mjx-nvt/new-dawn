@@ -1,14 +1,14 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useWorkspacesSync } from "../../kernel/bridge/events";
+import { useProfileSync } from "../../kernel/bridge/events";
 import { testNotification, useFinishOnboarding, useOllamaPull } from "../../kernel/bridge/onboarding";
 import { useProfile, useSetProfile } from "../../kernel/bridge/profile";
 import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone } from "../../kernel/bridge/recorder";
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { brandFile, useBrands, usePickBrandLogo, useSaveBrand } from "../../kernel/bridge/brands";
 import { SpeechModels } from "../models/ModelsPanel";
-import OwnerVoice from "../workspace-settings/OwnerVoice";
-import TagsPanel from "../workspace-settings/TagsPanel";
+import OwnerVoice from "../settings/OwnerVoice";
+import TagsPanel from "../settings/TagsPanel";
 import styles from "./WelcomePage.module.css";
 
 export const WELCOME_STEPS = [
@@ -30,7 +30,7 @@ export default function WelcomePage() {
   const { step } = route.useSearch();
   const navigate = useNavigate();
   const finish = useFinishOnboarding();
-  useWorkspacesSync();
+  useProfileSync();
   const index = WELCOME_STEPS.findIndex((s) => s.id === step);
   const go = (to: number) => void navigate({ to: "/welcome", search: { step: WELCOME_STEPS[to].id }, replace: true });
   const close = () => finish.mutate(true, { onSuccess: () => void navigate({ to: "/meetings", search: {}, replace: true }) }); // Back never returns here

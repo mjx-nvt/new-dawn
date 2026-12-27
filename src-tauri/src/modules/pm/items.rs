@@ -241,7 +241,7 @@ macro_rules! select {
     };
 }
 
-/// Work items as filters say (D-077) — a project's, or every open project's for a workspace view
+/// Work items as filters say (D-077) — a project's, or every open project's for the library view
 /// — not archived, in their order. `today` and `start` place the filters' day words.
 pub async fn query(pool: &SqlitePool, project_id: Option<&str>, rules: &[super::filters::PmRule], today: chrono::NaiveDate, start: crate::kernel::formats::WeekStart) -> Result<Vec<PmItem>> {
     let (filter, binds) = super::filters::sql(rules, today, start)?;
@@ -259,9 +259,9 @@ pub async fn query(pool: &SqlitePool, project_id: Option<&str>, rules: &[super::
 }
 
 /// `query` on this Mac's day, the owner's week start from the formats (D-072).
-pub async fn query_now(hub: &crate::kernel::hub::WorkspaceHub, slug: &str, project_id: Option<&str>, rules: &[super::filters::PmRule]) -> Result<Vec<PmItem>> {
+pub async fn query_now(hub: &crate::kernel::hub::Hub, project_id: Option<&str>, rules: &[super::filters::PmRule]) -> Result<Vec<PmItem>> {
     let start = crate::kernel::formats::get(hub).await.map(|f| f.week_start).unwrap_or_default();
-    query(&hub.pool(slug)?, project_id, rules, chrono::Local::now().date_naive(), start).await
+    query(&hub.pool()?, project_id, rules, chrono::Local::now().date_naive(), start).await
 }
 
 /// A project's work items — the archived ones, or the others — in their order.
@@ -1264,7 +1264,7 @@ pub(crate) fn picture_addresses(from: &str, to: &str) -> (String, String) {
     (format!("pm%2F{from}%2F"), format!("pm%2F{to}%2F"))
 }
 
-/// Under the workspace's `files/`, where the window may show and open files (the asset and opener
+/// Under the library's `files/`, where the window may show and open files (the asset and opener
 /// scopes).
 pub(crate) fn files_dir(folder: &str, item: &str) -> PathBuf {
     let here = Path::new(folder).join("files").join("pm").join(item);
@@ -1327,7 +1327,7 @@ pub(crate) async fn read_file(source: &Path) -> Result<(String, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::pm::{self, comments, drafts, settings, Features, NewPmProject, Network};
 
     fn project(name: &str, identifier: &str) -> NewPmProject {
@@ -1338,10 +1338,10 @@ mod tests {
     fn a_work_item_lives_as_plane_says() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-items-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
-            let folder = hub.workspace("test").await.unwrap().folder_path;
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
+            let folder = hub.folder();
             let p = pm::create(&pool, project("VIFC Fintech Hub", "VIFC")).await.unwrap();
             let states = settings::states(&pool, &p.id).await.unwrap();
             let state = |name: &str| states.iter().find(|s| s.name == name).unwrap().id.clone();
@@ -1444,7 +1444,7 @@ mod tests {
             assert!(create(&pool, ItemInput { project_id: p.id.clone(), name: "  ".into(), ..ItemInput::default() }, "me").await.is_err());
             let child = create(&pool, ItemInput { project_id: p.id.clone(), name: "Child".into(), parent_id: Some(next.id.clone()), ..ItemInput::default() }, "me").await.unwrap();
             assert!(update(&pool, &next.id, ItemPatch { parent_id: Some(child.id.clone()), ..ItemPatch::default() }, "me").await.is_err(), "no loops");
-            // Files: kept under the workspace, gone with the item.
+            // Files: kept under the library, gone with the item.
             let f = add_file_bytes(&pool, &folder, &child.id, "plan.png", b"png").await.unwrap();
             assert!(std::path::Path::new(&f.path).exists());
             delete(&pool, &folder, &child.id, "me").await.unwrap();

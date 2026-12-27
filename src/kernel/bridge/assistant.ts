@@ -18,79 +18,78 @@ export const ASSISTANT_TOOLS: { name: string; label: string; writes: boolean }[]
   { name: "propose_note", label: "Propose a note", writes: true },
 ];
 
-export function useAssistantAgents(slug: string | undefined) {
-  return useQuery({ queryKey: ["assistant-agents", slug ?? ""], queryFn: () => unwrap(commands.listAssistantAgents()), enabled: !!slug });
+export function useAssistantAgents() {
+  return useQuery({ queryKey: ["assistant-agents"], queryFn: () => unwrap(commands.listAssistantAgents()) });
 }
 
-export function useSaveAssistantAgent(slug: string | undefined) {
+export function useSaveAssistantAgent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: AssistantAgentInput) => unwrap(commands.saveAssistantAgent(input)),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["assistant-agents", slug ?? ""] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["assistant-agents"] }),
   });
 }
 
-export function useDeleteAssistantAgent(slug: string | undefined) {
+export function useDeleteAssistantAgent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(commands.deleteAssistantAgent(id)),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["assistant-agents", slug ?? ""] });
-      void queryClient.invalidateQueries({ queryKey: ["chat-threads", slug ?? ""] });
+      void queryClient.invalidateQueries({ queryKey: ["assistant-agents"] });
+      void queryClient.invalidateQueries({ queryKey: ["chat-threads"] });
     },
   });
 }
 
 /** The chats, newest first: all, or a record's. */
-export function useChatThreads(slug: string | undefined, on: { object: string; id: string } | null) {
+export function useChatThreads(on: { object: string; id: string } | null) {
   return useQuery({
-    queryKey: ["chat-threads", slug ?? "", on?.object ?? "", on?.id ?? ""],
+    queryKey: ["chat-threads", on?.object ?? "", on?.id ?? ""],
     queryFn: () => unwrap(commands.listChatThreads(on?.object ?? null, on?.id ?? null)),
-    enabled: !!slug,
   });
 }
 
-export function useNewChatThread(slug: string | undefined) {
+export function useNewChatThread() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, on }: { agentId: string | null; on: { object: string; id: string } | null }) => unwrap(commands.newChatThread(agentId, on?.object ?? "", on?.id ?? "")),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["chat-threads", slug ?? ""] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["chat-threads"] }),
   });
 }
 
-export function useDeleteChatThread(slug: string | undefined) {
+export function useDeleteChatThread() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(commands.deleteChatThread(id)),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["chat-threads", slug ?? ""] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["chat-threads"] }),
   });
 }
 
-export function useChatMessages(slug: string | undefined, threadId: string | null) {
-  return useQuery({ queryKey: ["chat-messages", slug ?? "", threadId ?? ""], queryFn: () => unwrap(commands.chatMessages(threadId ?? "")), enabled: !!slug && !!threadId });
+export function useChatMessages(threadId: string | null) {
+  return useQuery({ queryKey: ["chat-messages", threadId ?? ""], queryFn: () => unwrap(commands.chatMessages(threadId ?? "")), enabled: !!threadId });
 }
 
 /** A question: the thread comes back with the agent's turn in it. */
-export function useAskAssistant(slug: string | undefined) {
+export function useAskAssistant() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ threadId, text }: { threadId: string; text: string }) => unwrap(commands.askAssistant(threadId, text)),
     onSuccess: (messages, { threadId }) => {
-      queryClient.setQueryData(["chat-messages", slug ?? "", threadId], messages);
-      void queryClient.invalidateQueries({ queryKey: ["chat-threads", slug ?? ""] });
+      queryClient.setQueryData(["chat-messages", threadId], messages);
+      void queryClient.invalidateQueries({ queryKey: ["chat-threads"] });
     },
-    onError: (_e, { threadId }) => void queryClient.invalidateQueries({ queryKey: ["chat-messages", slug ?? "", threadId] }),
+    onError: (_e, { threadId }) => void queryClient.invalidateQueries({ queryKey: ["chat-messages", threadId] }),
   });
 }
 
 /** Apply or dismiss a proposal; an applied one changed records, so they're read again. */
-export function useProposalAction(slug: string | undefined, threadId: string | null) {
+export function useProposalAction(threadId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ messageId, action }: { messageId: string; action: "apply" | "dismiss" }) => unwrap(action === "apply" ? commands.applyChatProposal(messageId) : commands.dismissChatProposal(messageId)),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["chat-messages", slug ?? "", threadId ?? ""] });
-      refreshAfterRun(queryClient, slug);
+      void queryClient.invalidateQueries({ queryKey: ["chat-messages", threadId ?? ""] });
+      refreshAfterRun(queryClient);
     },
   });
 }

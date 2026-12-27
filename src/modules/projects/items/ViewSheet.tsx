@@ -4,9 +4,9 @@ import { useViewMutations, type PmRule, type PmView } from "../../../kernel/brid
 import styles from "./Items.module.css";
 
 /** Saving as a view (D-077): a name, a description and Private — with the filters, the layout and
- *  the display as they stand. A project's view, or the workspace's (no project). */
-export default function ViewSheet({ slug, projectId, rules, display, onClose, onSaved }: { slug: string; projectId: string | null; rules: PmRule[]; display: PmDisplay; onClose: () => void; onSaved: (view: PmView) => void }) {
-  const m = useViewMutations(slug);
+ *  the display as they stand. A project's view, or the library's (no project). */
+export default function ViewSheet({ projectId, rules, display, onClose, onSaved }: { projectId: string | null; rules: PmRule[]; display: PmDisplay; onClose: () => void; onSaved: (view: PmView) => void }) {
+  const m = useViewMutations();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -31,7 +31,7 @@ export default function ViewSheet({ slug, projectId, rules, display, onClose, on
           New view
         </h2>
         <p className="fieldHint">
-          {rules.length ? `${rules.length} filter${rules.length === 1 ? "" : "s"}` : "No filters"} · the {display.layout} layout as it is now{projectId ? "" : " · across the workspace's projects"}.
+          {rules.length ? `${rules.length} filter${rules.length === 1 ? "" : "s"}` : "No filters"} · the {display.layout} layout as it is now{projectId ? "" : " · across all projects"}.
         </p>
         <label className="field">
           <span className="fieldLabel">Name</span>

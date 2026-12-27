@@ -1041,15 +1041,15 @@ pub async fn resume_due(pool: &SqlitePool, now: DateTime<Utc>) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::events::{self, RecordEvent};
     use crate::modules::workflows::{self, triggers, Definition, Trigger};
 
-    async fn workspace(tag: &str) -> SqlitePool {
+    async fn library(tag: &str) -> SqlitePool {
         let root = std::env::temp_dir().join(format!("newdawn-workflows-{tag}-{}", uuid::Uuid::now_v7()));
-        let hub = WorkspaceHub::open(root).await.unwrap();
-        hub.create_workspace("VIFC", "test").await.unwrap();
-        hub.pool("test").unwrap()
+        let hub = Hub::open(root).await.unwrap();
+        assert!(hub.open_library().await.unwrap());
+        hub.pool().unwrap()
     }
 
     async fn workflow(pool: &SqlitePool, name: &str, definition: Value) -> String {
@@ -1067,7 +1067,7 @@ mod tests {
     #[test]
     fn a_stage_change_makes_a_task_for_the_point_of_contact() {
         tauri::async_runtime::block_on(async {
-            let pool = workspace("stage").await;
+            let pool = library("stage").await;
             let actor = Actor::system("test");
             // The channel is the process's one: the other tests' records come through it too,
             // so the test takes the events it knows by their record or their title.
@@ -1146,7 +1146,7 @@ mod tests {
     #[test]
     fn a_delayed_run_waits_and_resumes() {
         tauri::async_runtime::block_on(async {
-            let pool = workspace("delay").await;
+            let pool = library("delay").await;
             let id = workflow(
                 &pool,
                 "Nightly",
@@ -1202,7 +1202,7 @@ mod tests {
     #[test]
     fn an_iterator_asks_its_form_once_an_item() {
         tauri::async_runtime::block_on(async {
-            let pool = workspace("form").await;
+            let pool = library("form").await;
             let id = workflow(
                 &pool,
                 "Branches",
@@ -1245,7 +1245,7 @@ mod tests {
         let forever = Trigger { kind: "SCHEDULE".into(), every: u32::MAX, unit: "DAYS".into(), ..Default::default() };
         assert!(workflows::validate(&Definition { trigger: Some(forever), steps: Vec::new() }).is_err());
         tauri::async_runtime::block_on(async {
-            let pool = workspace("extreme").await;
+            let pool = library("extreme").await;
             let id = workflow(&pool, "Forever", json!({ "trigger": { "type": "MANUAL", "availability": "GLOBAL" }, "steps": [{ "id": "w", "type": "DELAY", "settings": { "amount": i64::MAX, "unit": "DAYS" } }] })).await;
             let run_id = workflows::start_manual(&pool, &id, &[], false).await.unwrap().remove(0);
             let run = detail(&pool, &run_id).await.unwrap();
@@ -1282,7 +1282,7 @@ mod tests {
         assert_eq!(mailto, "mailto:minh@vifc.vn?cc=boss@majoris.co&subject=Welcome%2C%20Minh%20%26%20co&body=Line%20one%0D%0ALine%20two");
         assert!(email_step(&json!({ "to": "Minh Tran" }), &json!({}), "Email").unwrap_err().to_string().contains("no email address"));
         tauri::async_runtime::block_on(async {
-            let pool = workspace("steps").await;
+            let pool = library("steps").await;
             let id = workflow(
                 &pool,
                 "Calls",

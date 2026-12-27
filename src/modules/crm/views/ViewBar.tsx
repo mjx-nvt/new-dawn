@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAddFavorite, useFavorites, useRemoveFavorite } from "../../../kernel/bridge/navigation";
 import { selectOptions, type FieldMeta, type ObjectDef } from "../../../kernel/bridge/records";
 import { useCreateView, useDeleteView, useDuplicateView, useReorderViews, useUpdateView, type ViewDef, type ViewPatch, type ViewRow } from "../../../kernel/bridge/views";
-import OnOff from "../../workspace-settings/OnOff";
+import OnOff from "../../settings/OnOff";
 import { AdvancedFilter, RuleEditor, ruleText } from "./FilterEditor";
 import { newRule, nextPosition, subsOf, usableFields, type Working } from "./useViewState";
 import styles from "./Views.module.css";
@@ -12,7 +12,6 @@ import styles from "./Views.module.css";
  *  right; the active rules and sorts as chips underneath; Update view · Create view · Reset
  *  when the working copy differs from the saved view. */
 interface Props {
-  slug: string;
   object: ObjectDef;
   views: ViewRow[];
   current: ViewDef;
@@ -25,7 +24,7 @@ interface Props {
   onReset: () => void;
 }
 
-export default function ViewBar({ slug, object, views, current, working, dirty, onPick, onChange, onSave, onSaveAs, onReset }: Props) {
+export default function ViewBar({ object, views, current, working, dirty, onPick, onChange, onSave, onSaveAs, onReset }: Props) {
   const [open, setOpen] = useState<"views" | "filter" | "sort" | "options" | "advanced" | "saveAs" | null>(null);
   const [editingRule, setEditingRule] = useState<number | null>(null);
   const close = () => {
@@ -58,7 +57,7 @@ export default function ViewBar({ slug, object, views, current, working, dirty, 
             <button type="button" className={`btn btnGhost ${styles.viewButton}`} aria-haspopup="menu" aria-expanded={open === "views"} onClick={() => setOpen(open === "views" ? null : "views")}>
               {current.view.name} ▾
             </button>
-            {open === "views" && <ViewsMenu slug={slug} object={object} views={views} currentId={current.view.id} onPick={(id) => (onPick(id), close())} />}
+            {open === "views" && <ViewsMenu object={object} views={views} currentId={current.view.id} onPick={(id) => (onPick(id), close())} />}
           </Anchor>
           {dirty && (
             <div className={styles.dirty}>
@@ -95,7 +94,7 @@ export default function ViewBar({ slug, object, views, current, working, dirty, 
             {open === "filter" &&
               (editingRule !== null && working.filters.filters[editingRule] ? (
                 <div className={`glass ${styles.panel} ${styles.panelRight}`}>
-                  <RuleEditor slug={slug} object={object} rule={working.filters.filters[editingRule]} onChange={(next) => onChange({ ...working, filters: { ...working.filters, filters: working.filters.filters.map((x, j) => (j === editingRule ? next : x)) } })} onRemove={() => (removeRule(editingRule), close())} />
+                  <RuleEditor object={object} rule={working.filters.filters[editingRule]} onChange={(next) => onChange({ ...working, filters: { ...working.filters, filters: working.filters.filters.map((x, j) => (j === editingRule ? next : x)) } })} onRemove={() => (removeRule(editingRule), close())} />
                   <div className={styles.actions}>
                     <button type="button" className="btn btnSecondary btnCompact" onClick={close}>
                       Done
@@ -120,7 +119,7 @@ export default function ViewBar({ slug, object, views, current, working, dirty, 
             {open === "advanced" && (
               <div className={`glass ${styles.panel} ${styles.panelRight} ${styles.panelWide}`}>
                 <p className={styles.panelTitle}>Advanced filter</p>
-                <AdvancedFilter slug={slug} object={object} working={working} onChange={onChange} />
+                <AdvancedFilter object={object} working={working} onChange={onChange} />
                 <div className={styles.actions}>
                   <button type="button" className="btn btnSecondary btnCompact" onClick={close}>
                     Done
@@ -139,7 +138,7 @@ export default function ViewBar({ slug, object, views, current, working, dirty, 
             <button type="button" className="btn btnGhost btnCompact" aria-haspopup="menu" aria-expanded={open === "options"} aria-label="Options" onClick={() => setOpen(open === "options" ? null : "options")}>
               ⋯
             </button>
-            {open === "options" && <OptionsMenu slug={slug} object={object} current={current} working={working} onChange={onChange} />}
+            {open === "options" && <OptionsMenu object={object} current={current} working={working} onChange={onChange} />}
           </Anchor>
         </div>
       </div>
@@ -286,17 +285,17 @@ function NamePrompt({ label, initial = "", onDone, onCancel }: { label: string; 
 }
 
 /** The views of the object: pick one, drag to reorder, ⋮ to rename, duplicate or delete, add. */
-function ViewsMenu({ slug, object, views, currentId, onPick }: { slug: string; object: ObjectDef; views: ViewRow[]; currentId: string; onPick: (id: string) => void }) {
+function ViewsMenu({ object, views, currentId, onPick }: { object: ObjectDef; views: ViewRow[]; currentId: string; onPick: (id: string) => void }) {
   const name = object.meta.name_singular;
-  const create = useCreateView(slug, name);
-  const update = useUpdateView(slug, name);
-  const remove = useDeleteView(slug, name);
-  const duplicate = useDuplicateView(slug, name);
-  const reorder = useReorderViews(slug, name);
+  const create = useCreateView(name);
+  const update = useUpdateView(name);
+  const remove = useDeleteView(name);
+  const duplicate = useDuplicateView(name);
+  const reorder = useReorderViews(name);
   // A view pinned in the sidebar's Favorites (D-064): the favorite's id by view.
-  const favorites = useFavorites(slug);
-  const addFavorite = useAddFavorite(slug);
-  const removeFavorite = useRemoveFavorite(slug);
+  const favorites = useFavorites();
+  const addFavorite = useAddFavorite();
+  const removeFavorite = useRemoveFavorite();
   const pins = new Map((favorites.data?.items ?? []).flatMap((f) => (f.view_id ? [[f.view_id, f.id] as const] : [])));
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -418,8 +417,8 @@ function SortMenu({ object, onPick }: { object: ObjectDef; onPick: (field: Field
 
 /** Options: Fields (show, hide, reorder), Group (a select field, its order, hidden groups),
  *  Compact view, Open record in, Visibility. */
-function OptionsMenu({ slug, object, current, working, onChange }: { slug: string; object: ObjectDef; current: ViewDef; working: Working; onChange: (next: Working) => void }) {
-  const update = useUpdateView(slug, object.meta.name_singular);
+function OptionsMenu({ object, current, working, onChange }: { object: ObjectDef; current: ViewDef; working: Working; onChange: (next: Working) => void }) {
+  const update = useUpdateView(object.meta.name_singular);
   const [section, setSection] = useState<"fields" | "group" | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const fieldOf = (id: string) => object.fields.find((f) => f.id === id);

@@ -1,4 +1,4 @@
-//! The two modules a workspace turns on or off — Projects and CRM (D-059). One workspace setting
+//! The two modules the library turns on or off — Projects and CRM (D-059). One library setting
 //! (`modules`, JSON), both on until the owner switches one off. Off hides the module, pauses its
 //! agents and skips it on Today; its data stays, and everything returns when it is on again.
 
@@ -20,7 +20,7 @@ impl Default for Modules {
     }
 }
 
-/// Which modules this workspace has on. A missing or unreadable value means both.
+/// Which modules the library has on. A missing or unreadable value means both.
 pub async fn enabled(pool: &SqlitePool) -> Result<Modules> {
     let row: Option<(String,)> = sqlx::query_as("SELECT value FROM setting WHERE key = ?")
         .bind(KEY)

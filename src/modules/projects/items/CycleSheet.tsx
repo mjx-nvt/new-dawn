@@ -3,8 +3,8 @@ import { useCycleMutations, type PmCycle } from "../../../kernel/bridge/pmCycles
 import styles from "./Items.module.css";
 
 /** A new cycle, or a cycle's edits (D-078): a name, a description, both dates or none (a draft). */
-export default function CycleSheet({ slug, projectId, cycle, onClose, onSaved }: { slug: string; projectId: string; cycle?: PmCycle; onClose: () => void; onSaved?: (cycle: PmCycle) => void }) {
-  const m = useCycleMutations(slug);
+export default function CycleSheet({ projectId, cycle, onClose, onSaved }: { projectId: string; cycle?: PmCycle; onClose: () => void; onSaved?: (cycle: PmCycle) => void }) {
+  const m = useCycleMutations();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(cycle?.name ?? "");
   const [description, setDescription] = useState(cycle?.description ?? "");

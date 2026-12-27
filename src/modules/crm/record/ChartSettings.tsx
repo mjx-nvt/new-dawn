@@ -1,6 +1,6 @@
 import { useObject, useObjects, type FieldMeta, type ObjectDef } from "../../../kernel/bridge/records";
 import { useViews } from "../../../kernel/bridge/views";
-import OnOff from "../../workspace-settings/OnOff";
+import OnOff from "../../settings/OnOff";
 import { RuleEditor } from "../views/FilterEditor";
 import { newRule, nextPosition, usableFields, type Rule } from "../views/useViewState";
 import styles from "./Record.module.css";
@@ -107,12 +107,12 @@ function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; ch
 
 /** The Chart widget's settings — Data, then Style — on a dashboard (any object) or a record
  *  page (the records a relation of this object points at). */
-export function ChartSettingsForm({ slug, object, onDashboard, config, set }: { slug: string; object: ObjectDef; onDashboard: boolean; config: ChartWidgetConfig; set: (patch: Partial<ChartWidgetConfig>) => void }) {
-  const objects = useObjects(slug);
+export function ChartSettingsForm({ object, onDashboard, config, set }: { object: ObjectDef; onDashboard: boolean; config: ChartWidgetConfig; set: (patch: Partial<ChartWidgetConfig>) => void }) {
+  const objects = useObjects();
   const relations = object.fields.filter((f) => f.is_active && !f.is_system && f.type === "RELATION" && f.options.relation?.kind === "ONE_TO_MANY" && !f.options.relation.junction);
   const relation = onDashboard ? undefined : relations.find((f) => f.name === config.relation);
   const sourceName = onDashboard ? config.source : relation?.options.relation?.target;
-  const source = useObject(slug, sourceName);
+  const source = useObject(sourceName);
   const def = source.data;
   const kind = config.kind ?? "bar";
   const rules = config.rules ?? [];
@@ -160,7 +160,7 @@ export function ChartSettingsForm({ slug, object, onDashboard, config, set }: { 
             <span className={styles.fieldLabel}>Filter</span>
             <div className={styles.rules}>
               {rules.map((r, i) => (
-                <RuleEditor key={`${r.field_id}-${i}`} slug={slug} object={def} rule={r} onChange={(next) => setRules(rules.map((x, j) => (j === i ? next : x)))} onRemove={() => setRules(rules.filter((_, j) => j !== i))} />
+                <RuleEditor key={`${r.field_id}-${i}`} object={def} rule={r} onChange={(next) => setRules(rules.map((x, j) => (j === i ? next : x)))} onRemove={() => setRules(rules.filter((_, j) => j !== i))} />
               ))}
               <button type="button" className="btn btnGhost btnCompact" disabled={!usableFields(def).length} onClick={() => setRules([...rules, newRule(usableFields(def)[0], null, nextPosition(rules))])}>
                 + Add filter
@@ -330,10 +330,10 @@ export function ChartSettingsForm({ slug, object, onDashboard, config, set }: { 
 }
 
 /** The Table widget's settings: an object's view, and whether its cells edit. */
-export function TableSettingsForm({ slug, config, set }: { slug: string; config: Record<string, unknown>; set: (patch: Record<string, unknown>) => void }) {
-  const objects = useObjects(slug);
+export function TableSettingsForm({ config, set }: { config: Record<string, unknown>; set: (patch: Record<string, unknown>) => void }) {
+  const objects = useObjects();
   const objectName = typeof config.object === "string" ? config.object : "";
-  const views = useViews(slug, objectName || undefined);
+  const views = useViews(objectName || undefined);
   return (
     <>
       <Row label="Object" htmlFor="table-object">

@@ -4,7 +4,6 @@ import { useMeetings, useMeetingTypes, useSearchByMeaning, useSearchMeetings, us
 import { openSettings } from "../../kernel/bridge/settings";
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { SparkleIcon } from "../../kernel/shell/icons";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { useTags, type Tag } from "../../kernel/bridge/tags";
 import { TagChip } from "../../kernel/shell/TagChip";
 import { formatClock, formatWhen } from "./format";
@@ -38,16 +37,15 @@ export type MeetingsSearch = { import?: true; q?: string; status?: StatusFilter;
 /** Every meeting grouped by date, with filters (tag included, D-097), sort and search (text and
  *  dates) — all in the URL, so Back/Forward and the toolbar search keep working. */
 export default function MeetingsPage() {
-  const { data: workspace } = useCurrentWorkspace();
   const search = route.useSearch();
   const { import: importOpen, q = "" } = search;
   const filters: Filters = { status: search.status ?? "all", type: search.type ?? "", tag: search.tag ?? "", when: search.when ?? "all", sort: search.sort ?? "newest" };
   const tags = useTags();
   const navigate = useNavigate();
-  const types = useMeetingTypes(workspace?.slug);
-  const meetings = useMeetings(workspace?.slug);
+  const types = useMeetingTypes();
+  const meetings = useMeetings();
   const { range, rest } = parseDateQuery(q);
-  const textSearch = useSearchMeetings(workspace?.slug, rest);
+  const textSearch = useSearchMeetings(rest);
   const searching = rest.trim().length > 0;
   // By meaning, once typing pauses (each query is a call to the embedding model).
   const [meaningQuery, setMeaningQuery] = useState(rest.trim());
@@ -57,7 +55,7 @@ export default function MeetingsPage() {
   }, [rest]);
   const ollama = useOllamaStatus();
   const embedReady = !!ollama.data?.running && !!ollama.data.embed_installed;
-  const meaning = useSearchByMeaning(workspace?.slug, meaningQuery, searching && embedReady);
+  const meaning = useSearchByMeaning(meaningQuery, searching && embedReady);
 
   const set = (next: Partial<MeetingsSearch>, replace = true) => {
     const merged: MeetingsSearch = { ...search, ...next };
@@ -98,7 +96,7 @@ export default function MeetingsPage() {
       <PageHeader
         title="Meetings"
         actions={
-          <button type="button" className="btn btnPrimary" disabled={!workspace} onClick={() => set({ import: true }, false)}>
+          <button type="button" className="btn btnPrimary" onClick={() => set({ import: true }, false)}>
             Import audio…
           </button>
         }

@@ -9,25 +9,25 @@ export type CyclePatch = CyclePatch_Deserialize;
 export type CycleDetails = CycleDetails_Serialize;
 export type { CycleStatus };
 
-export function usePmCycles(slug: string | undefined, projectId: string) {
-  return useQuery({ queryKey: ["pm-cycles", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmCycles(projectId)), enabled: !!slug && !!projectId });
+export function usePmCycles(projectId: string) {
+  return useQuery({ queryKey: ["pm-cycles", projectId], queryFn: () => unwrap(commands.listPmCycles(projectId)), enabled: !!projectId });
 }
 
 /** Every open project's active cycles. */
-export function useActivePmCycles(slug: string | undefined) {
-  return useQuery({ queryKey: ["pm-cycles", slug ?? "", "active"], queryFn: () => unwrap(commands.listActivePmCycles()), enabled: !!slug });
+export function useActivePmCycles() {
+  return useQuery({ queryKey: ["pm-cycles", "active"], queryFn: () => unwrap(commands.listActivePmCycles()) });
 }
 
 /** The details panel: burn-down and breakdowns. Its key starts like the items', so an item's
  *  change (Done, say) reads it again. */
-export function usePmCycleDetails(slug: string | undefined, id: string | undefined) {
-  return useQuery({ queryKey: ["pm-items", slug ?? "", "cycle-details", id ?? ""], queryFn: () => unwrap(commands.pmCycleDetails(id ?? "")), enabled: !!slug && !!id });
+export function usePmCycleDetails(id: string | undefined) {
+  return useQuery({ queryKey: ["pm-items", "cycle-details", id ?? ""], queryFn: () => unwrap(commands.pmCycleDetails(id ?? "")), enabled: !!id });
 }
 
-export function useCycleMutations(slug: string | undefined) {
+export function useCycleMutations() {
   const queryClient = useQueryClient();
   // The cycles, the items (their cycle, the lists filtered by it) and the sidebar's stars (D-079).
-  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["pm-cycles", slug ?? ""] }), ...["pm-items", "pm-item", "favorites"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))]);
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["pm-cycles"] }), ...["pm-items", "pm-item", "favorites"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))]);
   return {
     create: useMutation({ mutationFn: (input: CycleInput) => unwrap(commands.createPmCycle(input)), onSuccess: refresh }),
     update: useMutation({ mutationFn: ({ id, patch }: { id: string; patch: CyclePatch }) => unwrap(commands.updatePmCycle(id, patch)), onSuccess: refresh }),

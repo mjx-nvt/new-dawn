@@ -14,7 +14,7 @@ use super::summarise::{
 use super::{Meeting, MeetingStatus};
 use crate::error::AppError;
 use crate::kernel::ai::whisper::Language;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::feedback::{self, Feedback, Kind, Source};
 use crate::modules::people::{self, AttendeeEdit};
 
@@ -605,8 +605,7 @@ pub async fn set_notes(pool: &SqlitePool, meeting_id: &str, notes: &str) -> Resu
 
 /// New title; the summary's email subject follows.
 pub async fn rename(
-    hub: &WorkspaceHub,
-    slug: &str,
+    hub: &Hub,
     meeting_id: &str,
     title: &str,
 ) -> Result<Meeting> {
@@ -614,7 +613,7 @@ pub async fn rename(
     if title.is_empty() || title.chars().count() > 200 {
         bail!(AppError::invalid("A title needs 1–200 characters"));
     }
-    let pool = hub.pool(slug)?;
+    let pool = hub.pool()?;
     sqlx::query("UPDATE meeting SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?")
         .bind(title)
         .bind(meeting_id)
@@ -623,8 +622,7 @@ pub async fn rename(
     let meeting = super::get(&pool, meeting_id).await?;
     if meeting.status != MeetingStatus::Summarising {
         if let Some(view) = summarise::view(&pool, meeting_id).await? {
-            let workspace = hub.workspace(slug).await?;
-            summarise::save_doc(&pool, &workspace.name, &meeting, &view.doc).await?;
+            summarise::save_doc(&pool, &meeting, &view.doc).await?;
         }
     }
     Ok(meeting)
@@ -644,19 +642,18 @@ pub async fn to_trash(path: PathBuf) -> Result<()> {
 /// Tasks, no longer linked — `task.meeting_id` is set NULL, D-042). `job_running`: a
 /// transcription or summary job is registered for it (its status may not show that yet).
 pub async fn delete_meeting(
-    hub: &WorkspaceHub,
-    slug: &str,
+    hub: &Hub,
     meeting_id: &str,
     job_running: bool,
 ) -> Result<()> {
-    let pool = hub.pool(slug)?;
+    let pool = hub.pool()?;
     let meeting = super::get(&pool, meeting_id).await?;
     if busy(&meeting) || job_running {
         bail!(AppError::invalid(
             "Wait until recording, transcription or the summary has finished"
         ));
     }
-    let recordings = Path::new(&hub.workspace(slug).await?.folder_path).join("recordings");
+    let recordings = Path::new(&hub.folder()).join("recordings");
     // The id must be one plain name, so the folder can only be recordings/<id>.
     let single = matches!(
         Path::new(&meeting.id)
@@ -979,9 +976,9 @@ mod tests {
     fn a_tick_rewrites_nothing_a_rename_does() {
         let root = std::env::temp_dir().join(format!("newdawn-ticks-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             super::super::create(
                 &pool,
                 super::super::NewMeeting {
@@ -1079,9 +1076,9 @@ mod tests {
         use crate::kernel::ai::whisper::Segment;
         let root = std::env::temp_dir().join(format!("newdawn-review-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             // Audio outside recordings/ (and no recordings/m1 folder): nothing goes to the Trash,
             // so the test never touches the user's real Trash.
             let outside = root.join("elsewhere.wav");
@@ -1119,14 +1116,14 @@ mod tests {
 
             let m = set_notes(&pool, "m1", "  Chair: Tien  ").await.unwrap();
             assert_eq!(m.notes_md.as_deref(), Some("Chair: Tien"));
-            assert!(rename(&hub, "test", "m1", "   ").await.is_err());
+            assert!(rename(&hub, "m1", "   ").await.is_err());
             assert_eq!(
-                rename(&hub, "test", "m1", "Acme call").await.unwrap().title,
+                rename(&hub, "m1", "Acme call").await.unwrap().title,
                 "Acme call"
             );
 
             assert!(
-                delete_meeting(&hub, "test", "m1", true).await.is_err(),
+                delete_meeting(&hub, "m1", true).await.is_err(),
                 "a job is running"
             );
             // A model check holding the meeting's words goes with it; one about others stays.
@@ -1138,7 +1135,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-            delete_meeting(&hub, "test", "m1", false).await.unwrap();
+            delete_meeting(&hub, "m1", false).await.unwrap();
             let left: Vec<(String,)> = sqlx::query_as("SELECT id FROM model_check")
                 .fetch_all(&pool)
                 .await

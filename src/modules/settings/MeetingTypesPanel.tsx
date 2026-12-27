@@ -17,8 +17,8 @@ const LANGUAGES: Language[] = ["en", "vi", "auto"];
 
 /** Meeting types (D-028): weekly meeting, partner call… — a name, the language spoken, and the
  *  one new meetings start with. A tag can pick one for its meetings. */
-export default function MeetingTypesPanel({ slug }: { slug: string }) {
-  const types = useMeetingTypeTemplates(slug);
+export default function MeetingTypesPanel({  }: { }) {
+  const types = useMeetingTypeTemplates();
 
   return (
     <>
@@ -28,19 +28,19 @@ export default function MeetingTypesPanel({ slug }: { slug: string }) {
         {types.error && <p className={styles.error}>{types.error.message}</p>}
         <div className={styles.list}>
           {types.data?.length
-            ? types.data.map((t) => <TypeRow key={`${t.id}:${t.name}`} slug={slug} type={t} only={types.data.length === 1} />)
+            ? types.data.map((t) => <TypeRow key={`${t.id}:${t.name}`} type={t} only={types.data.length === 1} />)
             : [0, 1].map((i) => <div key={i} className={`${settings.slot} ghostCard`} />)}
         </div>
       </section>
-      {slug && <AddType key={slug} slug={slug} />}
+      {<AddType />}
     </>
   );
 }
 
-function TypeRow({ slug, type, only }: { slug: string; type: MeetingTypeView; only: boolean }) {
-  const update = useUpdateMeetingType(slug);
-  const makeDefault = useSetDefaultMeetingType(slug);
-  const remove = useDeleteMeetingType(slug);
+function TypeRow({ type, only }: { type: MeetingTypeView; only: boolean }) {
+  const update = useUpdateMeetingType();
+  const makeDefault = useSetDefaultMeetingType();
+  const remove = useDeleteMeetingType();
   const [name, setName] = useState(type.name);
   const error = update.error ?? makeDefault.error ?? remove.error;
 
@@ -97,8 +97,8 @@ function TypeRow({ slug, type, only }: { slug: string; type: MeetingTypeView; on
   );
 }
 
-function AddType({ slug }: { slug: string }) {
-  const create = useCreateMeetingType(slug);
+function AddType({  }: { }) {
+  const create = useCreateMeetingType();
   const [name, setName] = useState("");
   const [language, setLanguage] = useState<Language>("auto");
 

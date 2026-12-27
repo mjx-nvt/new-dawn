@@ -4,7 +4,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use crate::error::AppError;
 use crate::kernel::ai::ollama::{self, OllamaStatus};
 use crate::kernel::ai::translate::SummaryLang;
-use crate::kernel::hub::{WorkspaceHub, LIBRARY_SLUG};
+use crate::kernel::hub::Hub;
 use crate::modules::meetings::corrections::{self, CorrectionsOutcome};
 use crate::modules::meetings::naming::{self, NameDecision};
 use crate::modules::meetings::review;
@@ -15,10 +15,10 @@ use crate::modules::people::AttendeeEdit;
 #[tauri::command]
 #[specta::specta]
 pub async fn get_summary(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
 ) -> Result<Option<SummaryView>, AppError> {
-    Ok(summarise::view(&hub.pool(LIBRARY_SLUG)?, &meeting_id).await?)
+    Ok(summarise::view(&hub.pool()?, &meeting_id).await?)
 }
 
 /// (Re)writes the executive summary; `deep` turns Qwen's thinking on (slower, D-021);
@@ -31,7 +31,7 @@ pub async fn summarise_meeting(
     deep: bool,
     keep_edits: bool,
 ) -> Result<(), AppError> {
-    Ok(summarise::start(&app, LIBRARY_SLUG, &meeting_id, deep, keep_edits).await?)
+    Ok(summarise::start(&app, &meeting_id, deep, keep_edits).await?)
 }
 
 /// Applies the owner's answers to the naming agent: renames everywhere, teaches the memory,
@@ -39,12 +39,11 @@ pub async fn summarise_meeting(
 #[tauri::command]
 #[specta::specta]
 pub async fn confirm_names(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
     decisions: Vec<NameDecision>,
 ) -> Result<SummaryView, AppError> {
-    let workspace = hub.workspace(LIBRARY_SLUG).await?;
-    Ok(naming::confirm(&hub.pool(LIBRARY_SLUG)?, &workspace.name, &meeting_id, &decisions).await?)
+    Ok(naming::confirm(&hub.pool()?, &meeting_id, &decisions).await?)
 }
 
 /// Applies the owner's corrections (names, titles, terms, facts) to the summary, email and
@@ -56,17 +55,17 @@ pub async fn apply_corrections(
     meeting_id: String,
     text: String,
 ) -> Result<CorrectionsOutcome, AppError> {
-    Ok(corrections::apply(&app, LIBRARY_SLUG, &meeting_id, &text).await?)
+    Ok(corrections::apply(&app, &meeting_id, &text).await?)
 }
 
 /// Drops the pending list without changing anything.
 #[tauri::command]
 #[specta::specta]
 pub async fn dismiss_names(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
 ) -> Result<Option<SummaryView>, AppError> {
-    let pool = hub.pool(LIBRARY_SLUG)?;
+    let pool = hub.pool()?;
     crate::modules::meetings::set_naming(&pool, &meeting_id, None).await?;
     Ok(summarise::view(&pool, &meeting_id).await?)
 }
@@ -82,22 +81,20 @@ pub fn cancel_summary(jobs: State<'_, SummaryJobs>, meeting_id: String) -> Resul
 #[specta::specta]
 pub async fn update_summary_section(
     app: AppHandle,
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
     index: u32,
     markdown: String,
 ) -> Result<SummaryView, AppError> {
-    let workspace = hub.workspace(LIBRARY_SLUG).await?;
     let view = summarise::update_section(
-        &hub.pool(LIBRARY_SLUG)?,
-        &workspace.name,
+        &hub.pool()?,
         &meeting_id,
         index,
         &markdown,
     )
     .await?;
     // Edited action items: the commitments follow, in the background (D-055).
-    crate::modules::crm::follow(&app, LIBRARY_SLUG, &meeting_id);
+    crate::modules::crm::follow(&app, &meeting_id);
     Ok(view)
 }
 
@@ -106,10 +103,10 @@ pub async fn update_summary_section(
 #[specta::specta]
 pub async fn copy_summary_email(
     app: AppHandle,
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
 ) -> Result<String, AppError> {
-    let (subject, plain, html) = summarise::email_parts(&hub.pool(LIBRARY_SLUG)?, &meeting_id).await?;
+    let (subject, plain, html) = summarise::email_parts(&hub.pool()?, &meeting_id).await?;
     app.clipboard()
         .write_html(html, Some(plain))
         .map_err(anyhow::Error::from)?;
@@ -120,22 +117,22 @@ pub async fn copy_summary_email(
 #[tauri::command]
 #[specta::specta]
 pub async fn get_summary_translation(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
     lang: SummaryLang,
 ) -> Result<Option<SummaryTranslation>, AppError> {
-    Ok(translations::get(&hub.pool(LIBRARY_SLUG)?, &meeting_id, lang).await?)
+    Ok(translations::get(&hub.pool()?, &meeting_id, lang).await?)
 }
 
 /// Translates the summary into `lang` on this Mac and keeps it.
 #[tauri::command]
 #[specta::specta]
 pub async fn translate_summary(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
     lang: SummaryLang,
 ) -> Result<SummaryTranslation, AppError> {
-    Ok(translations::translate(&hub.pool(LIBRARY_SLUG)?, &meeting_id, lang).await?)
+    Ok(translations::translate(&hub.pool()?, &meeting_id, lang).await?)
 }
 
 /// Writes the cover note again with the email agent.
@@ -145,7 +142,7 @@ pub async fn rewrite_email(
     app: AppHandle,
     meeting_id: String,
 ) -> Result<SummaryView, AppError> {
-    Ok(summarise::rewrite_email(&app, LIBRARY_SLUG, &meeting_id).await?)
+    Ok(summarise::rewrite_email(&app, &meeting_id).await?)
 }
 
 /// A new message in Mail with the cover note and the latest minutes export attached (Apple
@@ -154,10 +151,9 @@ pub async fn rewrite_email(
 #[tauri::command]
 #[specta::specta]
 pub async fn open_summary_in_mail(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
 ) -> Result<bool, AppError> {
-    let _ = LIBRARY_SLUG.to_owned();
     Ok(summarise::open_in_mail(&hub, &meeting_id).await?)
 }
 
@@ -209,10 +205,10 @@ pub async fn unload_ollama_model() -> Result<(), AppError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn update_attendees(
-    hub: State<'_, WorkspaceHub>,
+    hub: State<'_, Hub>,
     meeting_id: String,
     attendees: Vec<AttendeeEdit>,
     remember: bool,
 ) -> Result<SummaryView, AppError> {
-    Ok(review::update_attendees(&hub.pool(LIBRARY_SLUG)?, &meeting_id, &attendees, remember).await?)
+    Ok(review::update_attendees(&hub.pool()?, &meeting_id, &attendees, remember).await?)
 }

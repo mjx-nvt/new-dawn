@@ -152,14 +152,14 @@ const AUTOSAVE_MS = 800;
  *  runs under them. The builder edits the draft and saves it as you go (and when you leave);
  *  Activate publishes it. Keyed on the workflow by its page. */
 export default function WorkflowBuilder({ ctx }: { ctx: WidgetContext }) {
-  const { slug, record } = ctx;
+  const { record } = ctx;
   const id = recordId(record);
   const navigate = useNavigate();
-  const draft = useWorkflowDraft(slug, id);
-  const versions = useWorkflowVersions(slug, id);
-  const save = useSaveWorkflowDraft(slug, id);
-  const act = useVersionAction(slug, id);
-  const run = useRunWorkflow(slug);
+  const draft = useWorkflowDraft(id);
+  const versions = useWorkflowVersions(id);
+  const save = useSaveWorkflowDraft(id);
+  const act = useVersionAction(id);
+  const run = useRunWorkflow();
   const [def, setDef] = useState<Definition | null>(null);
   const [selected, setSelected] = useState("trigger");
   const [adding, setAdding] = useState<Loc | null>(null);
@@ -204,9 +204,9 @@ export default function WorkflowBuilder({ ctx }: { ctx: WidgetContext }) {
   useEffect(
     () => () => {
       const { def: unsavedDef, dirty: unsaved } = latest.current;
-      if (unsaved && unsavedDef && slug) void saveWorkflowDraftNow(slug, id, unsavedDef).catch(() => undefined);
+      if (unsaved && unsavedDef) void saveWorkflowDraftNow(id, unsavedDef).catch(() => undefined);
     },
-    [slug, id],
+    [id],
   );
 
   // The variables a step can use: the trigger's record (and, for an update, the record before
@@ -217,7 +217,7 @@ export default function WorkflowBuilder({ ctx }: { ctx: WidgetContext }) {
   const triggerObject = trigger && (trigger.type === "RECORD" || (trigger.type === "MANUAL" && trigger.availability !== "GLOBAL")) ? (trigger.object ?? "") : "";
   const recordSteps = path.before.filter((st) => RECORD_STEPS.includes(st.type) && typeof st.settings.object === "string" && st.settings.object);
   const objectNames = [...new Set([triggerObject, ...recordSteps.map((st) => st.settings.object as string)].filter(Boolean))];
-  const defs = useObjectDefs(slug, objectNames);
+  const defs = useObjectDefs(objectNames);
   const defOf = (name: string) => defs[objectNames.indexOf(name)]?.data;
   const variables: Variable[] = [];
   if (triggerObject) {
@@ -247,8 +247,8 @@ export default function WorkflowBuilder({ ctx }: { ctx: WidgetContext }) {
 
   // The test's record, when the trigger wants one.
   const needsRecord = !!triggerObject;
-  const hits = useSearchRecords(slug, testing && needsRecord ? testQuery : "");
-  const runs = useRecords(slug, "workflowRun", { filter: { and: [{ field: "workflow", sub: null, op: "is", value: id }] }, sort: [{ field: "startedAt", sub: null, desc: true }], limit: 12, offset: null, search: null, deleted: false });
+  const hits = useSearchRecords(testing && needsRecord ? testQuery : "");
+  const runs = useRecords("workflowRun", { filter: { and: [{ field: "workflow", sub: null, op: "is", value: id }] }, sort: [{ field: "startedAt", sub: null, desc: true }], limit: 12, offset: null, search: null, deleted: false });
 
   const goRun = (ids: string[]) => {
     if (ids[0]) void navigate({ to: "/crm/$object/$recordId", params: { object: "workflowRuns", recordId: ids[0] }, search: {} });
@@ -484,9 +484,9 @@ export default function WorkflowBuilder({ ctx }: { ctx: WidgetContext }) {
           <div className="card">
             <p className="eyebrow">{selected === "trigger" ? "Trigger" : step ? stepLabel(step.type) : "Step"}</p>
             {selected === "trigger" ? (
-              <TriggerSettings slug={slug} workflowId={id} trigger={def.trigger} onChange={(t) => setDef({ ...def, trigger: t })} />
+              <TriggerSettings workflowId={id} trigger={def.trigger} onChange={(t) => setDef({ ...def, trigger: t })} />
             ) : step ? (
-              <StepSettings slug={slug} step={step} variables={variables} onChange={(next) => setDef({ ...def, steps: mapStep(def.steps, next.id, () => next) })} />
+              <StepSettings step={step} variables={variables} onChange={(next) => setDef({ ...def, steps: mapStep(def.steps, next.id, () => next) })} />
             ) : (
               <p className="ghostText">Pick a card.</p>
             )}

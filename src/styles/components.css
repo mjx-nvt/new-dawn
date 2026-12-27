@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────────
    New Dawn — shared page typography and controls (global classes).
    Sizes and rules: .claude/skills/newdawn-ui-patterns. Colours come
-   from tokens only; nothing here follows a workspace's brand.
+   from tokens only; nothing here follows a brand.
    ───────────────────────────────────────────────────────────── */
 
 /* Page + section rhythm — the page uses the panel's width; prose limits its own measure. */

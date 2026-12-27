@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::kernel::ai::translate::SummaryLang;
-use crate::kernel::hub::{WorkspaceHub, LIBRARY_SLUG};
+use crate::kernel::hub::Hub;
 
 const NAME: &str = "owner_name";
 /// "1" (the default) or "0": new summaries count everyone the meeting involves as attending.
@@ -60,7 +60,7 @@ pub fn clean(text: &str, max: usize) -> String {
         .collect()
 }
 
-pub async fn get(hub: &WorkspaceHub) -> Result<Profile> {
+pub async fn get(hub: &Hub) -> Result<Profile> {
     Ok(Profile {
         name: hub.app_setting(NAME).await?.unwrap_or_default(),
         everyone_attends: hub.app_setting(EVERYONE_ATTENDS).await?.as_deref() != Some("0"),
@@ -73,7 +73,7 @@ pub async fn get(hub: &WorkspaceHub) -> Result<Profile> {
     })
 }
 
-pub async fn set(hub: &WorkspaceHub, patch: ProfilePatch) -> Result<Profile> {
+pub async fn set(hub: &Hub, patch: ProfilePatch) -> Result<Profile> {
     if let Some(name) = patch.name {
         hub.set_app_setting(NAME, &clean(&name, 120)).await?;
     }
@@ -89,7 +89,7 @@ pub async fn set(hub: &WorkspaceHub, patch: ProfilePatch) -> Result<Profile> {
 
 /// The owner in meeting `meeting_id` (its tag's brand), or under the default brand; None until
 /// the name is set.
-pub async fn owner(hub: &WorkspaceHub, meeting_id: Option<&str>) -> Result<Option<Owner>> {
+pub async fn owner(hub: &Hub, meeting_id: Option<&str>) -> Result<Option<Owner>> {
     let name = get(hub).await?.name;
     if name.is_empty() {
         return Ok(None);
@@ -98,7 +98,7 @@ pub async fn owner(hub: &WorkspaceHub, meeting_id: Option<&str>) -> Result<Optio
         "SELECT coalesce(json_extract(b.tokens_json, '$.signature_title'), ''),          coalesce(nullif(b.organisation, ''), b.name),          coalesce((SELECT t.name FROM meeting m JOIN tag t ON t.id = m.tag_id WHERE m.id = ?1), '')          FROM brand b WHERE b.id = coalesce(            (SELECT t.brand_id FROM meeting m JOIN tag t ON t.id = m.tag_id WHERE m.id = ?1),            (SELECT id FROM brand ORDER BY is_default DESC, name LIMIT 1))",
     )
     .bind(meeting_id)
-    .fetch_optional(&hub.pool(LIBRARY_SLUG)?)
+    .fetch_optional(&hub.pool()?)
     .await?;
     let (title, organisation, topic) = found.unwrap_or_default();
     Ok(Some(Owner { name, title, organisation, topic }))
@@ -118,13 +118,13 @@ mod tests {
     #[test]
     fn the_owner_takes_the_meetings_brand() {
         use crate::kernel::brand::brands::{self, BrandEdit};
-        use crate::kernel::hub::WorkspaceHub;
+        use crate::kernel::hub::Hub;
         use crate::modules::tags::{self, TagInput};
         let root = std::env::temp_dir().join(format!("newdawn-owner-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let pool = hub.pool("").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             assert!(super::owner(&hub, None).await.unwrap().is_none(), "no name yet");
             let named = super::ProfilePatch { name: Some("Tien".into()), everyone_attends: None, summary_language: None };
             super::set(&hub, named).await.unwrap();

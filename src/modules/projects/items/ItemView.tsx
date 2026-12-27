@@ -84,10 +84,10 @@ function Reactions({ reactions, disabled, onToggle }: { reactions: Reaction[]; d
   );
 }
 
-function Comment({ slug, item, comment: c, replies, readOnly }: { slug: string; item: PmItem; comment: PmComment; replies: PmComment[]; readOnly: boolean }) {
-  const who = useWho(slug);
-  const m = useCommentMutations(slug, item.id);
-  const react = useToggleReaction(slug, item.id);
+function Comment({ item, comment: c, replies, readOnly }: { item: PmItem; comment: PmComment; replies: PmComment[]; readOnly: boolean }) {
+  const who = useWho();
+  const m = useCommentMutations(item.id);
+  const react = useToggleReaction(item.id);
   const [editing, setEditing] = useState(false);
   const [replying, setReplying] = useState(false);
   const draft = useRef<string>(JSON.stringify(c.body));
@@ -100,7 +100,7 @@ function Comment({ slug, item, comment: c, replies, readOnly }: { slug: string; 
       {editing ? (
         <>
           <div className={styles.editorBox}>
-            <Editor value={c.body} home={{ slug, object: "pm-items", recordId: item.id, files: itemFiles(slug, item.id) }} onChange={(json) => (draft.current = json)} />
+            <Editor value={c.body} home={{ object: "pm-items", recordId: item.id, files: itemFiles(item.id) }} onChange={(json) => (draft.current = json)} />
           </div>
           <div className={styles.inline}>
             <button type="button" className="btn btnGhost btnCompact" onClick={() => setEditing(false)}>
@@ -113,7 +113,7 @@ function Comment({ slug, item, comment: c, replies, readOnly }: { slug: string; 
         </>
       ) : (
         <div className={styles.commentBody}>
-          <Editor key={JSON.stringify(c.body)} value={c.body} readOnly home={{ slug, object: "pm-items", recordId: item.id }} onChange={() => undefined} />
+          <Editor key={JSON.stringify(c.body)} value={c.body} readOnly home={{ object: "pm-items", recordId: item.id }} onChange={() => undefined} />
         </div>
       )}
       <div className={styles.inline}>
@@ -136,15 +136,15 @@ function Comment({ slug, item, comment: c, replies, readOnly }: { slug: string; 
       </div>
       {(m.edit.error ?? m.remove.error) && <p className="formError">{(m.edit.error ?? m.remove.error)?.message}</p>}
       {replies.map((r) => (
-        <Comment key={r.id} slug={slug} item={item} comment={r} replies={[]} readOnly={readOnly} />
+        <Comment key={r.id} item={item} comment={r} replies={[]} readOnly={readOnly} />
       ))}
-      {replying && <Composer slug={slug} item={item} parentId={c.id} onDone={() => setReplying(false)} />}
+      {replying && <Composer item={item} parentId={c.id} onDone={() => setReplying(false)} />}
     </div>
   );
 }
 
-function Composer({ slug, item, parentId, onDone }: { slug: string; item: PmItem; parentId?: string; onDone?: () => void }) {
-  const m = useCommentMutations(slug, item.id);
+function Composer({ item, parentId, onDone }: { item: PmItem; parentId?: string; onDone?: () => void }) {
+  const m = useCommentMutations(item.id);
   const body = useRef<string>("");
   const [round, setRound] = useState(0);
   const [empty, setEmpty] = useState(true);
@@ -155,7 +155,7 @@ function Composer({ slug, item, parentId, onDone }: { slug: string; item: PmItem
           key={round}
           value={null}
           placeholder={parentId ? "Reply…" : "Add a comment — @ to mention someone"}
-          home={{ slug, object: "pm-items", recordId: item.id, files: itemFiles(slug, item.id) }}
+          home={{ object: "pm-items", recordId: item.id, files: itemFiles(item.id) }}
           onChange={(json) => {
             body.current = json;
             setEmpty(!richPlain(json).trim() && !json.includes('"image"'));
@@ -208,8 +208,8 @@ function Ghosts({ text, className }: { text: string; className?: string }) {
 }
 
 /** An item's comments and activity (Intake's detail shows them too, D-081). */
-export function Activity({ slug, item, tab, onTab, readOnly: closed = false }: { slug: string; item: PmItem; tab: Tab; onTab: (t: Tab) => void; readOnly?: boolean }) {
-  const who = useWho(slug);
+export function Activity({ item, tab, onTab, readOnly: closed = false }: { item: PmItem; tab: Tab; onTab: (t: Tab) => void; readOnly?: boolean }) {
+  const who = useWho();
   // Plane's order: oldest first, or newest first (remembered on this Mac).
   const [newest, setNewest] = useState(() => remembered(ACTIVITY_ORDER_KEY, ["oldest", "newest"] as const) === "newest");
   const order = (on: boolean) => {
@@ -217,11 +217,11 @@ export function Activity({ slug, item, tab, onTab, readOnly: closed = false }: {
     remember(ACTIVITY_ORDER_KEY, on ? "newest" : "oldest");
   };
   const ordered = <T,>(list: T[]) => (newest ? [...list].reverse() : list);
-  const acts = usePmActivity(slug, item.id).data ?? [];
-  const comments = usePmComments(slug, item.id).data ?? [];
+  const acts = usePmActivity(item.id).data ?? [];
+  const comments = usePmComments(item.id).data ?? [];
   const top = comments.filter((c) => !c.parent_id);
   const readOnly = closed || !!item.archived_at;
-  const thread = (c: PmComment) => <Comment key={c.id} slug={slug} item={item} comment={c} replies={comments.filter((r) => r.parent_id === c.id)} readOnly={readOnly} />;
+  const thread = (c: PmComment) => <Comment key={c.id} item={item} comment={c} replies={comments.filter((r) => r.parent_id === c.id)} readOnly={readOnly} />;
   const line = (a: PmActivity) => (
     <li key={a.id} className={styles.act}>
       <span>{sentence(a, who)}</span>
@@ -287,14 +287,14 @@ export function Activity({ slug, item, tab, onTab, readOnly: closed = false }: {
           ))}
         </ul>
       )}
-      {(tab === "all" || tab === "comments") && !readOnly && <Composer slug={slug} item={item} />}
+      {(tab === "all" || tab === "comments") && !readOnly && <Composer item={item} />}
     </section>
   );
 }
 
-function SubItems({ slug, item, onOpen }: { slug: string; item: PmItem; onOpen: (id: string) => void }) {
-  const subs = usePmSubItems(slug, item.id).data ?? [];
-  const create = useCreatePmItem(slug);
+function SubItems({ item, onOpen }: { item: PmItem; onOpen: (id: string) => void }) {
+  const subs = usePmSubItems(item.id).data ?? [];
+  const create = useCreatePmItem();
   const [name, setName] = useState("");
   const share = progress(item);
   const add = () => name.trim() && create.mutate({ project_id: item.project_id, name, parent_id: item.id, assignees: [], labels: [], modules: [] }, { onSuccess: () => setName("") });
@@ -340,27 +340,27 @@ function SubItems({ slug, item, onOpen }: { slug: string; item: PmItem; onOpen: 
  *  its versions and reactions), properties, sub-items with their progress, and the activity
  *  tabs with the comments. Archived: read-only, with Restore. */
 /** `onOpen` takes the item's project when it may be another one (a relation). */
-export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: { slug: string; itemId: string; tab?: string; onTab: (tab: string | undefined) => void; onOpen: (id: string, projectId?: string) => void; onGone: () => void }) {
-  const query = usePmItem(slug, itemId);
+export default function ItemView({ itemId, tab, onTab, onOpen, onGone }: { itemId: string; tab?: string; onTab: (tab: string | undefined) => void; onOpen: (id: string, projectId?: string) => void; onGone: () => void }) {
+  const query = usePmItem(itemId);
   const item = query.data;
   // Opened: first in the Home's Recents (D-082).
-  useVisitPm(slug, "item", itemId);
-  const update = useUpdatePmItem(slug);
-  const archive = useArchivePmItem(slug);
-  const remove = useDeletePmItem(slug);
-  const copyItem = useCopyPmItem(slug);
-  const subscribe = useSubscribePmItem(slug);
-  const vote = useVotePmItem(slug);
-  const react = useToggleReaction(slug, itemId);
-  const reactions = usePmItemReactions(slug, itemId).data ?? [];
-  const labels = usePmLabels(slug, item?.project_id ?? "").data ?? [];
-  const projects = (usePmProjects(slug).data ?? []).filter((p) => !p.archived_at);
-  const subs = usePmSubItems(slug, itemId).data ?? [];
-  const who = useWho(slug);
+  useVisitPm("item", itemId);
+  const update = useUpdatePmItem();
+  const archive = useArchivePmItem();
+  const remove = useDeletePmItem();
+  const copyItem = useCopyPmItem();
+  const subscribe = useSubscribePmItem();
+  const vote = useVotePmItem();
+  const react = useToggleReaction(itemId);
+  const reactions = usePmItemReactions(itemId).data ?? [];
+  const labels = usePmLabels(item?.project_id ?? "").data ?? [];
+  const projects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
+  const subs = usePmSubItems(itemId).data ?? [];
+  const who = useWho();
   const navigate = useNavigate();
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const versions = usePmVersions(slug, itemId, versionsOpen);
-  const restore = useRestorePmVersion(slug);
+  const versions = usePmVersions(itemId, versionsOpen);
+  const restore = useRestorePmVersion();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   if (!item) return <p className={query.isError ? "formError" : "ghostText"}>{query.isError ? query.error.message : "Reading…"}</p>;
@@ -476,7 +476,7 @@ export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: {
       <div className={styles.viewBody}>
         <div className={styles.viewMain}>
           <div className={styles.editorBox}>
-            <Editor key={`${item.id}-${ro}`} value={item.description ?? null} readOnly={ro} placeholder="Add a description…" home={{ slug, object: "pm-items", recordId: item.id, files: itemFiles(slug, item.id) }} onChange={(json) => save({ description: json })} />
+            <Editor key={`${item.id}-${ro}`} value={item.description ?? null} readOnly={ro} placeholder="Add a description…" home={{ object: "pm-items", recordId: item.id, files: itemFiles(item.id) }} onChange={(json) => save({ description: json })} />
           </div>
           <div className={styles.inline}>
             <Reactions reactions={reactions} disabled={ro || react.isPending} onToggle={(emoji) => react.mutate({ commentId: null, emoji })} />
@@ -503,17 +503,17 @@ export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: {
             </ul>
           )}
           {versionsOpen && !versions.data?.length && <Ghosts text={versions.isError ? "Couldn't be read" : versions.data ? "No versions yet — the description hasn't been written" : "Reading…"} />}
-          <MeetingProposals slug={slug} projectId={item.project_id} itemId={item.id} readOnly={!!item.archived_at} />
-          <SubItems slug={slug} item={item} onOpen={onOpen} />
-          <Links slug={slug} item={item} />
-          <Attachments slug={slug} item={item} />
-          <Activity slug={slug} item={item} tab={TABS.find((t) => t === tab) ?? "all"} onTab={(t) => onTab(t === "all" ? undefined : t)} />
+          <MeetingProposals projectId={item.project_id} itemId={item.id} readOnly={!!item.archived_at} />
+          <SubItems item={item} onOpen={onOpen} />
+          <Links item={item} />
+          <Attachments item={item} />
+          <Activity item={item} tab={TABS.find((t) => t === tab) ?? "all"} onTab={(t) => onTab(t === "all" ? undefined : t)} />
         </div>
         <aside className={styles.side} aria-label="Properties">
           <dl className={styles.propList}>
             <dt>State</dt>
             <dd>
-              <StatePick slug={slug} projectId={item.project_id} value={item.state_id} disabled={ro} onChange={(state_id) => save({ state_id })} />
+              <StatePick projectId={item.project_id} value={item.state_id} disabled={ro} onChange={(state_id) => save({ state_id })} />
             </dd>
             <dt>Priority</dt>
             <dd>
@@ -521,11 +521,11 @@ export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: {
             </dd>
             <dt>Assignees</dt>
             <dd>
-              <PeoplePick slug={slug} label="Assignees" value={item.assignees} disabled={ro} onChange={(assignees) => save({ assignees })} />
+              <PeoplePick label="Assignees" value={item.assignees} disabled={ro} onChange={(assignees) => save({ assignees })} />
             </dd>
             <dt>Labels</dt>
             <dd>
-              <LabelPick slug={slug} projectId={item.project_id} value={item.labels} disabled={ro} onChange={(l) => save({ labels: l })} />
+              <LabelPick projectId={item.project_id} value={item.labels} disabled={ro} onChange={(l) => save({ labels: l })} />
             </dd>
             <dt>Start date</dt>
             <dd>
@@ -537,17 +537,17 @@ export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: {
             </dd>
             <dt>Estimate</dt>
             <dd>
-              <EstimatePick slug={slug} projectId={item.project_id} value={item.estimate_point_id} disabled={ro} onChange={(estimate_point_id) => save({ estimate_point_id })} />
+              <EstimatePick projectId={item.project_id} value={item.estimate_point_id} disabled={ro} onChange={(estimate_point_id) => save({ estimate_point_id })} />
             </dd>
             <dt>Parent</dt>
             <dd>
-              <ParentPick slug={slug} projectId={item.project_id} value={item.parent_id} self={item.id} disabled={ro} onChange={(parent_id) => save({ parent_id })} />
+              <ParentPick projectId={item.project_id} value={item.parent_id} self={item.id} disabled={ro} onChange={(parent_id) => save({ parent_id })} />
             </dd>
             {RELATIONS.map((r) => (
               <Fragment key={r.kind}>
                 <dt>{r.label}</dt>
                 <dd>
-                  <RelationRow slug={slug} item={item} kind={r.kind} onOpen={onOpen} />
+                  <RelationRow item={item} kind={r.kind} onOpen={onOpen} />
                 </dd>
               </Fragment>
             ))}
@@ -555,7 +555,7 @@ export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: {
               <>
                 <dt>Cycle</dt>
                 <dd>
-                  <CyclePick slug={slug} projectId={item.project_id} value={item.cycle_id} disabled={ro} onChange={(cycle_id) => save({ cycle_id })} />
+                  <CyclePick projectId={item.project_id} value={item.cycle_id} disabled={ro} onChange={(cycle_id) => save({ cycle_id })} />
                 </dd>
               </>
             )}
@@ -563,7 +563,7 @@ export default function ItemView({ slug, itemId, tab, onTab, onOpen, onGone }: {
               <>
                 <dt>Modules</dt>
                 <dd>
-                  <ModulePick slug={slug} projectId={item.project_id} value={item.modules.map((m) => m.id)} disabled={ro} onChange={(modules) => save({ modules })} />
+                  <ModulePick projectId={item.project_id} value={item.modules.map((m) => m.id)} disabled={ro} onChange={(modules) => save({ modules })} />
                 </dd>
               </>
             )}

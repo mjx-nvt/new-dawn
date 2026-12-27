@@ -13,7 +13,7 @@ use specta::Type;
 use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 const FOLDER: &str = "backup_folder";
 const LAST_AT: &str = "backup_last_at";
@@ -38,7 +38,7 @@ pub struct BackupStatus {
     pub last_bytes: Option<u32>,
 }
 
-pub async fn status(hub: &WorkspaceHub) -> Result<BackupStatus> {
+pub async fn status(hub: &Hub) -> Result<BackupStatus> {
     let get = |key| hub.app_setting(key);
     Ok(BackupStatus {
         folder: get(FOLDER).await?.filter(|f| !f.is_empty()),
@@ -50,7 +50,7 @@ pub async fn status(hub: &WorkspaceHub) -> Result<BackupStatus> {
 }
 
 /// `None` turns backups off.
-pub async fn set_folder(hub: &WorkspaceHub, folder: Option<&str>) -> Result<BackupStatus> {
+pub async fn set_folder(hub: &Hub, folder: Option<&str>) -> Result<BackupStatus> {
     if let Some(folder) = folder {
         let path = Path::new(folder);
         if !path.is_absolute() || !path.is_dir() {
@@ -66,7 +66,7 @@ pub async fn set_folder(hub: &WorkspaceHub, folder: Option<&str>) -> Result<Back
 static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Backs up now into today's folder (replacing an earlier backup from today), then prunes.
-pub async fn run(hub: &WorkspaceHub) -> Result<BackupStatus> {
+pub async fn run(hub: &Hub) -> Result<BackupStatus> {
     let _one_at_a_time = RUNNING.lock().await;
     let Some(folder) = status(hub).await?.folder else {
         bail!(AppError::invalid("Choose a backup folder first"));
@@ -101,7 +101,7 @@ pub async fn run(hub: &WorkspaceHub) -> Result<BackupStatus> {
     status(hub).await
 }
 
-async fn write(hub: &WorkspaceHub, dest: &Path) -> Result<PathBuf> {
+async fn write(hub: &Hub, dest: &Path) -> Result<PathBuf> {
     if !dest.is_dir() {
         bail!(AppError::not_found(format!(
             "The backup folder {} is missing (an unplugged drive?)",
@@ -203,7 +203,7 @@ fn prune(dest: &Path) -> Result<()> {
 
 /// Runs a backup when one is due (folder set, last one over 24 h ago). Errors are recorded in
 /// the status for Settings, never shown as a dialog.
-async fn run_if_due(hub: &WorkspaceHub) {
+async fn run_if_due(hub: &Hub) {
     let Ok(current) = status(hub).await else {
         return;
     };
@@ -227,7 +227,7 @@ pub fn spawn_scheduler(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {
-            run_if_due(&app.state::<WorkspaceHub>()).await;
+            run_if_due(&app.state::<Hub>()).await;
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
     });
@@ -251,12 +251,13 @@ mod tests {
         let dest = root.join("dest");
         std::fs::create_dir_all(&dest).unwrap();
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.join("data")).await.unwrap();
-            let ws = hub.create_workspace("VIFC", "vifc").await.unwrap();
-            std::fs::create_dir_all(Path::new(&ws.folder_path).join("brand")).unwrap();
-            std::fs::write(Path::new(&ws.folder_path).join("brand/tokens.json"), "{}").unwrap();
-            std::fs::create_dir_all(Path::new(&ws.folder_path).join("brands/b1")).unwrap();
-            std::fs::write(Path::new(&ws.folder_path).join("brands/b1/logo.png"), "png").unwrap();
+            let hub = Hub::open(root.join("data")).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let library = hub.folder();
+            std::fs::create_dir_all(Path::new(&library).join("brand")).unwrap();
+            std::fs::write(Path::new(&library).join("brand/tokens.json"), "{}").unwrap();
+            std::fs::create_dir_all(Path::new(&library).join("brands/b1")).unwrap();
+            std::fs::write(Path::new(&library).join("brands/b1/logo.png"), "png").unwrap();
             assert!(run(&hub).await.is_err(), "off until a folder is chosen");
             assert!(set_folder(&hub, Some("relative/path")).await.is_err());
             set_folder(&hub, Some(&dest.display().to_string()))

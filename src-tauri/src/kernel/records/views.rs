@@ -277,7 +277,7 @@ pub async fn adopt_field(pool: &SqlitePool, object: &ObjectDef, field: &FieldMet
     Ok(())
 }
 
-/// Twenty's Tasks come with a board by status (0.10.6): made once per workspace (a setting
+/// Twenty's Tasks come with a board by status (0.10.6): made once (a setting
 /// remembers), when the object has no board yet and a select field named `status`.
 pub async fn ensure_board(pool: &SqlitePool, object: &ObjectDef) -> Result<()> {
     let Some(status) = object.fields.iter().find(|f| f.name == "status" && f.r#type == FieldType::Select && f.is_active) else { return Ok(()) };
@@ -444,7 +444,7 @@ pub async fn update(pool: &SqlitePool, id: &str, patch: ViewPatch) -> Result<Vie
     }
     if let Some(v) = patch.visibility.as_deref() {
         if !matches!(v, "WORKSPACE" | "UNLISTED") {
-            return Err(invalid("A view is for the workspace or unlisted"));
+            return Err(invalid("A view is listed or unlisted"));
         }
         if current.key.as_deref() == Some(INDEX) {
             return Err(invalid("The default view's visibility can't change"));
@@ -856,16 +856,16 @@ pub fn query_of(object: &ObjectDef, def: &ViewDef) -> Result<Query> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     /// A view's rules, nested, survive a save, a duplicate and the trip into the engine's query.
     #[test]
     fn rules_round_trip_through_save_duplicate_and_query() {
         let root = std::env::temp_dir().join(format!("newdawn-views-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let people = super::super::object(&pool, "person").await.unwrap();
             let city = people.field("city").unwrap().id.clone();
             let company = people.field("company").unwrap().id.clone();

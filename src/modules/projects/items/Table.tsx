@@ -12,10 +12,10 @@ const composing = (e: ReactKeyboardEvent) => e.nativeEvent.isComposing || e.keyC
 /** Plane's spreadsheet (D-076): a row an item, a column a property the display shows (Created on
  *  and by, Updated on too); each cell edited where it is. The arrow keys move between cells,
  *  Enter goes into one and Escape comes back out; a checkbox a row for the bulk bar. */
-export default function Table({ slug, project, has, who, onPeek, groups, selected, onPick }: Omit<LayoutProps, "project"> & { project?: LayoutProps["project"]; groups: Group[]; selected?: string[]; onPick?: (ids: string[], on: boolean) => void }) {
-  const update = useUpdatePmItem(slug);
+export default function Table({ project, has, who, onPeek, groups, selected, onPick }: Omit<LayoutProps, "project"> & { project?: LayoutProps["project"]; groups: Group[]; selected?: string[]; onPick?: (ids: string[], on: boolean) => void }) {
+  const update = useUpdatePmItem();
   const table = useRef<HTMLTableElement>(null);
-  // Across projects (a workspace view): no project to be archived, and no bulk bar.
+  // Across projects (a view across projects): no project to be archived, and no bulk bar.
   const ro = !!project?.archived_at;
   const picking = !!onPick && !!selected;
   const cols = COLUMNS.filter(has);
@@ -51,23 +51,23 @@ export default function Table({ slug, project, has, who, onPeek, groups, selecte
   const cell = (i: PmItem, p: Property) => {
     switch (p) {
       case "state":
-        return <StatePick slug={slug} projectId={i.project_id} value={i.state_id} disabled={ro} onChange={(state_id) => save(i, { state_id })} />;
+        return <StatePick projectId={i.project_id} value={i.state_id} disabled={ro} onChange={(state_id) => save(i, { state_id })} />;
       case "priority":
         return <PriorityPick value={i.priority} disabled={ro} onChange={(priority) => save(i, { priority })} />;
       case "assignees":
-        return <PeoplePick slug={slug} label="Assignees" value={i.assignees} disabled={ro} onChange={(assignees) => save(i, { assignees })} />;
+        return <PeoplePick label="Assignees" value={i.assignees} disabled={ro} onChange={(assignees) => save(i, { assignees })} />;
       case "labels":
-        return <LabelPick slug={slug} projectId={i.project_id} value={i.labels} disabled={ro} onChange={(l) => save(i, { labels: l })} />;
+        return <LabelPick projectId={i.project_id} value={i.labels} disabled={ro} onChange={(l) => save(i, { labels: l })} />;
       case "start":
         return <DateField label={`Start date of ${i.key}`} value={i.start_date} disabled={ro} onSave={(start_date) => save(i, { start_date })} />;
       case "due":
         return <DateField label={`Due date of ${i.key}`} value={i.target_date} disabled={ro} onSave={(target_date) => save(i, { target_date })} />;
       case "estimate":
-        return <EstimatePick slug={slug} projectId={i.project_id} value={i.estimate_point_id} disabled={ro} onChange={(estimate_point_id) => save(i, { estimate_point_id })} />;
+        return <EstimatePick projectId={i.project_id} value={i.estimate_point_id} disabled={ro} onChange={(estimate_point_id) => save(i, { estimate_point_id })} />;
       case "cycle":
-        return <CyclePick slug={slug} projectId={i.project_id} value={i.cycle_id} disabled={ro} onChange={(cycle_id) => save(i, { cycle_id })} />;
+        return <CyclePick projectId={i.project_id} value={i.cycle_id} disabled={ro} onChange={(cycle_id) => save(i, { cycle_id })} />;
       case "modules":
-        return <ModulePick slug={slug} projectId={i.project_id} value={i.modules.map((m) => m.id)} disabled={ro} onChange={(modules) => save(i, { modules })} />;
+        return <ModulePick projectId={i.project_id} value={i.modules.map((m) => m.id)} disabled={ro} onChange={(modules) => save(i, { modules })} />;
       case "sub_items":
         return i.sub_items ? `${i.sub_done}/${i.sub_items - i.sub_cancelled}` : "";
       case "attachments":

@@ -1,6 +1,6 @@
 //! From workspaces to one library (plan v6, D-100, 0.13.0). The owner starts it; nothing of the old
 //! data is changed, moved or deleted: a safety copy is made first, then the library is a new file —
-//! a copy of the workspace the owner worked in (`VACUUM INTO` through a read-only connection, so the
+//! a copy of the library the owner worked in (`VACUUM INTO` through a read-only connection, so the
 //! old database is never migrated and 0.12.x still opens it), migrated forward, given that
 //! workspace's tag and brand, and checked before it replaces nothing.
 //!
@@ -22,7 +22,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 use sqlx::{Connection, SqlitePool};
 
 use crate::error::AppError;
-use crate::kernel::hub::{self, WORKSPACE_MIGRATOR};
+use crate::kernel::hub::{self, LIBRARY_MIGRATOR};
 use crate::kernel::registry::{Registry, Workspace};
 
 pub const LIBRARY_DB: &str = "library.db";
@@ -88,7 +88,7 @@ pub struct UpgradeReport {
     pub workspace: String,
     pub tag: String,
     pub brand: String,
-    /// Every table's rows, the same in the library as in the workspace.
+    /// Every table's rows, the same in the library as in the library.
     pub tables: Vec<TableRows>,
     pub meeting_people: u32,
     pub people_with_origin: u32,
@@ -105,7 +105,7 @@ pub struct UpgradeReport {
 /// Whether the library still has to be made: workspaces exist and the library doesn't.
 pub async fn status(root: &Path, registry: &Registry) -> Result<UpgradeStatus> {
     let workspaces = registry.list().await?;
-    // Nothing to import without a workspace database on disk: a new library is made instead.
+    // Nothing to import without the library database on disk: a new library is made instead.
     let any = workspaces.iter().any(|w| workspace_dir(root, &w.slug).join("workspace.db").is_file());
     if library_db(root).exists() || !any {
         return Ok(UpgradeStatus { needed: false, workspaces: Vec::new() });
@@ -203,7 +203,7 @@ async fn build(
         (before, fk_before)
     };
     // Only the copy is migrated forward (0045+).
-    let pool = hub::open_pool(partial, &WORKSPACE_MIGRATOR).await?;
+    let pool = hub::open_pool(partial, &LIBRARY_MIGRATOR).await?;
     let filled = fill(&pool, root, base, progress).await;
     let checked = match filled {
         Ok(filled) => {
@@ -299,7 +299,7 @@ async fn fill(
     Ok((base.name.clone(), base.name.clone(), meeting_people, origins))
 }
 
-/// Integrity, foreign keys no worse than before, and every table holding what the workspace held.
+/// Integrity, foreign keys no worse than before, and every table holding what the library held.
 async fn check(pool: &SqlitePool, before: &[TableRows], fk_before: u32) -> Result<(Vec<TableRows>, Vec<String>)> {
     let (integrity,): (String,) = sqlx::query_as("PRAGMA integrity_check").fetch_one(pool).await?;
     if integrity != "ok" {
@@ -311,7 +311,7 @@ async fn check(pool: &SqlitePool, before: &[TableRows], fk_before: u32) -> Resul
         bail!("the library has {fk_after} broken references (the workspace had {fk_before})");
     }
     let after = table_rows(&mut conn).await?;
-    // The upgrade's own tables (a workspace made by a newer build has them, empty).
+    // The upgrade's own tables (the library made by a newer build has them, empty).
     const FILLED: [&str; 4] = ["brand", "tag", "meeting_person", "person_origin"];
     for old in before.iter().filter(|t| !FILLED.contains(&t.table.as_str())) {
         let rows = after.iter().find(|t| t.table == old.table).map(|t| t.rows);
@@ -377,7 +377,7 @@ async fn pick_base(root: &Path, registry: &Registry, workspaces: &[Workspace]) -
     }
 }
 
-/// The copy first: the registry, every workspace's database and brand folder — in the data folder,
+/// The copy first: the registry, the library's database and brand folder — in the data folder,
 /// and in the backup folder too when one is set.
 async fn safety_copy(root: &Path, registry: &Registry, workspaces: &[Workspace]) -> Result<PathBuf> {
     let stamp = Local::now().format("%Y-%m-%d %H.%M.%S").to_string();
@@ -429,7 +429,7 @@ async fn copy_into(conn: &mut SqliteConnection, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// (meetings, people) in a workspace's database.
+/// (meetings, people) in the library's database.
 async fn counts(db: &Path) -> Result<(u32, u32)> {
     let mut conn = read_only(db).await?;
     let (meetings,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM meeting").fetch_one(&mut conn).await?;
@@ -486,7 +486,7 @@ mod tests {
         let registry = Registry::open(root).await.unwrap();
         registry.create("SMIFC", "smifc").await.unwrap();
         registry.set_title("smifc", "Growth Manager").await.unwrap();
-        let pool = hub::open_pool(&workspace_dir(root, "smifc").join("workspace.db"), &WORKSPACE_MIGRATOR)
+        let pool = hub::open_pool(&workspace_dir(root, "smifc").join("workspace.db"), &LIBRARY_MIGRATOR)
             .await
             .unwrap();
         crate::kernel::records::prepare(&pool, "Tien Nguyen").await.unwrap();
@@ -553,7 +553,7 @@ mod tests {
             assert_eq!(registry.setting(OWNER_TITLE).await.unwrap().as_deref(), Some("Growth Manager"));
             assert!(registry.setting(UPGRADED_AT).await.unwrap().is_some());
 
-            let pool = hub::open_pool(&library_db(&root), &WORKSPACE_MIGRATOR).await.unwrap();
+            let pool = hub::open_pool(&library_db(&root), &LIBRARY_MIGRATOR).await.unwrap();
             let (tag, brand_default): (String, i64) = sqlx::query_as(
                 "SELECT t.name, b.is_default FROM meeting m JOIN tag t ON t.id = m.tag_id JOIN brand b ON b.id = t.brand_id",
             )

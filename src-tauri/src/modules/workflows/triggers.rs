@@ -1,6 +1,6 @@
 //! What starts a run (D-068): a record event from the engine's channel, a schedule's time, or
 //! the owner's hand (`super::start_manual`). One task listens to the channel; one ticks every
-//! minute over the open workspaces — the schedules due (one run however many ticks were
+//! minute over the library — the schedules due (one run however many ticks were
 //! missed, so a launch catches up without a flood) and the delays over.
 
 use anyhow::Result;
@@ -10,7 +10,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
 use super::{run, Trigger};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::records::events::{self, RecordEvent};
 
 /// A record made, changed or deleted: every active RECORD trigger that watches it starts a run.
@@ -76,7 +76,7 @@ pub async fn on_webhook(pool: &SqlitePool, workflow_id: &str, body: Value) -> Re
     Ok(Some(run_id))
 }
 
-/// A minute's tick for one workspace: the runs a quit or a crash stopped mid-way (untouched
+/// A minute's tick for the library: the runs a quit or a crash stopped mid-way (untouched
 /// since before this launch) are marked failed — Retry goes on from their step, rather than
 /// running a half-done step twice by itself; the schedules due start a run and move on; the
 /// delays over go on. How many runs were started or resumed.
@@ -122,7 +122,7 @@ pub async fn tick(pool: &SqlitePool, launched: DateTime<Utc>) -> Result<u32> {
     Ok(n)
 }
 
-/// The listener on the engine's record events, and the minute's tick over every workspace.
+/// The listener on the engine's record events, and the minute's tick over the library.
 pub fn spawn(app: &AppHandle) {
     super::set_app(app);
     let launched = Utc::now();
@@ -144,18 +144,14 @@ pub fn spawn(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(20)).await;
         loop {
-            let hub = handle.state::<WorkspaceHub>();
-            if let Ok(workspaces) = hub.list().await {
-                for ws in workspaces {
-                    if let Ok(pool) = hub.pool(&ws.slug) {
-                        // On its own task, like the events: one slow run never holds the minute.
-                        tauri::async_runtime::spawn(async move {
-                            if let Err(e) = tick(&pool, launched).await {
-                                tracing::warn!("workflow tick for {}: {e:#}", ws.slug);
-                            }
-                        });
+            let hub = handle.state::<Hub>();
+            if let Ok(pool) = hub.pool() {
+                // On its own task, like the events: one slow run never holds the minute.
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = tick(&pool, launched).await {
+                        tracing::warn!("workflow tick: {e:#}");
                     }
-                }
+                });
             }
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }

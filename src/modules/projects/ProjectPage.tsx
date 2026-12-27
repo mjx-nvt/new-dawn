@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { useArchivePmProject, usePmProject } from "../../kernel/bridge/pm";
 import { useVisitPm } from "../../kernel/bridge/pmHome";
 import { useDeleteProject, useProject, useUpdateProject, type Project, type ProjectPatch, type ProjectUpdate } from "../../kernel/bridge/projects";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { usePageTitle } from "../../kernel/shell/pageTitle";
 import { formatWhen } from "../meetings/format";
@@ -32,22 +31,20 @@ const composing = (e: ReactKeyboardEvent) => e.nativeEvent.isComposing || e.keyC
 export default function ProjectPage() {
   const { projectId } = route.useParams();
   const { tab: wanted, section } = route.useSearch();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const navigate = useNavigate();
-  const dossier = useProject(slug, projectId);
-  const plane = usePmProject(slug, projectId);
+  const dossier = useProject(projectId);
+  const plane = usePmProject(projectId);
   const pm = plane.data;
-  const archive = useArchivePmProject(slug);
+  const archive = useArchivePmProject();
   const f = pm?.features;
-  useVisitPm(pm ? slug : undefined, "project", projectId);
+  useVisitPm("project", projectId);
   // The project's parts are the rail's rows (D-089, D-090); `parts` says which this project has.
   const parts = ["overview", "items", ...(f?.cycles ? ["cycles"] : []), ...(f?.modules ? ["modules"] : []), ...(f?.views ? ["views"] : []), ...(f?.pages ? ["pages"] : []), ...(f?.intake ? ["intake"] : []), "archives", "settings"];
   const tab = parts.find((t) => t === wanted) ?? "overview";
   // A tab of its own: the list's group, order and peek are the Work items tab's.
   const showTab = (t: string) => void navigate({ to: "/projects/$projectId", params: { projectId }, search: t === "overview" ? {} : { tab: t }, replace: true });
-  const update = useUpdateProject(slug);
-  const remove = useDeleteProject(slug);
+  const update = useUpdateProject();
+  const remove = useDeleteProject();
   const [editing, setEditing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -122,20 +119,20 @@ export default function ProjectPage() {
         </div>
       )}
 
-      {tab === "settings" && pm && slug && <ProjectSettings slug={slug} project={pm} section={section} />}
-      {tab === "items" && pm && slug && <WorkItems slug={slug} project={pm} />}
-      {tab === "archives" && pm && slug && <Archived slug={slug} projectId={pm.id} />}
-      {tab === "views" && pm && slug && <Views slug={slug} project={pm} />}
-      {tab === "cycles" && pm && slug && <Cycles slug={slug} project={pm} />}
-      {tab === "modules" && pm && slug && <Modules slug={slug} project={pm} />}
-      {tab === "pages" && pm && slug && <Pages slug={slug} project={pm} />}
-      {tab === "intake" && pm && slug && <Intake slug={slug} project={pm} />}
+      {tab === "settings" && pm && <ProjectSettings project={pm} section={section} />}
+      {tab === "items" && pm && <WorkItems project={pm} />}
+      {tab === "archives" && pm && <Archived projectId={pm.id} />}
+      {tab === "views" && pm && <Views project={pm} />}
+      {tab === "cycles" && pm && <Cycles project={pm} />}
+      {tab === "modules" && pm && <Modules project={pm} />}
+      {tab === "pages" && pm && <Pages project={pm} />}
+      {tab === "intake" && pm && <Intake project={pm} />}
       {tab === "overview" && (
       <>
       <section className="section">
         <h2 className="sectionTitle">Updates waiting for you</h2>
         <p className="sectionSubtitle">Proposed from its meetings and the emails you read — nothing changes until you apply one</p>
-        <Waiting slug={slug} updates={d?.waiting} />
+        <Waiting updates={d?.waiting} />
       </section>
 
       <section className="section">
@@ -199,7 +196,7 @@ export default function ProjectPage() {
       </>
       )}
 
-      {importing && pm && slug && <ImportSheet slug={slug} projectId={pm.id} projectName={pm.name} onClose={() => setImporting(false)} />}
+      {importing && pm && <ImportSheet projectId={pm.id} projectName={pm.name} onClose={() => setImporting(false)} />}
       {editing && p && (
         <EditSheet
           project={p}
@@ -237,9 +234,9 @@ function Field({ label, value }: { label: string; value?: string }) {
 }
 
 /** The proposals waiting, or ghost rows saying where they come from. */
-function Waiting({ slug, updates }: { slug?: string; updates?: ProjectUpdate[] }) {
+function Waiting({ updates }: { updates?: ProjectUpdate[] }) {
   if (!updates?.length) return <Ghosts text="Not yet captured — after each summary, the changes its meetings bring show here" />;
-  return <Proposals slug={slug} updates={updates} />;
+  return <Proposals updates={updates} />;
 }
 
 /** Risks or decisions: each with Remove, and a field to add one (Enter). */

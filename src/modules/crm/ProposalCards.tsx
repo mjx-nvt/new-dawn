@@ -10,10 +10,10 @@ const KIND: Record<CrmProposalKind, string> = { company: "New company", person: 
 /** Shown otherwise: the name is the card's title, a note's body its text, a task's status is To do. */
 const SHOWN_APART = new Set(["name", "title", "body", "status"]);
 
-function Card({ slug, p, plural }: { slug: string; p: CrmProposal; plural: (singular: string) => string | undefined }) {
-  const def = useObject(slug, p.kind);
-  const apply = useApplyCrmProposal(slug);
-  const dismiss = useDismissCrmProposal(slug);
+function Card({ p, plural }: { p: CrmProposal; plural: (singular: string) => string | undefined }) {
+  const def = useObject(p.kind);
+  const apply = useApplyCrmProposal();
+  const dismiss = useDismissCrmProposal();
   const data = asRecord(p.data);
   const fields = (def.data?.fields ?? []).filter((f) => f.name in data && !SHOWN_APART.has(f.name));
   const aboutPlural = p.about_object ? plural(p.about_object) : undefined;
@@ -88,9 +88,9 @@ function Card({ slug, p, plural }: { slug: string; p: CrmProposal; plural: (sing
  *  was read. Apply writes it into the CRM as the agent; Dismiss sets it aside. All of them on the
  *  CRM's "Waiting for you"; on a company's, a person's or an opportunity's page, those about it.
  *  Ghost cards when none. */
-export default function ProposalCards({ slug, about }: { slug: string; about?: string }) {
-  const proposals = useCrmProposals(slug, about ?? null);
-  const objects = useObjects(slug);
+export default function ProposalCards({ about }: { about?: string }) {
+  const proposals = useCrmProposals(about ?? null);
+  const objects = useObjects();
   const plural = (singular: string) => objects.data?.find((o) => o.name_singular === singular)?.name_plural;
   const list = proposals.data ?? [];
   const none = proposals.isPending
@@ -110,7 +110,7 @@ export default function ProposalCards({ slug, about }: { slug: string; about?: s
       )}
       <div className={styles.list}>
         {list.map((p) => (
-          <Card key={p.id} slug={slug} p={p} plural={plural} />
+          <Card key={p.id} p={p} plural={plural} />
         ))}
         {!list.length &&
           [0, 1].map((i) => (

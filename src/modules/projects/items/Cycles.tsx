@@ -45,14 +45,14 @@ export function Progress({ cycle: c }: { cycle: PmCycle }) {
 
 /** One cycle open (D-078): its dates and status, the actions its status allows, the burn-down
  *  and the breakdowns, and its work items — added from the project's, made in it, taken out. */
-function CycleView({ slug, project, cycle: c, cycles, onPeek, onClose }: { slug: string; project: PmProject; cycle: PmCycle; cycles: PmCycle[]; onPeek: (id: string) => void; onClose: () => void }) {
-  const m = useCycleMutations(slug);
-  const update = useUpdatePmItem(slug);
-  const details = usePmCycleDetails(slug, c.id);
-  const inIt = usePmQuery(slug, project.id, [{ field: "cycle", op: "in", values: [c.id] }]);
+function CycleView({ project, cycle: c, cycles, onPeek, onClose }: { project: PmProject; cycle: PmCycle; cycles: PmCycle[]; onPeek: (id: string) => void; onClose: () => void }) {
+  const m = useCycleMutations();
+  const update = useUpdatePmItem();
+  const details = usePmCycleDetails(c.id);
+  const inIt = usePmQuery(project.id, [{ field: "cycle", op: "in", values: [c.id] }]);
   const [adding, setAdding] = useState(false);
   const [words, setWords] = useState("");
-  const others = usePmQuery(slug, project.id, [{ field: "cycle", op: "not_in", values: [c.id] }], adding);
+  const others = usePmQuery(project.id, [{ field: "cycle", op: "not_in", values: [c.id] }], adding);
   const [picked, setPicked] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [making, setMaking] = useState<Partial<ItemInput> | null>(null);
@@ -220,8 +220,8 @@ function CycleView({ slug, project, cycle: c, cycles, onPeek, onClose }: { slug:
           ))}
         </aside>
       </div>
-      {editing && <CycleSheet slug={slug} projectId={project.id} cycle={c} onClose={() => setEditing(false)} />}
-      {making && <CreateItem slug={slug} projectId={project.id} preset={making} onClose={() => setMaking(null)} />}
+      {editing && <CycleSheet projectId={project.id} cycle={c} onClose={() => setEditing(false)} />}
+      {making && <CreateItem projectId={project.id} preset={making} onClose={() => setMaking(null)} />}
     </section>
   );
 }
@@ -229,11 +229,11 @@ function CycleView({ slug, project, cycle: c, cycles, onPeek, onClose }: { slug:
 /** A project's Cycles tab (D-078, Plane's): Active, Upcoming, Completed and Draft (the tab in
  *  the URL), search and a date range, favorites first; each row its dates, status and progress;
  *  New cycle (`N` or `C`); a cycle opens with its burn-down, breakdowns and work items. */
-export default function Cycles({ slug, project }: { slug: string; project: PmProject }) {
+export default function Cycles({ project }: { project: PmProject }) {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const cycles = usePmCycles(slug, project.id);
-  const m = useCycleMutations(slug);
+  const cycles = usePmCycles(project.id);
+  const m = useCycleMutations();
   const [words, setWords] = useState("");
   const [making, setMaking] = useState(false);
   // The date range and "Archived too" are URL state with the tab.
@@ -270,7 +270,7 @@ export default function Cycles({ slug, project }: { slug: string; project: PmPro
   return (
     <section className="section" aria-label="Cycles">
       {open ? (
-        <CycleView slug={slug} project={project} cycle={open} cycles={all} onPeek={(id) => set({ peek: id })} onClose={() => set({ cycle: undefined, peek: undefined })} />
+        <CycleView project={project} cycle={open} cycles={all} onPeek={(id) => set({ peek: id })} onClose={() => set({ cycle: undefined, peek: undefined })} />
       ) : (
         <>
           <div className={styles.toolbar}>
@@ -326,10 +326,9 @@ export default function Cycles({ slug, project }: { slug: string; project: PmPro
           </div>
         </>
       )}
-      {making && <CycleSheet slug={slug} projectId={project.id} onClose={() => setMaking(false)} />}
+      {making && <CycleSheet projectId={project.id} onClose={() => setMaking(false)} />}
       {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((x) => x === search.mode) ?? "side"}
           tab={search.activity}

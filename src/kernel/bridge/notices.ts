@@ -7,17 +7,17 @@ import { unwrap } from "./unwrap";
 export type Notice = Notice_Serialize;
 export type { InboxCounts, InboxQuery, InboxShow, NoticeKind, PmPrefs };
 
-export function useNotices(slug: string | undefined, query: InboxQuery) {
-  return useQuery({ queryKey: ["notices", slug ?? "", query], queryFn: () => unwrap(commands.listNotices(query)), enabled: !!slug, refetchInterval: 60_000 });
+export function useNotices(query: InboxQuery) {
+  return useQuery({ queryKey: ["notices", query], queryFn: () => unwrap(commands.listNotices(query)), refetchInterval: 60_000 });
 }
 
 /** Unread in All and in Mentions — the sidebar's count; read again each minute (the automations
  *  run in the background). */
-export function useNoticeCounts(slug: string | undefined) {
-  return useQuery({ queryKey: ["notice-counts", slug ?? ""], queryFn: () => unwrap(commands.noticeCounts()), enabled: !!slug, refetchInterval: 60_000 });
+export function useNoticeCounts() {
+  return useQuery({ queryKey: ["notice-counts"], queryFn: () => unwrap(commands.noticeCounts()), refetchInterval: 60_000 });
 }
 
-export function useNoticeMutations(_slug: string | undefined) {
+export function useNoticeMutations() {
   const queryClient = useQueryClient();
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["notices"] });

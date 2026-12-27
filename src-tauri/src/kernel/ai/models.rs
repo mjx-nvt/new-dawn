@@ -23,7 +23,7 @@ use tauri_specta::Event;
 
 use crate::error::AppError;
 use crate::events::{ModelDownloadFinished, ModelDownloadProgress};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 const WHISPER_REPO: &str = "ggerganov/whisper.cpp";
 const WHISPER_COMMIT: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
@@ -141,19 +141,19 @@ pub async fn speech_model(
     app: &AppHandle,
     job: SpeechJob,
 ) -> Result<(&'static ModelSpec, PathBuf)> {
-    let chosen = chosen_model(&app.state::<WorkspaceHub>(), job).await?;
+    let chosen = chosen_model(&app.state::<Hub>(), job).await?;
     app.state::<ModelStore>()
         .speech_model(job, chosen.as_deref())
 }
 
-async fn chosen_model(hub: &WorkspaceHub, job: SpeechJob) -> Result<Option<String>> {
+async fn chosen_model(hub: &Hub, job: SpeechJob) -> Result<Option<String>> {
     Ok(hub
         .app_setting(job.setting())
         .await?
         .filter(|id| !id.is_empty()))
 }
 
-pub async fn speech_choices(hub: &WorkspaceHub, store: &ModelStore) -> Result<Vec<SpeechChoice>> {
+pub async fn speech_choices(hub: &Hub, store: &ModelStore) -> Result<Vec<SpeechChoice>> {
     let mut out = Vec::new();
     for job in [SpeechJob::Meetings, SpeechJob::Live] {
         let automatic = store
@@ -171,7 +171,7 @@ pub async fn speech_choices(hub: &WorkspaceHub, store: &ModelStore) -> Result<Ve
 
 /// Saves the model for `job` (None = automatic).
 pub async fn choose_speech_model(
-    hub: &WorkspaceHub,
+    hub: &Hub,
     job: SpeechJob,
     id: Option<&str>,
 ) -> Result<()> {

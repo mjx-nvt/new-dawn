@@ -7,10 +7,10 @@ import { configOf, fieldsOf, FieldsWidget } from "./widgets";
 
 /** Twenty's side panel (D-062): a record opened from a list without leaving it — its label, the
  *  Overview tab's fields (edited in place), Open to the page, × or Esc to close. */
-export default function RecordSidePanel({ slug, object, id, onClose }: { slug: string; object: ObjectDef; id: string; onClose: () => void }) {
+export default function RecordSidePanel({ object, id, onClose }: { object: ObjectDef; id: string; onClose: () => void }) {
   const name = object.meta.name_singular;
-  const record = useRecord(slug, name, id);
-  const layout = useRecordLayout(slug, name);
+  const record = useRecord(name, id);
+  const layout = useRecordLayout(name);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Escape in a field's editor cancels that edit, not the panel.
@@ -43,7 +43,7 @@ export default function RecordSidePanel({ slug, object, id, onClose }: { slug: s
       </div>
       <div className={styles.panelBody}>
         {data ? (
-          <FieldsWidget ctx={{ slug, object, record: data }} fields={fields} />
+          <FieldsWidget ctx={{ object, record: data }} fields={fields} />
         ) : record.isError ? (
           <p className="formError" role="alert">
             {record.error.message}

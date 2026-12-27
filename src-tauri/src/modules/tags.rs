@@ -236,15 +236,15 @@ pub async fn label(pool: &SqlitePool, meeting_id: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn tags_name_colour_brand_and_merge() {
         let root = std::env::temp_dir().join(format!("newdawn-tags-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let pool = hub.pool("").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let input = |name: &str| TagInput { name: name.into(), color: String::new(), brand_id: None, meeting_type_id: None };
             let vifc = create(&pool, input("VIFC")).await.unwrap();
             let smifc = create(&pool, input(" SMIFC ")).await.unwrap();

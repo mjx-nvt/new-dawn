@@ -41,7 +41,7 @@ fn read_input(json: &str) -> ItemInput {
     serde_json::from_value(form).unwrap_or_default()
 }
 
-/// Every draft of the workspace, newest first.
+/// Every draft of the library, newest first.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<PmDraft>> {
     let rows: Vec<DraftRow> = sqlx::query_as(
         "SELECT d.id, d.project_id, p.name AS project_name, d.data_json, d.created_at, d.updated_at FROM pm_draft d LEFT JOIN project p ON p.id = d.project_id ORDER BY d.updated_at DESC",

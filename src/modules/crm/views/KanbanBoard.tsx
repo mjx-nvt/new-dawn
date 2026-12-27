@@ -11,7 +11,6 @@ import styles from "./Boards.module.css";
 const CARDS = 200;
 
 interface Props {
-  slug: string;
   object: ObjectDef;
   /** The select field whose options are the columns. */
   field: FieldMeta;
@@ -36,11 +35,11 @@ interface Drag {
 /** Twenty's kanban (D-061): a column per option of a select field, cards you drag between
  *  columns (the field changes, the timeline records it) and reorder within one (the position),
  *  a count and an aggregate per column, "+ New" at each column's foot, compact mode. */
-export default function KanbanBoard({ slug, object, field, columns, query, deleted, compact, groups, aggregate, onOpen }: Props) {
+export default function KanbanBoard({ object, field, columns, query, deleted, compact, groups, aggregate, onOpen }: Props) {
   const name = object.meta.name_singular;
-  const update = useUpdateRecord(slug, name);
-  const create = useCreateRecord(slug, name);
-  const counts = useGroupCounts(slug, name, query, field.name);
+  const update = useUpdateRecord(name);
+  const create = useCreateRecord(name);
+  const counts = useGroupCounts(name, query, field.name);
   const [drag, setDrag] = useState<Drag | null>(null);
   const error = update.error ?? create.error;
   const cardFields = columns.filter((c) => c.field.id !== object.meta.label_identifier_field_id);
@@ -55,7 +54,6 @@ export default function KanbanBoard({ slug, object, field, columns, query, delet
         {groups.map((g) => (
           <KanbanColumn
             key={g.value || "__none"}
-            slug={slug}
             object={object}
             field={field}
             group={g}
@@ -77,7 +75,6 @@ export default function KanbanBoard({ slug, object, field, columns, query, delet
 }
 
 interface ColumnProps {
-  slug: string;
   object: ObjectDef;
   field: FieldMeta;
   group: { value: string; label: string; color: string };
@@ -93,14 +90,14 @@ interface ColumnProps {
   onOpen?: (id: string) => void;
 }
 
-function KanbanColumn({ slug, object, field, group, count, cardFields, query, deleted, aggregate, drag, setDrag, onMove, onAdd, onOpen }: ColumnProps) {
+function KanbanColumn({ object, field, group, count, cardFields, query, deleted, aggregate, drag, setDrag, onMove, onAdd, onOpen }: ColumnProps) {
   const name = object.meta.name_singular;
   const own: Json = group.value ? { field: field.name, op: "is", value: group.value } : { field: field.name, op: "isEmpty" };
   const base = query.filter && typeof query.filter === "object" && query.filter !== null && "and" in query.filter ? (query.filter as { and: Json[] }).and : query.filter ? [query.filter] : [];
   const columnQuery: Query = { ...query, filter: { and: [...base, own] }, limit: CARDS };
-  const page = useRecords(slug, name, columnQuery);
+  const page = useRecords(name, columnQuery);
   const cards = (page.data?.records ?? []).map(asRecord);
-  const totals = useAggregates(slug, name, columnQuery, aggregate ? [{ field: aggregate.field.name, sub: null, op: aggregate.op }] : []);
+  const totals = useAggregates(name, columnQuery, aggregate ? [{ field: aggregate.field.name, sub: null, op: aggregate.op }] : []);
   const total = totals.data?.[0]?.value;
   const [over, setOver] = useState(false);
   const [draft, setDraft] = useState("");

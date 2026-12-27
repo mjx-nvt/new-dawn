@@ -14,7 +14,6 @@ import {
 import { useAgents, useSetAgentModel } from "../../kernel/bridge/agents";
 import { useModels, useSetSpeechModel, useSpeechChoices } from "../../kernel/bridge/models";
 import { useOllamaStatus } from "../../kernel/bridge/summary";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import { formatWhen } from "../meetings/format";
 import styles from "./ModelCheck.module.css";
@@ -29,15 +28,13 @@ const STATUS: Record<ModelCheck["status"], string> = {
 
 /** Settings → Models: try a model on your own meetings before switching (D-050). */
 export default function ModelCheckSection() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const references = useReferences(slug);
-  const checks = useModelChecks(slug);
+  const references = useReferences();
+  const checks = useModelChecks();
   const { data: models } = useModels();
   const { data: choices } = useSpeechChoices();
   const ollama = useOllamaStatus();
-  const agents = useAgents(slug ?? "");
-  const start = useStartModelCheck(slug);
+  const agents = useAgents();
+  const start = useStartModelCheck();
   const meetingsChoice = choices?.find((c) => c.job === "meetings");
   const speechInUse = meetingsChoice?.chosen ?? meetingsChoice?.automatic ?? null;
   const textInUse = agents.data?.find((a) => a.agent === "summary")?.model ?? ollama.data?.model ?? null;
@@ -48,7 +45,7 @@ export default function ModelCheckSection() {
     <section className="section">
       <h2 className="sectionTitle">Try a model on your meetings</h2>
       <p className="sectionSubtitle">Compare a model with the one in use on meetings you know, blind, before you switch</p>
-      <p className="groupTitle">References{workspace ? ` in ${workspace.name}` : ""}</p>
+      <p className="groupTitle">References</p>
       {references.data?.length ? (
         <ul className={styles.references}>
           {references.data.map((r) => (
@@ -84,7 +81,7 @@ export default function ModelCheckSection() {
         </p>
       )}
       {checks.data?.map((check) => (
-        <CheckCard key={check.id} check={check} slug={slug ?? ""} inUse={check.kind === "speech" ? speechInUse : textInUse} />
+        <CheckCard key={check.id} check={check} inUse={check.kind === "speech" ? speechInUse : textInUse} />
       ))}
     </section>
   );
@@ -130,10 +127,10 @@ function TryRow({
   );
 }
 
-function CheckCard({ check, slug, inUse }: { check: ModelCheck; slug: string; inUse: string | null }) {
-  const pick = usePickModelCheck(slug);
+function CheckCard({ check, inUse }: { check: ModelCheck; inUse: string | null }) {
+  const pick = usePickModelCheck();
   const setSpeech = useSetSpeechModel();
-  const setAgentModel = useSetAgentModel(slug);
+  const setAgentModel = useSetAgentModel();
   const switching = check.kind === "speech" ? setSpeech : setAgentModel;
   const { data: activity } = useAiActivity();
   const held = activity?.find((a) => a.task.id === check.id && a.waiting_for)?.waiting_for;
@@ -161,7 +158,7 @@ function CheckCard({ check, slug, inUse }: { check: ModelCheck; slug: string; in
                 Run now
               </button>
             )}
-            <button type="button" className="btn btnGhost btnCompact" onClick={() => void cancelModelCheck(slug, check.id)}>
+            <button type="button" className="btn btnGhost btnCompact" onClick={() => void cancelModelCheck(check.id)}>
               Cancel
             </button>
           </span>

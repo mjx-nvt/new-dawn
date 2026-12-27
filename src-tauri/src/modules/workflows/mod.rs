@@ -42,7 +42,7 @@ pub const STEP_TYPES: [&str; 14] = [
     "CODE",
 ];
 
-/// The app, for the steps that need more than a workspace's pool (the AI step's turn with the
+/// The app, for the steps that need more than the library's pool (the AI step's turn with the
 /// local model, D-069); set once when the triggers start.
 static APP: OnceLock<AppHandle> = OnceLock::new();
 

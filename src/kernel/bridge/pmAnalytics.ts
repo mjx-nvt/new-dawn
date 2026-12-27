@@ -7,32 +7,32 @@ import { unwrap } from "./unwrap";
 /** Plane's analytics, exports and CSV importer (D-083). */
 export type { DayCount, ExportFormat, ImportProblem, PmExportReport, PmImportPreview, PmImportSummary, PmOverview };
 
-export function usePmOverview(slug: string | undefined, projectId: string | null) {
-  return useQuery({ queryKey: ["pm-items", slug ?? "", "overview", projectId ?? ""], queryFn: () => unwrap(commands.pmOverview(projectId)), enabled: !!slug });
+export function usePmOverview(projectId: string | null) {
+  return useQuery({ queryKey: ["pm-items", "overview", projectId ?? ""], queryFn: () => unwrap(commands.pmOverview(projectId)) });
 }
 
-export function usePmCreatedVsResolved(slug: string | undefined, projectId: string | null, from: string, to: string) {
-  return useQuery({ queryKey: ["pm-items", slug ?? "", "created-resolved", projectId ?? "", from, to], queryFn: () => unwrap(commands.pmCreatedVsResolved(projectId, from, to)), enabled: !!slug });
+export function usePmCreatedVsResolved(projectId: string | null, from: string, to: string) {
+  return useQuery({ queryKey: ["pm-items", "created-resolved", projectId ?? "", from, to], queryFn: () => unwrap(commands.pmCreatedVsResolved(projectId, from, to)) });
 }
 
-export function usePmInsights(slug: string | undefined, projectId: string | null, axis: string) {
-  return useQuery({ queryKey: ["pm-items", slug ?? "", "insights", projectId ?? "", axis], queryFn: () => unwrap(commands.pmInsights(projectId, axis)), enabled: !!slug });
+export function usePmInsights(projectId: string | null, axis: string) {
+  return useQuery({ queryKey: ["pm-items", "insights", projectId ?? "", axis], queryFn: () => unwrap(commands.pmInsights(projectId, axis)) });
 }
 
 /** The save dialog, then the work items the rules keep as CSV, XLSX or JSON; null when
  *  cancelled. */
-export async function exportPmItems(_slug: string, projectId: string | null, rules: PmRule[], format: ExportFormat, label: string): Promise<PmExportReport | null> {
+export async function exportPmItems(projectId: string | null, rules: PmRule[], format: ExportFormat, label: string): Promise<PmExportReport | null> {
   const name = `${label.replace(/[/:]/g, "-") || "Work items"}.${format}`;
   const path = devPath("__newdawnDevSave") ?? (await save({ defaultPath: name, filters: [{ name: format.toUpperCase(), extensions: [format] }] }));
   if (!path) return null;
   return unwrap(commands.exportPmItems(projectId, rules, format, path, label));
 }
 
-export function previewPmImport(_slug: string, projectId: string, path: string): Promise<PmImportPreview> {
+export function previewPmImport(projectId: string, path: string): Promise<PmImportPreview> {
   return unwrap(commands.previewPmImport(projectId, path));
 }
 
-export function useImportPmItems(_slug: string | undefined) {
+export function useImportPmItems() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ projectId, path }: { projectId: string; path: string }) => unwrap(commands.importPmItems(projectId, path)),

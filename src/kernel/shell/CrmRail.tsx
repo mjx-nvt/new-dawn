@@ -16,10 +16,10 @@ const KEPT_OUT = ["tasks"];
  *  in the owner's order and folders (hidden ones left out; ✎ reorders, hides, files them),
  *  Automation (Dashboards, Workflows, Workflow runs), New Dawn's Commitments and Waiting for you,
  *  and the module's settings. On a record's page its object's row stays lit. */
-export default function CrmRail({ slug, compact }: { slug: string | undefined; compact: boolean }) {
+export default function CrmRail({ compact }: { compact: boolean }) {
   const location = useLocation();
-  const navigation = useNavigation(slug);
-  const waiting = useCrmProposals(slug).data?.length ?? 0;
+  const navigation = useNavigation();
+  const waiting = useCrmProposals().data?.length ?? 0;
   const [editing, setEditing] = useState(false);
   const items = (navigation.data ?? []).filter((i) => !KEPT_OUT.includes(i.object));
   const shown = items.filter((i) => !i.is_hidden);
@@ -40,8 +40,8 @@ export default function CrmRail({ slug, compact }: { slug: string | undefined; c
           </button>
         }
       >
-        {editing && !compact && slug ? (
-          <ObjectsEditor slug={slug} items={items} onDone={() => setEditing(false)} />
+        {editing && !compact ? (
+          <ObjectsEditor items={items} onDone={() => setEditing(false)} />
         ) : (
           <>
             {records.filter((i) => !i.folder).map((i) => row(i))}
@@ -62,7 +62,7 @@ export default function CrmRail({ slug, compact }: { slug: string | undefined; c
         <RailLink to="/crm" search={{ tab: "waiting" }} activeOptions={{ includeSearch: true }} icon={<RailMark>W</RailMark>} label="Waiting for you" count={waiting} compact={compact} />
       </RailGroup>
       <RailGroup>
-        <RailLink to="/workspace" search={{ tab: "crm" }} activeOptions={{ includeSearch: true }} icon={<SettingsIcon />} label="CRM settings" compact={compact} />
+        <RailLink to="/module-settings" search={{ tab: "crm" }} activeOptions={{ includeSearch: true }} icon={<SettingsIcon />} label="CRM settings" compact={compact} />
       </RailGroup>
     </ModuleRail>
   );
@@ -70,8 +70,8 @@ export default function CrmRail({ slug, compact }: { slug: string | undefined; c
 
 /** The customise mode (Twenty's): a working copy of the objects — order, hidden, folder — saved
  *  at once. */
-function ObjectsEditor({ slug, items, onDone }: { slug: string; items: NavItem[]; onDone: () => void }) {
-  const setNavigation = useSetNavigation(slug);
+function ObjectsEditor({ items, onDone }: { items: NavItem[]; onDone: () => void }) {
+  const setNavigation = useSetNavigation();
   const [objects, setObjects] = useState(items);
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;

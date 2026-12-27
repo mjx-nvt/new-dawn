@@ -31,7 +31,7 @@ use crate::kernel::ai::live::{
 };
 use crate::kernel::ai::whisper::Language;
 use crate::kernel::bot::session::{Notetaker, NotetakerState, NotetakerStatus, Platform};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::notify;
 use crate::kernel::permissions::{self, PermissionState};
 use crate::modules::meetings::{
@@ -67,7 +67,6 @@ pub enum SystemAudio {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct RecorderStatus {
     pub phase: RecorderPhase,
-    pub workspace_slug: Option<String>,
     /// None while idle, and for a quick translation (nothing is saved).
     pub meeting_id: Option<String>,
     pub elapsed_ms: u32,
@@ -82,7 +81,6 @@ pub struct RecorderStatus {
 
 #[derive(Debug, Deserialize, Type)]
 pub struct StartRequest {
-    pub slug: String,
     pub title: String,
     pub language: Language,
     pub meeting_type_id: Option<String>,
@@ -103,7 +101,6 @@ pub struct StartRequest {
 }
 
 struct Active {
-    slug: String,
     /// None for a quick translation.
     meeting_id: Option<String>,
     shared: Arc<Shared>,
@@ -157,7 +154,6 @@ impl Active {
             });
         RecorderStatus {
             phase,
-            workspace_slug: Some(self.slug.clone()),
             meeting_id: self.meeting_id.clone(),
             elapsed_ms: self.elapsed().as_millis() as u32,
             system_audio,
@@ -208,7 +204,6 @@ impl Recorder {
             .map(Active::status)
             .unwrap_or(RecorderStatus {
                 phase: RecorderPhase::Idle,
-                workspace_slug: None,
                 meeting_id: None,
                 elapsed_ms: 0,
                 system_audio: SystemAudio::Ok,
@@ -289,9 +284,9 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
         }
     }
 
-    let hub = app.state::<WorkspaceHub>();
-    let workspace = hub.workspace(&request.slug).await?;
-    let pool = hub.pool(&request.slug)?;
+    let hub = app.state::<Hub>();
+    let library = hub.folder();
+    let pool = hub.pool()?;
     // A quick translation saves nothing: no meeting, no folder, no WAV.
     let id = request.save.then(meetings::new_id);
     let format = if request.presentation {
@@ -305,7 +300,6 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
     let (live_tx, live, language, quick) = if request.live {
         let (tx, rx) = mpsc::sync_channel(live::WINDOW_CAP);
         let meeting = LiveMeeting {
-            slug: request.slug.clone(),
             id: id.clone(),
             title: title.clone(),
             format,
@@ -326,7 +320,7 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
     // The meeting and its recording's folder, when saved.
     let mut saved: Option<(Meeting, PathBuf)> = None;
     if let Some(id) = &id {
-        let folder = Path::new(&workspace.folder_path)
+        let folder = Path::new(&library)
             .join("recordings")
             .join(id);
         tokio::fs::create_dir_all(&folder)
@@ -409,7 +403,6 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
     app.state::<LiveLines>().start(quick);
 
     let active = Active {
-        slug: request.slug,
         meeting_id: id,
         shared,
         stop: stop_tx,
@@ -459,7 +452,7 @@ pub fn pause(app: &AppHandle, paused: bool) -> Result<RecorderStatus> {
 /// Stops the recording. Returns its meeting — None for a quick translation, whose Stop only lets
 /// the live worker finish its last lines (they stay in memory).
 pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
-    let (slug, meeting_id, capture, stop, shared, live, notetaker) = {
+    let (meeting_id, capture, stop, shared, live, notetaker) = {
         let recorder = app.state::<Recorder>();
         let mut guard = recorder.lock();
         let active = guard
@@ -472,8 +465,7 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
         active.parting = active.notetaker.as_ref().map(Notetaker::status);
         let _ = RecorderStatusChanged(active.status()).emit(app);
         (
-            active.slug.clone(),
-            active.meeting_id.clone(),
+                        active.meeting_id.clone(),
             active.capture.take(),
             active.stop.clone(),
             active.shared.clone(),
@@ -530,7 +522,7 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
         );
         return Ok(None);
     };
-    let pool = app.state::<WorkspaceHub>().pool(&slug)?;
+    let pool = app.state::<Hub>().pool()?;
     let samples = match (notetaker, joined) {
         (Some(report), _) => {
             let meeting = meetings::get(&pool, &meeting_id).await?;
@@ -576,7 +568,7 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
     if let Some(complete) = live_done {
         meetings::finish_recording(&pool, &meeting_id, duration_ms, MeetingStatus::Transcribed)
             .await?;
-        after_live(app, &slug, &meeting_id, complete);
+        after_live(app, &meeting_id, complete);
         let meeting = meetings::get(&pool, &meeting_id).await?;
         let saved = if complete {
             "transcript saved"
@@ -595,7 +587,7 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
         return Ok(Some(meeting));
     }
     meetings::finish_recording(&pool, &meeting_id, duration_ms, MeetingStatus::Recorded).await?;
-    let queued = transcribe::start(app, &slug, &meeting_id).await;
+    let queued = transcribe::start(app, &meeting_id).await;
     if let Err(err) = &queued {
         tracing::warn!("could not queue transcription: {err:#}");
     }
@@ -618,12 +610,12 @@ pub async fn stop(app: &AppHandle) -> Result<Option<Meeting>> {
 /// summary follows (D-021) — unless the live text has gaps: Transcribe again fills them (the
 /// recording has it all), or Summarise takes it as it is. In the background, so Stop returns at
 /// once.
-fn after_live(app: &AppHandle, slug: &str, meeting_id: &str, complete: bool) {
-    let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
+fn after_live(app: &AppHandle, meeting_id: &str, complete: bool) {
+    let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
-        meetings::speakers::after_live(&app, &slug, &meeting_id).await;
+        meetings::speakers::after_live(&app, &meeting_id).await;
         let compressed = async {
-            let pool = app.state::<WorkspaceHub>().pool(&slug)?;
+            let pool = app.state::<Hub>().pool()?;
             if let Some(path) = meetings::get(&pool, &meeting_id).await?.audio_path {
                 crate::kernel::storage::compress_meeting(&pool, &meeting_id, Path::new(&path))
                     .await?;
@@ -635,7 +627,6 @@ fn after_live(app: &AppHandle, slug: &str, meeting_id: &str, complete: bool) {
             tracing::warn!("could not compress the recording: {err:#}");
         }
         let _ = TranscriptionFinished {
-            workspace_slug: slug.clone(),
             meeting_id: meeting_id.clone(),
             error: None,
         }
@@ -643,7 +634,7 @@ fn after_live(app: &AppHandle, slug: &str, meeting_id: &str, complete: bool) {
         if !complete {
             return;
         }
-        if let Err(err) = summarise::start(&app, &slug, &meeting_id, false, true).await {
+        if let Err(err) = summarise::start(&app, &meeting_id, false, true).await {
             tracing::warn!("could not queue the summary: {err:#}");
         }
     });

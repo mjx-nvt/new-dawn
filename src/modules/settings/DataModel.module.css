@@ -1,4 +1,4 @@
-/* Workspace → CRM → Data model (D-060, 0.10.5): the objects list, an object's page, the field sheet. */
+/* CRM settings → Data model (D-060, 0.10.5): the objects list, an object's page, the field sheet. */
 
 .head {
   display: flex;

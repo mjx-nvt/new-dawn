@@ -22,9 +22,8 @@ import { fromView, queryOf, type Working } from "../views/useViewState";
 import { chartConfigOf, opLabel, type ChartWidgetConfig } from "./ChartSettings";
 import styles from "./Record.module.css";
 
-/** What every widget of a record page reads: the workspace, the object and the record. */
+/** What every widget of a record page reads: the library, the object and the record. */
 export interface WidgetContext {
-  slug: string;
   object: ObjectDef;
   record: RecordJson;
 }
@@ -159,8 +158,8 @@ export function WidgetBody({ ctx, widget }: { ctx: WidgetContext; widget: Widget
 /** Label · value rows; a value edits in place like a table cell; empty ones read
  *  "Not yet captured". */
 export function FieldsWidget({ ctx, fields, locked }: { ctx: WidgetContext; fields: FieldMeta[]; locked?: boolean }) {
-  const { slug, object, record } = ctx;
-  const update = useUpdateRecord(slug, object.meta.name_singular);
+  const { object, record } = ctx;
+  const update = useUpdateRecord(object.meta.name_singular);
   const [editing, setEditing] = useState<string | null>(null);
   const frozen = !!locked || isDeleted(record);
   const id = recordId(record);
@@ -184,7 +183,7 @@ export function FieldsWidget({ ctx, fields, locked }: { ctx: WidgetContext; fiel
             return (
               <div key={`${id}:${f.id}`} className={styles.fieldWide}>
                 <span className={styles.fieldLabel}>{f.label}</span>
-                <Editor value={record[f.name]} placeholder={`Write the ${f.label.toLowerCase()}…`} readOnly={frozen} home={{ slug, object: object.meta.name_plural, recordId: id }} onChange={(json) => update.mutate({ id, data: { [f.name]: json } })} />
+                <Editor value={record[f.name]} placeholder={`Write the ${f.label.toLowerCase()}…`} readOnly={frozen} home={{ object: object.meta.name_plural, recordId: id }} onChange={(json) => update.mutate({ id, data: { [f.name]: json } })} />
               </div>
             );
           }
@@ -194,7 +193,7 @@ export function FieldsWidget({ ctx, fields, locked }: { ctx: WidgetContext; fiel
               <span className={styles.fieldLabel}>{f.label}</span>
               {editing === f.name ? (
                 <div className={`${styles.fieldValue} ${styles.fieldEditing}`}>
-                  <CellEditor slug={slug} field={f} record={record} onSave={(v) => save(f, v)} onCancel={() => setEditing(null)} />
+                  <CellEditor field={f} record={record} onSave={(v) => save(f, v)} onCancel={() => setEditing(null)} />
                 </div>
               ) : editsInPlace(f) ? (
                 <div className={styles.fieldValue}>
@@ -223,10 +222,10 @@ export function FieldsWidget({ ctx, fields, locked }: { ctx: WidgetContext; fiel
 /** The records on the other side of a one-to-many relation, as a table; "Allow editing" off
  *  makes it read-only; a record added there is linked to this one. */
 function RelatedWidget({ ctx, config }: { ctx: WidgetContext; config: Record<string, unknown> }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const field = typeof config.field === "string" ? object.fields.find((f) => f.name === config.field) : undefined;
   const relation = field?.options.relation;
-  const target = useObject(slug, relation?.target);
+  const target = useObject(relation?.target);
   if (!field || !relation?.inverse) return <Ghost text="Pick the relation in the layout editor" />;
   if (!target.data) return <Ghost text={target.isError ? `Couldn't be read — ${target.error.message}` : "Not yet captured"} />;
   const t = target.data;
@@ -238,7 +237,7 @@ function RelatedWidget({ ctx, config }: { ctx: WidgetContext; config: Record<str
   const id = recordId(record);
   const query: Query = { filter: { field: relation.inverse, sub: null, op: "is", value: [id] }, sort: [], search: null, deleted: false, limit: null, offset: null };
   const none = () => undefined;
-  return <RecordTable slug={slug} object={t} columns={columns} query={query} deleted={false} compact locked={config.editable === false || isDeleted(record)} defaults={{ [relation.inverse]: id }} onResize={none} onReorder={none} onSort={none} onHide={none} onFilter={none} onAggregate={none} />;
+  return <RecordTable object={t} columns={columns} query={query} deleted={false} compact locked={config.editable === false || isDeleted(record)} defaults={{ [relation.inverse]: id }} onResize={none} onReorder={none} onSort={none} onHide={none} onFilter={none} onAggregate={none} />;
 }
 
 function describe(a: TimelineEvent, object: ObjectDef): string {
@@ -267,8 +266,8 @@ function diffLines(a: TimelineEvent): string[] {
 }
 
 function TimelineWidget({ ctx }: { ctx: WidgetContext }) {
-  const { slug, object, record } = ctx;
-  const events = useTimeline(slug, object.meta.name_singular, recordId(record));
+  const { object, record } = ctx;
+  const events = useTimeline(object.meta.name_singular, recordId(record));
   const list = events.data ?? [];
   if (!list.length) return <Ghost text={events.isError ? `Couldn't be read — ${events.error.message}` : "Not yet captured"} />;
   return (
@@ -306,11 +305,11 @@ function TimelineWidget({ ctx }: { ctx: WidgetContext }) {
 
 /** The tasks or notes that target the record, and a field that adds one. */
 function LinkedWidget({ ctx, kind }: { ctx: WidgetContext; kind: LinkedKind }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const id = recordId(record);
-  const items = useLinked(slug, object.meta.name_singular, id, kind);
-  const target = useObject(slug, kind);
-  const add = useAddLinked(slug, object.meta.name_singular, id);
+  const items = useLinked(object.meta.name_singular, id, kind);
+  const target = useObject(kind);
+  const add = useAddLinked(object.meta.name_singular, id);
   const [draft, setDraft] = useState("");
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing || !draft.trim()) return;
@@ -360,15 +359,15 @@ function LinkedWidget({ ctx, kind }: { ctx: WidgetContext; kind: LinkedKind }) {
 }
 
 /** The record's files (0.10.6): dropped on the widget or picked in the dialog, copied into the
- *  workspace; a picture shows as a thumbnail; ⋯ opens, reveals in Finder, saves a copy or
+ *  library; a picture shows as a thumbnail; ⋯ opens, reveals in Finder, saves a copy or
  *  deletes (to Deleted records). */
 function FilesWidget({ ctx }: { ctx: WidgetContext }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const name = object.meta.name_singular;
   const id = recordId(record);
-  const files = useAttachments(slug, name, id);
-  const add = useAddAttachments(slug, name, id);
-  const remove = useDeleteAttachment(slug, name, id);
+  const files = useAttachments(name, id);
+  const add = useAddAttachments(name, id);
+  const remove = useDeleteAttachment(name, id);
   const [over, setOver] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const zone = useRef<HTMLDivElement>(null);
@@ -421,7 +420,7 @@ function FilesWidget({ ctx }: { ctx: WidgetContext }) {
           {list.map((f) => (
             <li key={f.id} className={styles.item}>
               {isImage(f.type) ? <img className={styles.thumb} src={convertFileSrc(f.full_path)} alt="" /> : <span className={styles.fileMark}>{(f.type || "file").slice(0, 4)}</span>}
-              <button type="button" className={`${styles.itemLink} ${styles.itemButton}`} onClick={() => act(openAttachment(slug, f.id))}>
+              <button type="button" className={`${styles.itemLink} ${styles.itemButton}`} onClick={() => act(openAttachment(f.id))}>
                 {f.name || f.full_path}
               </button>
               <span className={styles.itemMeta}>{formatWhen(f.created_at)}</span>
@@ -429,9 +428,9 @@ function FilesWidget({ ctx }: { ctx: WidgetContext }) {
                 label={`Actions for ${f.name}`}
                 className="btn btnGhost btnCompact"
                 items={[
-                  { label: "Open", onSelect: () => act(openAttachment(slug, f.id)) },
-                  { label: "Reveal in Finder", onSelect: () => act(revealAttachment(slug, f.id)) },
-                  { label: "Save as…", onSelect: () => act(saveAttachmentAs(slug, f.id, f.name)) },
+                  { label: "Open", onSelect: () => act(openAttachment(f.id)) },
+                  { label: "Reveal in Finder", onSelect: () => act(revealAttachment(f.id)) },
+                  { label: "Save as…", onSelect: () => act(saveAttachmentAs(f.id, f.name)) },
                   { label: "Delete", danger: true, separator: true, disabled: frozen, onSelect: () => remove.mutate(f.id) },
                 ]}
               >
@@ -464,19 +463,19 @@ function meetingOf(a: TimelineEvent): { id: string; title: string } | null {
 
 /** A person's commitments (D-055): waiting for you, what they owe you, kept and dropped. */
 function CommitmentsWidget({ ctx }: { ctx: WidgetContext }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const person = object.meta.name_singular === "person";
-  const dossier = usePerson(person ? slug : undefined, recordId(record));
+  const dossier = usePerson(recordId(record));
   if (!person) return <Ghost text="Commitments are kept on a person" />;
   const of = (statuses: CommitmentStatus[]) => (dossier.data?.commitments ?? []).filter((c) => statuses.includes(c.status));
   return (
     <div className={styles.stack}>
       <h3 className={styles.subTitle}>Waiting for you</h3>
-      <Commitments slug={slug} items={of(["proposed"])} showWho={false} empty="Not yet captured" />
+      <Commitments items={of(["proposed"])} showWho={false} empty="Not yet captured" />
       <h3 className={styles.subTitle}>What they owe you</h3>
-      <Commitments slug={slug} items={of(["open"])} showWho={false} empty="Not yet captured — confirmed commitments show here until kept or dropped" />
+      <Commitments items={of(["open"])} showWho={false} empty="Not yet captured — confirmed commitments show here until kept or dropped" />
       <h3 className={styles.subTitle}>Kept and dropped</h3>
-      <Commitments slug={slug} items={of(["kept", "dropped"])} showWho={false} empty="Not yet captured" />
+      <Commitments items={of(["kept", "dropped"])} showWho={false} empty="Not yet captured" />
     </div>
   );
 }
@@ -507,15 +506,15 @@ export function toChartConfig(def: ObjectDef, config: ChartWidgetConfig, relatio
 }
 
 function ChartWidget({ ctx, widget }: { ctx: WidgetContext; widget: Widget }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const config = chartConfigOf(configOf(widget));
   const onDashboard = object.meta.name_singular === "dashboard";
   const relation = onDashboard ? undefined : object.fields.find((f) => f.name === config.relation);
   const sourceName = onDashboard ? config.source : relation?.options.relation?.target;
-  const source = useObject(slug, sourceName);
+  const source = useObject(sourceName);
   const def = source.data;
   const chart = def && config.y ? toChartConfig(def, config, relation, recordId(record)) : null;
-  const data = useChartData(slug, chart);
+  const data = useChartData(chart);
   if (!sourceName || !config.y) return <Ghost text="Pick what to chart in the widget's settings" rows={1} />;
   const error = source.error ?? data.error;
   if (error) {
@@ -552,12 +551,12 @@ function ChartWidget({ ctx, widget }: { ctx: WidgetContext; widget: Widget }) {
 /** A view's table on a dashboard (D-067): its columns, filters and sorts; read-only unless
  *  "Allow editing". */
 function TableWidget({ ctx, widget }: { ctx: WidgetContext; widget: Widget }) {
-  const { slug } = ctx;
+  const {} = ctx;
   const config = configOf(widget);
   const objectName = typeof config.object === "string" ? config.object : undefined;
   const viewId = typeof config.view === "string" ? config.view : undefined;
-  const target = useObject(slug, objectName);
-  const view = useView(slug, viewId);
+  const target = useObject(objectName);
+  const view = useView(viewId);
   if (!objectName || !viewId) return <Ghost text="Pick a view in the widget's settings" rows={1} />;
   if (!target.data || !view.data) return <Ghost text={target.error || view.error ? "Couldn't be read" : "Reading…"} rows={1} />;
   const def = target.data;
@@ -570,7 +569,7 @@ function TableWidget({ ctx, widget }: { ctx: WidgetContext; widget: Widget }) {
     });
   const query = queryOf(def, working, { search: "", deleted: false, limit: 50 });
   const noop = () => undefined;
-  return <RecordTable slug={slug} object={def} columns={columns} query={query} deleted={false} compact={view.data.view.is_compact} locked={config.editable !== true} onResize={noop} onReorder={noop} onSort={noop} onHide={noop} onFilter={noop} onAggregate={noop} />;
+  return <RecordTable object={def} columns={columns} query={query} deleted={false} compact={view.data.view.is_compact} locked={config.editable !== true} onResize={noop} onReorder={noop} onSort={noop} onHide={noop} onFilter={noop} onAggregate={noop} />;
 }
 
 const LOCAL_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i;
@@ -589,14 +588,14 @@ const MAIL_OBJECTS = ["person", "company", "opportunity"];
 /** Twenty's Emails tab (D-066): the record's threads from Apple Mail, newest first — a thread
  *  opens to its messages, each opens in Mail; people the CRM doesn't know yet are proposed. */
 function EmailsWidget({ ctx }: { ctx: WidgetContext }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const kind = object.meta.name_singular;
   const id = recordId(record);
   const applies = MAIL_OBJECTS.includes(kind);
-  const threads = useEmailThreads(applies ? slug : undefined, kind, id);
-  const refresh = useRefreshEmailThreads(slug, kind, id);
-  const addPerson = useAddPersonFromEmail(slug);
-  const block = useBlockHandle(slug);
+  const threads = useEmailThreads(kind, id);
+  const refresh = useRefreshEmailThreads(kind, id);
+  const addPerson = useAddPersonFromEmail();
+  const block = useBlockHandle();
   const [open, setOpen] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   if (!applies) return <Ghost text="Emails are kept on people, companies and opportunities" />;
@@ -651,7 +650,7 @@ function EmailsWidget({ ctx }: { ctx: WidgetContext }) {
                 <People thread={t} />
               </span>
               {t.snippet && <span className={styles.mailSnippet}>{t.snippet}</span>}
-              {open === t.id && <ThreadMessages slug={slug} threadId={t.id} onTrouble={fail} />}
+              {open === t.id && <ThreadMessages threadId={t.id} onTrouble={fail} />}
             </li>
           ))}
         </ul>
@@ -700,8 +699,8 @@ function People({ thread }: { thread: EmailThread }) {
   );
 }
 
-function ThreadMessages({ slug, threadId, onTrouble }: { slug: string; threadId: string; onTrouble: (e: Error) => void }) {
-  const messages = useEmailMessages(slug, threadId);
+function ThreadMessages({ threadId, onTrouble }: { threadId: string; onTrouble: (e: Error) => void }) {
+  const messages = useEmailMessages(threadId);
   const list = messages.data ?? [];
   return (
     <ul className={styles.mailMessages} role="list">
@@ -729,10 +728,10 @@ function ThreadMessages({ slug, threadId, onTrouble }: { slug: string; threadId:
  *  company's people's, an opportunity's company's — newest first, with their attendees and
  *  whether the recording is kept. */
 function CalendarWidget({ ctx }: { ctx: WidgetContext }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const kind = object.meta.name_singular;
   const applies = MAIL_OBJECTS.includes(kind);
-  const events = useCalendarEvents(applies ? slug : undefined, kind, recordId(record));
+  const events = useCalendarEvents(kind, recordId(record));
   if (!applies) return <Ghost text="The calendar is kept on people, companies and opportunities" />;
   const list = events.data ?? [];
   if (!list.length) return <Ghost text={events.isPending ? "Reading…" : "Not yet captured — the summarised meetings with these people show here"} />;
@@ -771,9 +770,9 @@ function CalendarWidget({ ctx }: { ctx: WidgetContext }) {
 }
 
 function MeetingsWidget({ ctx }: { ctx: WidgetContext }) {
-  const { slug, object, record } = ctx;
+  const { object, record } = ctx;
   const person = object.meta.name_singular === "person";
-  const dossier = usePerson(person ? slug : undefined, recordId(record));
+  const dossier = usePerson(recordId(record));
   if (!person) return <Ghost text="Meetings are kept on a person" />;
   const meetings = dossier.data?.meetings ?? [];
   if (!meetings.length) return <Ghost text="Not yet captured — the summarised meetings that name them show here" />;

@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { usePmProjects } from "../../kernel/bridge/pm";
 import { useActivePmCycles } from "../../kernel/bridge/pmCycles";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { formatDay } from "../../kernel/format/format";
 import { Progress } from "./items/Cycles";
 import styles from "./items/Items.module.css";
@@ -10,10 +9,8 @@ import PageHeader from "../../kernel/shell/PageHeader";
 /** Plane's Active cycles (D-078): every open project's cycle running today — its project, its
  *  days left, its progress; each opens in its project's Cycles tab. */
 export default function ActiveCycles() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const cycles = useActivePmCycles(slug);
-  const projects = usePmProjects(slug).data ?? [];
+  const cycles = useActivePmCycles();
+  const projects = usePmProjects().data ?? [];
   const list = cycles.data ?? [];
   const left = (end: string | null) => {
     if (!end) return "";

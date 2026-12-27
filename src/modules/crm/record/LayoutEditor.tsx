@@ -3,7 +3,7 @@ import { useResetRecordLayout, useSaveRecordLayout, type Layout, type Widget } f
 import { hasColumns, type ObjectDef } from "../../../kernel/bridge/records";
 import DangerButton from "../../../kernel/shell/DangerButton";
 import type { LayoutInput } from "../../../bindings";
-import OnOff from "../../workspace-settings/OnOff";
+import OnOff from "../../settings/OnOff";
 import { chartConfigOf, ChartSettingsForm, IframeSettingsForm, TableSettingsForm } from "./ChartSettings";
 import styles from "./Record.module.css";
 import { configOf, typeLabel, WIDGET_TYPES, WidgetBody, WidgetCard, type WidgetContext } from "./widgets";
@@ -28,14 +28,14 @@ const DASHBOARD_TYPES = ["CHART", "TABLE", "RICH_TEXT", "IFRAME"];
 export default function LayoutEditor({ ctx, layout, onDone, kind = "record", onSave }: { ctx: WidgetContext; layout: Layout; onDone: () => void; kind?: "record" | "dashboard"; onSave?: (input: LayoutInput) => Promise<unknown> }) {
   const [trouble, setTrouble] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const { slug, object } = ctx;
+  const { object } = ctx;
   const [tabs, setTabs] = useState<EditTab[]>(() => layout.tabs.map((t) => ({ key: t.tab.id, title: t.tab.title, is_default: t.tab.is_default, widgets: t.widgets.map((w) => ({ ...w, config: configOf(w) })) })));
   const [at, setAt] = useState(() => Math.max(0, layout.tabs.findIndex((t) => t.tab.is_default)));
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
-  const save = useSaveRecordLayout(slug, object.meta.name_singular);
-  const reset = useResetRecordLayout(slug, object.meta.name_singular);
+  const save = useSaveRecordLayout(object.meta.name_singular);
+  const reset = useResetRecordLayout(object.meta.name_singular);
   const tab = tabs[at] ?? tabs[0];
   const patchTab = (i: number, fn: (t: EditTab) => EditTab) => setTabs((ts) => ts.map((t, j) => (j === i ? fn(t) : t)));
   const patchWidget = (id: string, fn: (w: Widget) => Widget) => patchTab(at, (t) => ({ ...t, widgets: t.widgets.map((w) => (w.id === id ? fn(w) : w)) }));
@@ -197,7 +197,7 @@ export default function LayoutEditor({ ctx, layout, onDone, kind = "record", onS
           + Tab
         </button>
       </div>
-      {pickedWidget && <WidgetSettings slug={slug} object={object} onDashboard={kind === "dashboard"} widget={pickedWidget} onChange={(fn) => patchWidget(pickedWidget.id, fn)} onRemove={() => removeWidget(pickedWidget.id)} onClose={() => setPicked(null)} />}
+      {pickedWidget && <WidgetSettings object={object} onDashboard={kind === "dashboard"} widget={pickedWidget} onChange={(fn) => patchWidget(pickedWidget.id, fn)} onRemove={() => removeWidget(pickedWidget.id)} onClose={() => setPicked(null)} />}
       <div ref={grid} className={styles.grid}>
         {tab.widgets.map((w) => (
           <WidgetCard
@@ -246,7 +246,7 @@ const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is s
 
 /** A widget's settings: its title, and by type the fields shown, the relation and whether its
  *  table edits, or the text. */
-function WidgetSettings({ slug, object, onDashboard, widget, onChange, onRemove, onClose }: { slug: string; object: ObjectDef; onDashboard: boolean; widget: Widget; onChange: (fn: (w: Widget) => Widget) => void; onRemove: () => void; onClose: () => void }) {
+function WidgetSettings({ object, onDashboard, widget, onChange, onRemove, onClose }: { object: ObjectDef; onDashboard: boolean; widget: Widget; onChange: (fn: (w: Widget) => Widget) => void; onRemove: () => void; onClose: () => void }) {
   const config = configOf(widget);
   const set = (patch: Record<string, unknown>) => onChange((w) => ({ ...w, config: { ...configOf(w), ...patch } }));
   const all = object.fields.filter((f) => f.is_active && !f.is_system && f.type !== "POSITION" && hasColumns(f));
@@ -298,8 +298,8 @@ function WidgetSettings({ slug, object, onDashboard, widget, onChange, onRemove,
           </div>
         </>
       )}
-      {widget.type === "CHART" && <ChartSettingsForm slug={slug} object={object} onDashboard={onDashboard} config={chartConfigOf(config)} set={(patch) => set(patch as Record<string, unknown>)} />}
-      {widget.type === "TABLE" && <TableSettingsForm slug={slug} config={config} set={set} />}
+      {widget.type === "CHART" && <ChartSettingsForm object={object} onDashboard={onDashboard} config={chartConfigOf(config)} set={(patch) => set(patch as Record<string, unknown>)} />}
+      {widget.type === "TABLE" && <TableSettingsForm config={config} set={set} />}
       {widget.type === "IFRAME" && <IframeSettingsForm config={config} set={set} />}
       {widget.type === "RICH_TEXT" && (
         <div className={styles.settingsRow}>

@@ -1,5 +1,5 @@
 //! Shared setup for the model comparison (`cargo test eval_ -- --ignored --nocapture --test-threads 1`):
-//! a temporary VIFC workspace with the owner, the people and vocabulary of
+//! a temporary library with the owner, the people and vocabulary of
 //! `NEWDAWN_EVAL_PEOPLE_SQL`, and a meeting holding the transcript in `NEWDAWN_EVAL_SEGMENTS`
 //! (written by `eval_transcribe`). Each test runs the app's own code with the text model in
 //! `NEWDAWN_EVAL_MODEL` and writes what it got, with the AI log's timings and tokens, to
@@ -13,7 +13,7 @@ use sqlx::SqlitePool;
 use super::{Meeting, MeetingStatus, NewMeeting, TranscriptSegment};
 use crate::kernel::ai::ollama;
 use crate::kernel::ai::whisper::{Language, Segment};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile::Owner;
 
 pub fn var(key: &str) -> Option<String> {
@@ -27,7 +27,7 @@ pub fn use_model() -> String {
     model
 }
 
-/// The owner as the user's VIFC workspace had them.
+/// The owner as the user's VIFC library had them.
 pub fn owner() -> Owner {
     Owner {
         name: "Tien Nguyen".into(),
@@ -39,13 +39,13 @@ pub fn owner() -> Owner {
 
 pub struct Setup {
     pub root: PathBuf,
-    pub hub: WorkspaceHub,
+    pub hub: Hub,
     pub pool: SqlitePool,
     pub meeting: Meeting,
     pub segments: Vec<TranscriptSegment>,
 }
 
-/// The workspace, its people and terms, and a meeting ("m1", language auto, a discussion)
+/// The library, its people and terms, and a meeting ("m1", language auto, a discussion)
 /// holding the transcript at `segments` (none: an empty meeting).
 pub async fn setup(segments: Option<&str>) -> Setup {
     // The app's warnings (a summary that didn't parse, a retry) go to the test's output.
@@ -54,9 +54,9 @@ pub async fn setup(segments: Option<&str>) -> Setup {
         .with_test_writer()
         .try_init();
     let root = std::env::temp_dir().join(format!("newdawn-eval-{}", uuid::Uuid::now_v7()));
-    let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-    hub.create_workspace("VIFC", "vifc").await.unwrap();
-    let pool = hub.pool("vifc").unwrap();
+    let hub = Hub::open(root.clone()).await.unwrap();
+    assert!(hub.open_library().await.unwrap());
+    let pool = hub.pool().unwrap();
     if let Some(sql) = var("NEWDAWN_EVAL_PEOPLE_SQL") {
         let sql = std::fs::read_to_string(sql).unwrap();
         // The restore script written for this comparison, not user input.

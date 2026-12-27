@@ -19,7 +19,7 @@ use crate::kernel::ai::log::{self as ai_log, AiLogEntry};
 use crate::kernel::ai::ollama::{self, EMBED_MODEL};
 use crate::kernel::ai::queue::{AiQueue, Lane, Task, Turn};
 use crate::kernel::ai::resources;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::meetings::{self, MeetingHit, summarise};
 
 /// A piece: consecutive transcript lines, or a summary section, up to about this many characters.
@@ -35,7 +35,7 @@ const SNIPPET_CHARS: usize = 220;
 /// Vectors read at a time by a search.
 const PAGE: i64 = 2_000;
 
-/// What a search by meaning found, and how much of the workspace it could look at.
+/// What a search by meaning found, and how much of the library it could look at.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct MeaningSearch {
     pub hits: Vec<MeetingHit>,
@@ -199,7 +199,7 @@ async fn stale(pool: &SqlitePool) -> Result<Vec<(String, String)>> {
     .await?)
 }
 
-/// The sweep's Run now (`index-<slug>`), let go however the sweep ends.
+/// The sweep's Run now (`index-library`), let go however the sweep ends.
 struct RunNow<'a> {
     queue: &'a AiQueue,
     id: &'a str,
@@ -211,12 +211,12 @@ impl Drop for RunNow<'_> {
     }
 }
 
-/// Indexes a workspace's changed meetings, each in its own catch-up turn (waits for a free Mac,
+/// Indexes the library's changed meetings, each in its own catch-up turn (waits for a free Mac,
 /// lets the owner's work go first). A meeting that fails is skipped until it changes or the next
 /// sweep; Ollama gone or the model removed ends the sweep. Returns how many pieces were embedded.
-async fn index_workspace(app: &AppHandle, slug: &str) -> Result<usize> {
-    let pool = app.state::<WorkspaceHub>().pool(slug)?;
-    let id = format!("index-{slug}");
+async fn index_library(app: &AppHandle) -> Result<usize> {
+    let pool = app.state::<Hub>().pool()?;
+    let id = "index-library".to_owned();
     let queue = app.state::<AiQueue>();
     let _run_now = RunNow {
         queue: queue.inner(),
@@ -226,7 +226,6 @@ async fn index_workspace(app: &AppHandle, slug: &str) -> Result<usize> {
     for (meeting_id, title) in stale(&pool).await? {
         let task = Task {
             id: Some(id.clone()),
-            workspace_slug: Some(slug.to_owned()),
             ..Task::new(format!("Indexing “{title}” for search"))
         };
         let mut turn = resources::acquire(app, Lane::Background, task).await;
@@ -263,27 +262,18 @@ async fn index_workspace(app: &AppHandle, slug: &str) -> Result<usize> {
     Ok(embedded)
 }
 
-/// Every 30 minutes (first after three), each workspace's changed meetings are indexed — when the
+/// Every 30 minutes (first after three), the library's changed meetings are indexed — when the
 /// embedding model is there.
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(180)).await;
         loop {
-            if ollama::status().await.embed_installed {
-                let hub = app.state::<WorkspaceHub>();
-                for w in hub
-                    .list()
-                    .await
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|w| !w.archived)
-                {
-                    match index_workspace(&app, &w.slug).await {
-                        Ok(0) => {}
-                        Ok(n) => tracing::info!("indexed {n} piece(s) of {} for search", w.slug),
-                        Err(err) => tracing::warn!("indexing {} for search: {err:#}", w.slug),
-                    }
+            if ollama::status().await.embed_installed && app.state::<Hub>().is_open() {
+                match index_library(&app).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!("indexed {n} piece(s) for search"),
+                    Err(err) => tracing::warn!("indexing for search: {err:#}"),
                 }
             }
             tokio::time::sleep(Duration::from_secs(1800)).await;
@@ -294,8 +284,8 @@ pub fn spawn(app: &AppHandle) {
 /// Search by meaning: the meetings whose transcript or summary is closest to `query`, best first,
 /// each with its closest piece; empty when nothing is close enough. The query is embedded without
 /// a queue turn (one short text, D-053); the vectors are read a page at a time.
-// ponytail: compares every vector of the workspace per search (≈ 4 KB × 150 pieces an hour of
-// meetings); keep them in memory, or an ANN index, if a workspace grows past ~100k pieces.
+// ponytail: compares every vector of the library per search (≈ 4 KB × 150 pieces an hour of
+// meetings); keep them in memory, or an ANN index, if the library grows past ~100k pieces.
 pub async fn search(pool: &SqlitePool, query: &str) -> Result<MeaningSearch> {
     let (indexed, meetings): (u32, u32) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM embedding_check WHERE model = ?1), \

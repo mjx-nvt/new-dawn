@@ -1,5 +1,5 @@
 //! The local API's keys (D-071): a key is shown once and kept only as its SHA-256; a request's
-//! key is looked up across the open workspaces, and names the workspace it reads.
+//! key is looked up in the library, and names the library it reads.
 
 use std::io::Read;
 
@@ -10,7 +10,7 @@ use specta::Type;
 use sqlx::SqlitePool;
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
@@ -89,7 +89,7 @@ pub async fn revoke(pool: &SqlitePool, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// The key in this workspace, when it's valid (not revoked, not expired); its use is noted.
+/// The key in the library, when it's valid (not revoked, not expired); its use is noted.
 pub async fn check(pool: &SqlitePool, secret: &str) -> Result<Option<String>> {
     let found: Option<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT id, name FROM api_key WHERE key_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > {NOW})")))
         .bind(sha256_hex(secret))
@@ -101,16 +101,10 @@ pub async fn check(pool: &SqlitePool, secret: &str) -> Result<Option<String>> {
     Ok(Some(name))
 }
 
-/// The workspace a request's key belongs to, and the key's name.
-pub async fn find(hub: &WorkspaceHub, secret: &str) -> Result<Option<(String, String)>> {
-    if !secret.starts_with("nd_") {
+/// The name of a request's key, when it is one of the library's.
+pub async fn find(hub: &Hub, secret: &str) -> Result<Option<String>> {
+    if !secret.starts_with("nd_") || !hub.is_open() {
         return Ok(None);
     }
-    for ws in hub.list().await?.into_iter().filter(|w| !w.archived) {
-        let Ok(pool) = hub.pool(&ws.slug) else { continue };
-        if let Some(name) = check(&pool, secret).await? {
-            return Ok(Some((ws.slug, name)));
-        }
-    }
-    Ok(None)
+    check(&hub.pool()?, secret).await
 }

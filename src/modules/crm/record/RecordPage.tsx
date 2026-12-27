@@ -4,7 +4,6 @@ import { useNeighbours, useRecordLayout } from "../../../kernel/bridge/layouts";
 import { useDuplicateDashboard } from "../../../kernel/bridge/dashboards";
 import { noteVisit, useAddFavorite, useFavorites, useRemoveFavorite } from "../../../kernel/bridge/navigation";
 import { asRecord, recordLabel, useDeleteRecord, useDestroyRecord, useObject, useRecord, useRestoreRecord, useUpdateRecord } from "../../../kernel/bridge/records";
-import { useCurrentWorkspace } from "../../../kernel/bridge/workspaces";
 import { useManualWorkflows, useRunWorkflow } from "../../../kernel/bridge/workflows";
 import { askAssistant } from "../../../kernel/bridge/assistant";
 import DangerButton from "../../../kernel/shell/DangerButton";
@@ -28,28 +27,26 @@ export default function RecordPage() {
   const { object: objectName, recordId: id } = route.useParams();
   const { tab } = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const object = useObject(slug, objectName);
+  const object = useObject(objectName);
   const def = object.data;
   const name = def?.meta.name_singular;
-  const record = useRecord(slug, name, id);
-  const layout = useRecordLayout(slug, name);
-  const neighbours = useNeighbours(slug, name, id);
-  const update = useUpdateRecord(slug, name);
-  const remove = useDeleteRecord(slug, name);
-  const restore = useRestoreRecord(slug, name);
-  const destroy = useDestroyRecord(slug, name);
+  const record = useRecord(name, id);
+  const layout = useRecordLayout(name);
+  const neighbours = useNeighbours(name, id);
+  const update = useUpdateRecord(name);
+  const remove = useDeleteRecord(name);
+  const restore = useRestoreRecord(name);
+  const destroy = useDestroyRecord(name);
   const [renaming, setRenaming] = useState(false);
   const [editingLayout, setEditingLayout] = useState(false);
   // ★ pins the record in the sidebar; opening the page makes it a recent (D-064).
-  const favorites = useFavorites(slug);
-  const addFavorite = useAddFavorite(slug);
-  const removeFavorite = useRemoveFavorite(slug);
+  const favorites = useFavorites();
+  const addFavorite = useAddFavorite();
+  const removeFavorite = useRemoveFavorite();
   const pin = favorites.data?.items.find((f) => f.record_id === id);
   useEffect(() => {
-    if (slug && name) void noteVisit(slug, name, id).catch(() => undefined);
-  }, [slug, name, id]);
+    if (name) void noteVisit(name, id).catch(() => undefined);
+  }, [name, id]);
   useEffect(() => {
     const on = () => setEditingLayout(true);
     window.addEventListener("newdawn:edit-layout", on);
@@ -59,7 +56,7 @@ export default function RecordPage() {
   const deleted = !!data && isDeleted(data);
   // A dashboard's page is its own layout (D-067); ⌘K → Duplicate dashboard copies it.
   const isDashboard = name === "dashboard";
-  const duplicate = useDuplicateDashboard(slug);
+  const duplicate = useDuplicateDashboard();
   const duplicateNow = duplicate.mutate;
   const copyDashboard = useCallback(
     () =>
@@ -80,8 +77,8 @@ export default function RecordPage() {
   // the manual workflows that take a record of this object.
   const isWorkflow = name === "workflow";
   const isRun = name === "workflowRun";
-  const manual = useManualWorkflows(slug, name, !!name && !isWorkflow && !isRun);
-  const runWorkflow = useRunWorkflow(slug);
+  const manual = useManualWorkflows(name, !!name && !isWorkflow && !isRun);
+  const runWorkflow = useRunWorkflow();
   const startWorkflow = runWorkflow.mutate;
   const runOnThis = useCallback(
     (workflowId: string) =>
@@ -110,7 +107,7 @@ export default function RecordPage() {
     if (target) void navigate({ to: "/crm/$object/$recordId", params: { object: objectName, recordId: target }, search: tab ? { tab } : {} });
   };
   const error = object.error ?? record.error ?? layout.error ?? update.error ?? remove.error ?? restore.error ?? destroy.error ?? runWorkflow.error;
-  const ctx = def && data && slug ? { slug, object: def, record: data } : null;
+  const ctx = def && data ? { object: def, record: data } : null;
 
   return (
     <div className="page">
@@ -120,7 +117,6 @@ export default function RecordPage() {
           {renaming && ctx && labelField ? (
             <div className={styles.titleEditor}>
               <CellEditor
-                slug={ctx.slug}
                 field={labelField}
                 record={ctx.record}
                 onSave={(v) => {
@@ -188,7 +184,7 @@ export default function RecordPage() {
         </div>
       )}
       {/* The CRM agent's proposals about this record — on the objects it proposes about (D-072). */}
-      {ctx && !deleted && !editingLayout && (name === "company" || name === "person" || name === "opportunity") && <ProposalCards slug={ctx.slug} about={id} />}
+      {ctx && !deleted && !editingLayout && (name === "company" || name === "person" || name === "opportunity") && <ProposalCards about={id} />}
       {isDashboard && ctx ? (
         <DashboardBody ctx={ctx} editing={editingLayout} onEditDone={() => setEditingLayout(false)} />
       ) : isWorkflow && ctx && !editingLayout ? (

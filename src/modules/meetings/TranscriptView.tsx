@@ -19,10 +19,10 @@ const UNCLEAR = "Several voices or a weak signal — not translated.";
  *  Edit corrects a line (the next summary run reads the correction). A live session's lines
  *  arrive as people speak, with their translation beside them (D-041), and say who spoke and how
  *  clearly they were heard (0.7.5). */
-export default function TranscriptView({ slug, meeting, startMs, textSize = "md" }: { slug: string; meeting: Meeting; startMs?: number; textSize?: TextSize }) {
+export default function TranscriptView({ meeting, startMs, textSize = "md" }: { meeting: Meeting; startMs?: number; textSize?: TextSize }) {
   const { data: recorder } = useRecorderStatus();
   const live = recorder?.meeting_id === meeting.id ? recorder.live : null;
-  const transcript = useTranscript(slug, meeting.id, !!live);
+  const transcript = useTranscript(meeting.id, !!live);
   const player = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const [nowMs, setNowMs] = useState(startMs ?? 0);
@@ -33,15 +33,15 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
   const [playerError, setPlayerError] = useState<string | null>(null);
   // Who spoke (D-093): the meeting's voices, the line whose voice card is open, and where ▶ Hear
   // the voice stops.
-  const speakers = useMeetingSpeakers(slug, meeting.id);
+  const speakers = useMeetingSpeakers(meeting.id);
   const voices = speakers.data?.voices ?? [];
   const [naming, setNaming] = useState<number | null>(null);
   const stopAt = useRef<number | null>(null);
-  const update = useUpdateSegment(slug, meeting.id);
-  const restore = useRestoreSegment(slug, meeting.id);
+  const update = useUpdateSegment(meeting.id);
+  const restore = useRestoreSegment(meeting.id);
   // Still being written: no player, and no waveform cached from half a file.
   const recording = meeting.status === "recording";
-  const waveform = useWaveform(slug, meeting.id, !!meeting.audio_path && !recording);
+  const waveform = useWaveform(meeting.id, !!meeting.audio_path && !recording);
   const segments = transcript.data ?? [];
   const locked = meeting.status === "transcribing" || recording;
   // Said | translation: during a live session and after it, the way its language says.
@@ -177,7 +177,7 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
           })()}
         </p>
       )}
-      {!live && <VoicesBar slug={slug} meeting={meeting} speakers={speakers.data} hasLines={segments.length > 0} locked={locked} onPick={pickVoice} />}
+      {!live && <VoicesBar meeting={meeting} speakers={speakers.data} hasLines={segments.length > 0} locked={locked} onPick={pickVoice} />}
       {english && (
         <TranscriptHeads columns={columnTitles(direction)}>
           <TranslationNote live={live} />
@@ -227,7 +227,7 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
                         <span className="chip chipPrimary" title={`Whisper heard: ${s.raw_text}`}>
                           Corrected
                         </span>
-                        <button type="button" className="btn btnGhost btnCompact" disabled={locked || restore.isPending} title={`Back to: ${s.raw_text} — to stop this correction, remove the spelling in Workspace → Vocabulary`} onClick={() => restore.mutate(s.seq)}>
+                        <button type="button" className="btn btnGhost btnCompact" disabled={locked || restore.isPending} title={`Back to: ${s.raw_text} — to stop this correction, remove the spelling in Settings → Vocabulary`} onClick={() => restore.mutate(s.seq)}>
                           Undo
                         </button>
                       </span>
@@ -260,7 +260,6 @@ export default function TranscriptView({ slug, meeting, startMs, textSize = "md"
                 {english && <Translation segment={s} pending={pendingEnglish(s.seq, translatedUpTo, live)} />}
                 {naming === s.seq && !locked && (
                   <VoiceCard
-                    slug={slug}
                     meetingId={meeting.id}
                     line={s}
                     speakers={voices}

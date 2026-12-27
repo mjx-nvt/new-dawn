@@ -466,16 +466,16 @@ pub async fn disable_estimates(pool: &SqlitePool, project_id: &str) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::pm::{self, Features, NewPmProject, Network};
 
     #[test]
     fn states_labels_and_estimates_keep_their_rules() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-settings-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let p = pm::create(&pool, NewPmProject { name: "Hub".into(), identifier: "HUB".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Public, lead: None, features: Features::default() }).await.unwrap();
             // States: the five, in group order; the last of a group and the default stay.
             let all = states(&pool, &p.id).await.unwrap();

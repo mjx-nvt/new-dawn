@@ -22,7 +22,7 @@ use crate::events::{SummaryFinished, SummaryProgress};
 use crate::kernel::ai::ollama::{self, Message, Request, TextSession};
 use crate::kernel::ai::queue::{JobKind, Lane, Task};
 use crate::kernel::ai::whisper::Language;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile::{self, Owner};
 use crate::modules::agents::{self, Agent};
 use crate::modules::feedback::{self, Feedback, Kind, Source};
@@ -248,7 +248,7 @@ pub(super) fn not_discussed(language: Language) -> &'static str {
 /// Marks the owner's notes appended to the transcript (see `system_prompt`).
 const NOTES_HEADING: &str = "[Notes from the meeting owner]";
 
-/// The guide (the workspace's or the bundled default) first; the fixed part — the data fence,
+/// The guide (the library's or the bundled default) first; the fixed part — the data fence,
 /// the JSON shape and the section list — follows and can't be edited away. The owner is named
 /// here, not in the notes: anything in the notes makes the model write highlights. `speakers`:
 /// some transcript lines say who spoke them (a live discussion, `transcript_text`).
@@ -924,7 +924,7 @@ fn keep_mentioned(
 
 /// Who attends (D-039): everyone the meeting involves when `everyone_attends`, else only the
 /// presenter. Then the owner — they recorded it — attends, first, with their title in this
-/// workspace: run after `apply_people`, so the people memory can't overwrite it. Their own row
+/// library: run after `apply_people`, so the people memory can't overwrite it. Their own row
 /// is the one with their name — a namesake ("Lê Minh") may be listed before "Đỗ Minh" — else
 /// another spelling of them ("Tien").
 pub(super) fn settle_attendees(
@@ -1426,12 +1426,11 @@ impl SummaryJobs {
 /// `keep_edits` = hand-edited sections survive the re-run).
 pub async fn start(
     app: &AppHandle,
-    slug: &str,
     meeting_id: &str,
     deep: bool,
     keep_edits: bool,
 ) -> Result<()> {
-    let pool = app.state::<WorkspaceHub>().pool(slug)?;
+    let pool = app.state::<Hub>().pool()?;
     let meeting = super::get(&pool, meeting_id).await?;
     if !matches!(
         meeting.status,
@@ -1452,10 +1451,10 @@ pub async fn start(
         }
         jobs.insert(meeting_id.to_owned(), cancel.clone());
     }
-    let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting_id.to_owned());
+    let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
         let title = meeting.title.clone();
-        let result = run(&app, &slug, pool, meeting, deep, keep_edits, cancel).await;
+        let result = run(&app, pool, meeting, deep, keep_edits, cancel).await;
         let to_confirm = result.as_ref().ok().copied().unwrap_or(0);
         app.state::<SummaryJobs>()
             .0
@@ -1482,13 +1481,12 @@ pub async fn start(
         // The Projects expert reads the new summary in the background (D-054); others' action
         // items become proposed commitments (D-055).
         if result.is_ok() {
-            crate::modules::projects::follow(&app, &slug, &meeting_id);
-            crate::modules::crm::follow(&app, &slug, &meeting_id);
-            crate::modules::crm_agent::follow(&app, &slug, &meeting_id);
+            crate::modules::projects::follow(&app, &meeting_id);
+            crate::modules::crm::follow(&app, &meeting_id);
+            crate::modules::crm_agent::follow(&app, &meeting_id);
         }
         let error = result.err().map(AppError::from);
         let _ = SummaryFinished {
-            workspace_slug: slug,
             meeting_id,
             error,
         }
@@ -1569,15 +1567,14 @@ fn tidy(
 /// the summary and how long the model took.
 pub async fn trial(
     app: &AppHandle,
-    slug: &str,
     meeting_id: &str,
     model: &str,
     task: Task,
     cancel: &AtomicBool,
 ) -> Result<(SummaryDoc, u32)> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
-    let workspace = hub.workspace(slug).await?;
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
+    let library = hub.folder();
     let settings = profile::get(&hub).await?;
     let owner = profile::owner(&hub, Some(meeting_id)).await?;
     let meeting = super::get(&pool, meeting_id).await?;
@@ -1586,7 +1583,7 @@ pub async fn trial(
         bail!(AppError::invalid("The transcript is empty"));
     }
     let people = people::list(&pool).await?;
-    let guide = agents::guide(Path::new(&workspace.folder_path), Agent::Summary);
+    let guide = agents::guide(Path::new(&library), Agent::Summary);
     let examples = owner_examples(&pool, &meeting).await.unwrap_or_default();
     let mut session = ollama::session(
         app,
@@ -1642,7 +1639,6 @@ pub async fn trial(
 /// restores the previous status. Returns how many names wait for the owner.
 async fn run(
     app: &AppHandle,
-    slug: &str,
     pool: SqlitePool,
     meeting: Meeting,
     deep: bool,
@@ -1670,7 +1666,7 @@ async fn run(
         },
     ];
     let report = {
-        let (app, slug, meeting_id) = (app.clone(), slug.to_owned(), meeting.id.clone());
+        let (app, meeting_id) = (app.clone(), meeting.id.clone());
         move |stage, part, parts, tokens| {
             let (expected_ms, expected_tokens) = match stage {
                 SummaryStage::Naming => typical[1],
@@ -1686,7 +1682,6 @@ async fn run(
                 _ => typical[1].0 + typical[2].0 + typical[3].0,
             };
             let event = SummaryProgress {
-                workspace_slug: slug.clone(),
                 meeting_id: meeting_id.clone(),
                 stage,
                 part,
@@ -1700,12 +1695,12 @@ async fn run(
         }
     };
     report(SummaryStage::Queued, 0, 0, 0);
-    let checkpoint = super::job_file(app, slug, &meeting.id, CHECKPOINT).await?;
+    let checkpoint = super::job_file(app, &meeting.id, CHECKPOINT).await?;
     super::set_status(&pool, &meeting.id, MeetingStatus::Summarising).await?;
 
     let outcome: Result<usize> = async {
-        let hub = app.state::<WorkspaceHub>();
-        let workspace = hub.workspace(slug).await?;
+        let hub = app.state::<Hub>();
+        let library = hub.folder();
         // Who attends by default, and the owner (who recorded it) — read once for the run.
         let settings = profile::get(&hub).await?;
         let owner = profile::owner(&hub, Some(&meeting.id)).await?;
@@ -1724,7 +1719,7 @@ async fn run(
         let notes = summary_notes(&meeting, &people);
         let notes = notes.as_str();
         let structure = default_structure(SUMMARY_LANGUAGE);
-        let guide = agents::guide(std::path::Path::new(&workspace.folder_path), Agent::Summary);
+        let guide = agents::guide(std::path::Path::new(&library), Agent::Summary);
         let mut place = Checkpoint::read(&checkpoint).unwrap_or_default();
         place.deep = deep;
         place.keep_edits = keep_edits;
@@ -1735,8 +1730,7 @@ async fn run(
         let task = Task::job(
             JobKind::Summary,
             format!("Writing the summary of “{}”", meeting.title),
-            slug,
-            &meeting.id,
+                        &meeting.id,
         );
         let mut session = ollama::session(
             app,
@@ -1822,7 +1816,7 @@ async fn run(
         super::transcribe::forget(Some(&checkpoint));
         // The summary is saved: the agents that follow are best effort, on the same session
         // (Whisper isn't reloaded in between); a higher lane may go first between them.
-        let folder = std::path::Path::new(&workspace.folder_path);
+        let folder = std::path::Path::new(&library);
         make_way(&mut session, &report).await;
         report(SummaryStage::Naming, 0, 0, 0);
         session.for_agent("naming");
@@ -1956,12 +1950,12 @@ mod tests {
     /// owner wrote it (D-049).
     #[test]
     fn an_edit_is_recorded_and_teaches_the_next_summary() {
-        use crate::kernel::hub::WorkspaceHub;
+        use crate::kernel::hub::Hub;
         let root = std::env::temp_dir().join(format!("newdawn-ledger-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             for (id, at) in [("m1", 0), ("m2", 86_400)] {
                 super::super::create(
                     &pool,
@@ -1999,7 +1993,7 @@ mod tests {
             )
             .await
             .unwrap();
-            update_section(&pool, "test", "m1", 0, "The owner's overview.")
+            update_section(&pool, "m1", 0, "The owner's overview.")
                 .await
                 .unwrap();
 
@@ -2023,7 +2017,7 @@ mod tests {
             );
 
             // Saved again as it is: not an edit, nothing recorded.
-            update_section(&pool, "test", "m1", 0, "The owner's overview.")
+            update_section(&pool, "m1", 0, "The owner's overview.")
                 .await
                 .unwrap();
             let (count,): (u32,) = sqlx::query_as("SELECT count(*) FROM feedback")
@@ -2610,7 +2604,6 @@ pub async fn view(pool: &SqlitePool, meeting_id: &str) -> Result<Option<SummaryV
 /// the email from the edited summary.
 pub async fn update_section(
     pool: &SqlitePool,
-    _workspace: &str,
     meeting_id: &str,
     index: u32,
     markdown: &str,
@@ -2666,7 +2659,6 @@ pub async fn update_section(
 /// Saves a hand-changed document; the email keeps its text (Rewrite email refreshes it).
 pub async fn save_doc(
     pool: &SqlitePool,
-    _workspace: &str,
     meeting: &Meeting,
     doc: &SummaryDoc,
 ) -> Result<()> {
@@ -2680,10 +2672,10 @@ pub async fn save_doc(
 }
 
 /// Writes the cover note again with the email agent (the summary as it is now) and saves it.
-pub async fn rewrite_email(app: &AppHandle, slug: &str, meeting_id: &str) -> Result<SummaryView> {
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
-    let workspace = hub.workspace(slug).await?;
+pub async fn rewrite_email(app: &AppHandle, meeting_id: &str) -> Result<SummaryView> {
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
+    let library = hub.folder();
     let meeting = super::get(&pool, meeting_id).await?;
     let current = view(&pool, meeting_id)
         .await?
@@ -2699,7 +2691,7 @@ pub async fn rewrite_email(app: &AppHandle, slug: &str, meeting_id: &str) -> Res
     };
     let cancel = AtomicBool::new(false);
     let model = agents::model_for(&pool, Agent::Email).await;
-    let task = Task::meeting("Rewriting the email", slug, meeting_id);
+    let task = Task::meeting("Rewriting the email", meeting_id);
     let mut session = ollama::session(
         app,
         pool.clone(),
@@ -2712,7 +2704,7 @@ pub async fn rewrite_email(app: &AppHandle, slug: &str, meeting_id: &str) -> Res
     session.for_agent("email");
     let (subject, body) = email::compose(
         &session,
-        std::path::Path::new(&workspace.folder_path),
+        std::path::Path::new(&library),
         &current.doc,
         &ctx,
         &cancel,
@@ -2749,8 +2741,8 @@ pub async fn email_parts(pool: &SqlitePool, meeting_id: &str) -> Result<(String,
 /// A new message in Mail with the cover note and the minutes' PDF attached (the newest one made
 /// since the minutes last changed, D-099); `mailto:` when Mail can't be driven. Returns whether a
 /// file was attached.
-pub async fn open_in_mail(hub: &WorkspaceHub, meeting_id: &str) -> Result<bool> {
-    let pool = hub.pool(crate::kernel::hub::LIBRARY_SLUG)?;
+pub async fn open_in_mail(hub: &Hub, meeting_id: &str) -> Result<bool> {
+    let pool = hub.pool()?;
     let (subject, plain, _) = email_parts(&pool, meeting_id).await?;
     let attachment = super::minutes::fresh_pdf(hub, meeting_id).await?.map(|p| p.display().to_string());
     let body = crate::kernel::export::model::plain(&plain);
@@ -2819,8 +2811,8 @@ mod eval_tests {
             let setup = eval::setup(Some(&segments_path)).await;
             let (pool, meeting, segments) = (&setup.pool, &setup.meeting, &setup.segments);
             let owner = eval::owner();
-            let workspace = setup.hub.workspace("vifc").await.unwrap();
-            let folder = std::path::Path::new(&workspace.folder_path);
+            let library = setup.hub.folder();
+            let folder = std::path::Path::new(&library);
             let people = people::list(pool).await.unwrap();
             let queue = AiQueue::default();
             let mut session = ollama::TextSession::for_test(
@@ -3007,11 +2999,11 @@ mod live_tests {
             .collect();
         let root = std::env::temp_dir().join(format!("newdawn-sum-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = crate::kernel::hub::WorkspaceHub::open(root.clone())
+            let hub = crate::kernel::hub::Hub::open(root.clone())
                 .await
                 .unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let queue = AiQueue::default();
             let mut session = ollama::TextSession::for_test(
                 queue.acquire(Lane::Foreground, Task::new("test")).await,

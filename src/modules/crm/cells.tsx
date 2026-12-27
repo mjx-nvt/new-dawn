@@ -159,7 +159,6 @@ export function readOnly(field: FieldMeta): boolean {
 }
 
 interface EditorProps {
-  slug: string;
   field: FieldMeta;
   record: RecordJson;
   onSave: (value: unknown) => void;
@@ -174,7 +173,7 @@ function keys(onDone: () => void, onCancel: () => void) {
 }
 
 /** The cell being edited: an input for the type; Enter or leaving saves, Escape cancels. */
-export function CellEditor({ slug, field, record, onSave, onCancel }: EditorProps) {
+export function CellEditor({ field, record, onSave, onCancel }: EditorProps) {
   const value = record[field.name];
   switch (field.type) {
     case "TEXT":
@@ -232,7 +231,7 @@ export function CellEditor({ slug, field, record, onSave, onCancel }: EditorProp
     case "RATING":
       return <RatingEditor initial={num(value) ?? 0} onSave={onSave} onCancel={onCancel} />;
     case "RELATION":
-      return <RelationEditor slug={slug} field={field} onSave={onSave} onCancel={onCancel} />;
+      return <RelationEditor field={field} onSave={onSave} onCancel={onCancel} />;
     case "ARRAY":
       return <TextEditor initial={list(value).join(", ")} onSave={(v) => onSave(v.split(",").map((s) => s.trim()).filter(Boolean))} onCancel={onCancel} />;
     case "JSON":
@@ -330,10 +329,10 @@ function RatingEditor({ initial, onSave, onCancel }: { initial: number; onSave: 
 }
 
 /** A picker over the other object's records: type to narrow, pick one, or none. */
-function RelationEditor({ slug, field, onSave, onCancel }: { slug: string; field: FieldMeta; onSave: (v: unknown) => void; onCancel: () => void }) {
+function RelationEditor({ field, onSave, onCancel }: { field: FieldMeta; onSave: (v: unknown) => void; onCancel: () => void }) {
   const [text, setText] = useState("");
   const target = field.options.relation?.target;
-  const matches = useRecords(slug, target, { search: text.trim() || null, limit: 8 }, !!target);
+  const matches = useRecords(target, { search: text.trim() || null, limit: 8 }, !!target);
   const rows = (matches.data?.records ?? []).map((r) => asRecord(r));
   const labelOf = (r: RecordJson): string => {
     const name = asRecord(r.name);

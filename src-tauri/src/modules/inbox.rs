@@ -18,7 +18,7 @@ use tokio::process::Command;
 use crate::error::AppError;
 use crate::kernel::ai::ollama::{self, Message, Request};
 use crate::kernel::ai::queue::{Lane, Task};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile;
 use crate::modules::agents::{self, Agent};
 use crate::modules::eml::{self, Email};
@@ -219,7 +219,7 @@ pub async fn forget(pool: &SqlitePool, id: &str) -> Result<()> {
 }
 
 /// Reads an .eml file the owner chose: a real file, read up to the limit.
-pub async fn read_file(app: &AppHandle, slug: &str, path: &str) -> Result<EmailItem> {
+pub async fn read_file(app: &AppHandle, path: &str) -> Result<EmailItem> {
     let meta = tokio::fs::metadata(path)
         .await
         .with_context(|| format!("reading {path}"))?;
@@ -240,7 +240,7 @@ pub async fn read_file(app: &AppHandle, slug: &str, path: &str) -> Result<EmailI
     }
     // Parsing is work for a CPU, not for the async workers.
     let email = tauri::async_runtime::spawn_blocking(move || eml::parse(&raw)).await?;
-    read(app, slug, email, EmailSource::Eml).await
+    read(app, email, EmailSource::Eml).await
 }
 
 /// The email selected in Apple Mail: subject, sender, date (ISO), Message-ID and text, through
@@ -283,7 +283,7 @@ on run
     return my clean(s) & sep & my clean(f) & sep & my clean(d) & sep & my clean(i) & sep & my clean(c)
 end run"#;
 
-pub async fn read_mail(app: &AppHandle, slug: &str) -> Result<EmailItem> {
+pub async fn read_mail(app: &AppHandle) -> Result<EmailItem> {
     let run = Command::new("/usr/bin/osascript")
         .arg("-e")
         .arg(SELECTED)
@@ -329,7 +329,7 @@ pub async fn read_mail(app: &AppHandle, slug: &str) -> Result<EmailItem> {
             .to_owned(),
         body: body.trim().to_owned(),
     };
-    read(app, slug, email, EmailSource::Mail).await
+    read(app, email, EmailSource::Mail).await
 }
 
 /// The email's day, for "Friday" and "next week": RFC 2822 (an .eml) or ISO (Mail), else today.
@@ -365,12 +365,12 @@ fn identity(email: &Email) -> String {
     format!("sha256:{hex}")
 }
 
-async fn read(app: &AppHandle, slug: &str, email: Email, source: EmailSource) -> Result<EmailItem> {
+async fn read(app: &AppHandle, email: Email, source: EmailSource) -> Result<EmailItem> {
     if email.body.trim().is_empty() {
         bail!(AppError::invalid("This email has no text to read"));
     }
-    let hub = app.state::<WorkspaceHub>();
-    let pool = hub.pool(slug)?;
+    let hub = app.state::<Hub>();
+    let pool = hub.pool()?;
     let key = identity(&email);
     let read_already = || AppError::invalid("This email was read already — it's in the list");
     let seen: Option<(String,)> =
@@ -382,7 +382,7 @@ async fn read(app: &AppHandle, slug: &str, email: Email, source: EmailSource) ->
         bail!(read_already());
     }
 
-    let folder = hub.workspace(slug).await?.folder_path;
+    let folder = hub.folder();
     let owner = profile::owner(&hub, None).await?;
     // A module that's off proposes nothing (D-059): its projects stay out of the prompt too.
     let modules = crate::modules::switches::enabled(&pool).await?;
@@ -395,7 +395,6 @@ async fn read(app: &AppHandle, slug: &str, email: Email, source: EmailSource) ->
     };
     let guide = agents::guide(std::path::Path::new(&folder), Agent::Inbox);
     let task = Task {
-        workspace_slug: Some(slug.to_owned()),
         ..Task::new(format!("Reading “{}”", email.subject))
     };
     // The owner asked and is waiting: the lane of what they wait for.
@@ -520,7 +519,7 @@ async fn read(app: &AppHandle, slug: &str, email: Email, source: EmailSource) ->
     .execute(&pool)
     .await?;
     // Then, in the background, what the email says for the CRM (D-072).
-    crate::modules::crm_agent::follow_email(app, slug, &id);
+    crate::modules::crm_agent::follow_email(app, &id);
     one(&pool, &id).await
 }
 
@@ -696,9 +695,9 @@ mod tests {
     fn a_proposed_task_is_added_once_and_forgetting_keeps_it() {
         let root = std::env::temp_dir().join(format!("newdawn-inbox-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             sqlx::query(
                 "INSERT INTO email_item (id, message_id, subject, sender, received_text, source) \
                  VALUES ('e1', 'm1', 'Defect list', 'Chi', 'Thu, 29 Oct 2026 09:12:00 +0700', 'eml')",

@@ -7,15 +7,15 @@ import styles from "./DataModel.module.css";
 import DataModelObject from "./DataModelObject";
 import OnOff from "./OnOff";
 
-/** Workspace → CRM → Data model (D-060, 0.10.5): Twenty's objects list — standard and custom,
+/** CRM settings → Data model (D-060, 0.10.5): Twenty's objects list — standard and custom,
  *  active and inactive — and "+ New object"; an object opens its page. */
-export default function DataModelPanel({ slug, objectName, onOpen, onBack }: { slug: string; objectName: string | undefined; onOpen: (name: string) => void; onBack: () => void }) {
-  const objects = useObjects(slug);
+export default function DataModelPanel({ objectName, onOpen, onBack }: { objectName: string | undefined; onOpen: (name: string) => void; onBack: () => void }) {
+  const objects = useObjects();
   const [filter, setFilter] = useState<"active" | "inactive" | "all">("active");
   const [adding, setAdding] = useState(false);
-  const jobs = useTransferJobs(slug);
+  const jobs = useTransferJobs();
   const [trouble, setTrouble] = useState<string | null>(null);
-  if (objectName) return <DataModelObject slug={slug} objectName={objectName} onBack={onBack} />;
+  if (objectName) return <DataModelObject objectName={objectName} onBack={onBack} />;
   const shown = (objects.data ?? []).filter((o) => !o.is_system && (filter === "all" || (filter === "active") === o.is_active));
   // Projects' work items (D-083) sit in the history beside the CRM's objects.
   const labelOf = (singular: string) => (singular === "pm_item" ? "Work items" : (objects.data ?? []).find((o) => o.name_singular === singular)?.label_plural ?? singular);
@@ -90,7 +90,6 @@ export default function DataModelPanel({ slug, objectName, onOpen, onBack }: { s
       )}
       {adding && (
         <NewObjectSheet
-          slug={slug}
           onClose={() => setAdding(false)}
           onMade={(name) => {
             setAdding(false);
@@ -122,9 +121,9 @@ function ObjectRow({ object, onOpen }: { object: ObjectMeta; onOpen: () => void 
 
 /** Twenty's "+ New object": singular and plural labels, an icon, a description, and "Skip
  *  creating a Name field" for a junction object. */
-function NewObjectSheet({ slug, onClose, onMade }: { slug: string; onClose: () => void; onMade: (name: string) => void }) {
+function NewObjectSheet({ onClose, onMade }: { onClose: () => void; onMade: (name: string) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const create = useCreateObject(slug);
+  const create = useCreateObject();
   const [singular, setSingular] = useState("");
   const [plural, setPlural] = useState("");
   const [pluralTouched, setPluralTouched] = useState(false);

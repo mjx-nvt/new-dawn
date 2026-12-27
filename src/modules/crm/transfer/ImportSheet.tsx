@@ -17,7 +17,7 @@ const STEPS: [Step, string][] = [
  *  the object's fields (a relation by id or by a field of the other object; an identifier that
  *  updates existing records), every row checked — cells edited and rows removed in place — then
  *  the import and its report. */
-export default function ImportSheet({ slug, object, onClose }: { slug: string; object: ObjectDef; onClose: () => void }) {
+export default function ImportSheet({ object, onClose }: { object: ObjectDef; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const name = object.meta.name_singular;
@@ -45,7 +45,7 @@ export default function ImportSheet({ slug, object, onClose }: { slug: string; o
     if (!path) return;
     setBusy(true);
     try {
-      const opened = await readImportFile(slug, name, path);
+      const opened = await readImportFile(name, path);
       setFile(opened);
       setRows(opened.table.rows);
       setMapping(opened.mapping.map((m) => ({ header: m.header, field: m.field ?? null, sub: m.sub ?? null, match_by: m.match_by ?? null })));
@@ -61,7 +61,7 @@ export default function ImportSheet({ slug, object, onClose }: { slug: string; o
     setBusy(true);
     setTrouble(null);
     try {
-      setPreview(await validateImport(slug, name, { headers, rows: current }, mapping, identifier));
+      setPreview(await validateImport(name, { headers, rows: current }, mapping, identifier));
       setStep("check");
     } catch (e) {
       fail(e);
@@ -86,7 +86,7 @@ export default function ImportSheet({ slug, object, onClose }: { slug: string; o
     setBusy(true);
     setTrouble(null);
     try {
-      setReport(await runImport(slug, name, file.file_name, { headers, rows }, mapping, identifier));
+      setReport(await runImport(name, file.file_name, { headers, rows }, mapping, identifier));
       setStep("done");
       for (const key of ["records", "record", "transfer-jobs"]) void queryClient.invalidateQueries({ queryKey: [key] });
     } catch (e) {

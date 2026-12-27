@@ -11,13 +11,13 @@ const split = (text: string) =>
     .map((a) => a.trim())
     .filter(Boolean);
 
-/** Workspace → Vocabulary (D-036): terms and how Whisper mishears them. Learned from your
+/** Settings → Vocabulary (D-036): terms and how Whisper mishears them. Learned from your
  *  transcript corrections or added here; guides Whisper and corrects each new transcript. */
-export default function VocabularyPanel({ slug }: { slug: string }) {
-  const terms = useVocabulary(slug);
-  const prompt = useWhisperPrompt(slug);
-  const save = useSaveTerm(slug);
-  const remove = useDeleteTerm(slug);
+export default function VocabularyPanel({  }: { }) {
+  const terms = useVocabulary();
+  const prompt = useWhisperPrompt();
+  const save = useSaveTerm();
+  const remove = useDeleteTerm();
   const [term, setTerm] = useState("");
   const [heard, setHeard] = useState("");
   const error = terms.error ?? save.error ?? remove.error;

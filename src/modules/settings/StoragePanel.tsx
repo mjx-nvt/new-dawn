@@ -20,7 +20,8 @@ export default function StoragePanel() {
   const [done, setDone] = useState<string | null>(null);
   const r = report.data;
   const error = report.error ?? setRetention.error ?? compress.error ?? trash.error;
-  const total = r ? r.workspaces.reduce((sum, w) => sum + (w.recordings_bytes ?? 0) + (w.exports_bytes ?? 0) + (w.database_bytes ?? 0), 0) + (r.models_bytes ?? 0) + (r.logs_bytes ?? 0) : 0;
+  const w = r?.library;
+  const total = r && w ? (w.recordings_bytes ?? 0) + (w.exports_bytes ?? 0) + (w.database_bytes ?? 0) + (r.models_bytes ?? 0) + (r.logs_bytes ?? 0) : 0;
 
   return (
     <>
@@ -51,16 +52,10 @@ export default function StoragePanel() {
 
       <p className="groupTitle">Space used{r ? ` · ${formatBytes(total)}` : ""}</p>
       <div className="group">
-        {r?.workspaces.length === 0 && (
-          <div className="groupRow">
-            <span className="ghostText">Not yet captured</span>
-          </div>
-        )}
-        {r ? (
-          r.workspaces.map((w) => (
-            <div key={w.slug} className="groupRow">
+        {r && w ? (
+            <div className="groupRow">
               <div className="rowText">
-                <p className="rowLabel">{w.name}</p>
+                <p className="rowLabel">Your library</p>
                 <p className="rowHint">
                   Recordings {formatBytes(w.recordings_bytes)}
                   {w.originals > 0 && ` (${w.originals} not yet compressed)`} · exports {formatBytes(w.exports_bytes)} · database {formatBytes(w.database_bytes)}
@@ -74,7 +69,7 @@ export default function StoragePanel() {
                     disabled={compress.isPending}
                     onClick={() => {
                       setDone(null);
-                      compress.mutate(w.slug, { onSuccess: (n) => setDone(`${n} recording${n === 1 ? "" : "s"} compressed`) });
+                      compress.mutate(undefined, { onSuccess: (n) => setDone(`${n} recording${n === 1 ? "" : "s"} compressed`) });
                     }}
                   >
                     {compress.isPending ? "Compressing…" : "Compress now"}
@@ -86,7 +81,7 @@ export default function StoragePanel() {
                     disabled={trash.isPending}
                     onConfirm={() => {
                       setDone(null);
-                      trash.mutate({ slug: w.slug, days: r.retention_days }, { onSuccess: (n) => setDone(`${n} recording${n === 1 ? "" : "s"} moved to the Trash`) });
+                      trash.mutate(r.retention_days, { onSuccess: (n) => setDone(`${n} recording${n === 1 ? "" : "s"} moved to the Trash`) });
                     }}
                   >
                     Trash old recordings now
@@ -96,7 +91,6 @@ export default function StoragePanel() {
                 )}
               </div>
             </div>
-          ))
         ) : (
           <div className="groupRow">
             <span className="ghostText">Not yet captured</span>

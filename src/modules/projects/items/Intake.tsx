@@ -35,8 +35,8 @@ function statusText(x: PmIntakeItem): string {
 
 /** A request by hand (Plane's intake form): a title, a description, a priority, assignees,
  *  labels, a due date — it waits in Intake. */
-function IntakeSheet({ slug, project, onClose, onMade }: { slug: string; project: PmProject; onClose: () => void; onMade: (id: string) => void }) {
-  const m = useIntakeMutations(slug);
+function IntakeSheet({ project, onClose, onMade }: { project: PmProject; onClose: () => void; onMade: (id: string) => void }) {
+  const m = useIntakeMutations();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
@@ -79,8 +79,8 @@ function IntakeSheet({ slug, project, onClose, onMade }: { slug: string; project
         </label>
         <div className={styles.props}>
           <PriorityPick value={priority} onChange={setPriority} />
-          <PeoplePick slug={slug} label="Assignees" value={assignees} onChange={setAssignees} />
-          <LabelPick slug={slug} projectId={project.id} value={labels} onChange={setLabels} />
+          <PeoplePick label="Assignees" value={assignees} onChange={setAssignees} />
+          <LabelPick projectId={project.id} value={labels} onChange={setLabels} />
           <label className={styles.date}>
             <span className="fieldLabel">Due</span>
             <input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
@@ -107,9 +107,9 @@ function IntakeSheet({ slug, project, onClose, onMade }: { slug: string; project
 /** One request (D-081): what it asks — title, description, priority, assignees, labels, due — its
  *  comments and activity, and what to do with it while it is open: Accept into a state, Decline,
  *  Snooze until a day, Mark as a duplicate of a work item, Delete. */
-function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: string; project: PmProject; request: PmIntakeItem; onPeek: (id: string) => void; onGone: () => void }) {
-  const m = useIntakeMutations(slug);
-  const update = useUpdatePmItem(slug);
+function IntakeDetail({ project, request: x, onPeek, onGone }: { project: PmProject; request: PmIntakeItem; onPeek: (id: string) => void; onGone: () => void }) {
+  const m = useIntakeMutations();
+  const update = useUpdatePmItem();
   const i = x.item;
   const [name, setName] = useState(i.name);
   const [state, setState] = useState<string | null>(null);
@@ -117,7 +117,7 @@ function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: str
   const [words, setWords] = useState("");
   const [tab, setTab] = useState<Tab>("all");
   const searching = words.trim().length > 1;
-  const found = useSearchPmItems(slug, words, i.id, searching, project.id);
+  const found = useSearchPmItems(words, i.id, searching, project.id);
   const ro = !!project.archived_at || !open(x);
   const save = (patch: ItemPatch) => update.mutate({ id: i.id, patch });
   const error = m.accept.error ?? m.decline.error ?? m.snooze.error ?? m.duplicate.error ?? m.remove.error ?? update.error;
@@ -154,7 +154,7 @@ function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: str
       {open(x) && !project.archived_at && (
         <div className={`glass ${styles.intakeActions}`} role="group" aria-label="What to do with it">
           <div className={styles.inline}>
-            <StatePick slug={slug} projectId={project.id} value={state} onChange={(id) => setState(id || null)} />
+            <StatePick projectId={project.id} value={state} onChange={(id) => setState(id || null)} />
             <button type="button" className="btn btnPrimary btnCompact" disabled={m.accept.isPending} onClick={() => m.accept.mutate({ id: i.id, stateId: state })}>
               Accept
             </button>
@@ -189,7 +189,7 @@ function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: str
       {ro && !i.description ? (
         <p className="ghostText">Not yet captured</p>
       ) : (
-        <Editor key={`${i.id}-${ro}`} value={i.description ?? null} readOnly={ro} placeholder="Add a description…" home={{ slug, object: "pm-items", recordId: i.id, files: itemFiles(slug, i.id) }} onChange={(json) => save({ description: json })} />
+        <Editor key={`${i.id}-${ro}`} value={i.description ?? null} readOnly={ro} placeholder="Add a description…" home={{ object: "pm-items", recordId: i.id, files: itemFiles(i.id) }} onChange={(json) => save({ description: json })} />
       )}
       <dl className={styles.intakeProps}>
         <dt>Priority</dt>
@@ -198,11 +198,11 @@ function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: str
         </dd>
         <dt>Assignees</dt>
         <dd>
-          <PeoplePick slug={slug} label="Assignees" value={i.assignees} disabled={ro} onChange={(assignees) => save({ assignees })} />
+          <PeoplePick label="Assignees" value={i.assignees} disabled={ro} onChange={(assignees) => save({ assignees })} />
         </dd>
         <dt>Labels</dt>
         <dd>
-          <LabelPick slug={slug} projectId={project.id} value={i.labels} disabled={ro} onChange={(labels) => save({ labels })} />
+          <LabelPick projectId={project.id} value={i.labels} disabled={ro} onChange={(labels) => save({ labels })} />
         </dd>
         <dt>Due date</dt>
         <dd>
@@ -211,7 +211,7 @@ function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: str
         <dt>Received</dt>
         <dd className="fieldHint">{formatDateTime(i.created_at)}</dd>
       </dl>
-      <Activity slug={slug} item={i} tab={tab} onTab={setTab} readOnly={ro} />
+      <Activity item={i} tab={tab} onTab={setTab} readOnly={ro} />
     </article>
   );
 }
@@ -219,10 +219,10 @@ function IntakeDetail({ slug, project, request: x, onPeek, onGone }: { slug: str
 /** A project's Intake tab (D-081, Plane's): Open and Closed (in the URL), a sort and a priority
  *  filter, the requests on the left — ↑ and ↓ (or J and K) go through them — the one chosen on
  *  the right; New request (`N`). */
-export default function Intake({ slug, project }: { slug: string; project: PmProject }) {
+export default function Intake({ project }: { project: PmProject }) {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const intake = usePmIntake(slug, project.id);
+  const intake = usePmIntake(project.id);
   const [making, setMaking] = useState(false);
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/$projectId", params: { projectId: project.id }, search: { ...search, ...patch }, replace: true });
   const closedTab = search.itab === "closed";
@@ -320,7 +320,7 @@ export default function Intake({ slug, project }: { slug: string; project: PmPro
         </ul>
         <div className={styles.intakeDetail}>
           {chosen ? (
-            <IntakeDetail key={chosen.item.id} slug={slug} project={project} request={chosen} onPeek={(id) => set({ peek: id })} onGone={() => set({ intake: undefined })} />
+            <IntakeDetail key={chosen.item.id} project={project} request={chosen} onPeek={(id) => set({ peek: id })} onGone={() => set({ intake: undefined })} />
           ) : (
             [0, 1].map((n) => (
               <div key={n} className={`${styles.ghostRow} ghostCard`}>
@@ -330,10 +330,9 @@ export default function Intake({ slug, project }: { slug: string; project: PmPro
           )}
         </div>
       </div>
-      {making && <IntakeSheet slug={slug} project={project} onClose={() => setMaking(false)} onMade={(id) => set({ itab: undefined, intake: id })} />}
+      {making && <IntakeSheet project={project} onClose={() => setMaking(false)} onMade={(id) => set({ itab: undefined, intake: id })} />}
       {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((x) => x === search.mode) ?? "side"}
           tab={search.activity}

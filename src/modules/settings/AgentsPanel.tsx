@@ -44,13 +44,13 @@ function verdict(agent: AgentGuide["agent"], n: Judged): string {
 /** The Live agent's default when installed, before the app model (FAST_MODEL in kernel/ai/live.rs). */
 const FAST_MODEL = "qwen3.5:4b";
 
-/** Workspace → Agents: each AI task's guide (the human-tunable part of its prompt), editable
+/** Settings → Agents: each AI task's guide (the human-tunable part of its prompt), editable
  *  in place, with its last run. The code keeps the data fence and the JSON shape (D-035). */
-export default function AgentsPanel({ slug }: { slug: string }) {
-  const agents = useAgents(slug);
-  const save = useSetAgentGuide(slug);
-  const reset = useResetAgentGuide(slug);
-  const setModel = useSetAgentModel(slug);
+export default function AgentsPanel({  }: { }) {
+  const agents = useAgents();
+  const save = useSetAgentGuide();
+  const reset = useResetAgentGuide();
+  const setModel = useSetAgentModel();
   const ollama = useOllamaStatus();
   const installed = ollama.data?.installed.map((m) => m.name) ?? [];
   const error = agents.error ?? save.error ?? reset.error ?? setModel.error;
@@ -63,7 +63,6 @@ export default function AgentsPanel({ slug }: { slug: string }) {
         agents.data.map((g) => (
           <AgentCard
             key={g.agent}
-            slug={slug}
             guide={g}
             saving={save.isPending && save.variables?.agent === g.agent}
             onSave={(text) => save.mutate({ agent: g.agent, text })}
@@ -90,7 +89,6 @@ export default function AgentsPanel({ slug }: { slug: string }) {
 }
 
 function AgentCard({
-  slug,
   guide,
   saving,
   onSave,
@@ -99,7 +97,6 @@ function AgentCard({
   appModel,
   onModel,
 }: {
-  slug: string;
   guide: AgentGuide;
   saving: boolean;
   onSave: (text: string) => void;
@@ -156,7 +153,7 @@ function AgentCard({
         {LEARNS.includes(guide.agent) && <p className="fieldHint">{learning(guide)}</p>}
         {guide.numbers.length > 0 && <p className="fieldHint">{guide.numbers.map((n) => verdict(guide.agent, n)).join(" · ")}</p>}
       </div>
-      {guide.learns && <Learned slug={slug} guide={guide} dirty={dirty} />}
+      {guide.learns && <Learned guide={guide} dirty={dirty} />}
       <textarea
         className={`input ${styles.editor}`}
         value={draft}
@@ -189,10 +186,10 @@ function AgentCard({
  *  it to what the agent is told after its guide, Dismiss sets it aside; never applied by itself.
  *  Below them, the lines in use, each with Remove. Approve waits while the guide has unsaved
  *  changes (saving the list reloads the editor). */
-function Learned({ slug, guide, dirty }: { slug: string; guide: AgentGuide; dirty: boolean }) {
-  const learn = useLearnNow(slug);
-  const judge = useJudgeLesson(slug);
-  const forget = useForgetLearned(slug);
+function Learned({ guide, dirty }: { guide: AgentGuide; dirty: boolean }) {
+  const learn = useLearnNow();
+  const judge = useJudgeLesson();
+  const forget = useForgetLearned();
   const checking = learn.isPending && learn.variables === guide.agent;
   const checked = learn.isSuccess && learn.variables === guide.agent ? learn.data : null;
   const error = (learn.variables === guide.agent ? learn.error : null) ?? judge.error ?? forget.error;

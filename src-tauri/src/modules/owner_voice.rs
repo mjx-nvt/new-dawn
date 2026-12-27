@@ -16,7 +16,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 use crate::kernel::ai::speakers::{self as gateway, MODEL};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::recorder::session::Recorder;
 use crate::recorder::voice_sample::VoiceSample;
 
@@ -109,14 +109,14 @@ fn clip(app: &AppHandle, lang: VoiceLang) -> Result<PathBuf> {
 }
 
 async fn stored(app: &AppHandle) -> Result<Stored> {
-    let raw = app.state::<WorkspaceHub>().app_setting(SETTING).await?;
+    let raw = app.state::<Hub>().app_setting(SETTING).await?;
     Ok(raw
         .and_then(|r| serde_json::from_str(&r).ok())
         .unwrap_or_default())
 }
 
 async fn store(app: &AppHandle, stored: &Stored) -> Result<()> {
-    app.state::<WorkspaceHub>()
+    app.state::<Hub>()
         .set_app_setting(SETTING, &serde_json::to_string(stored)?)
         .await
 }

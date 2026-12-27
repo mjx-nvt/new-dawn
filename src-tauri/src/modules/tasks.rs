@@ -1,4 +1,4 @@
-//! Tasks (0.7.3): the owner's to-dos in this workspace, as simple as Reminders — typed here,
+//! Tasks (0.7.3): the owner's to-dos in the library, as simple as Reminders — typed here,
 //! added from a meeting's action items ("Add to Tasks"), or found after a summary by the tasks
 //! agent (`meetings::tasks`). A linked action item carries its task's id in the summary
 //! (`ActionItem.task_id`); the tick follows both ways. Deleting leaves a tombstone, so a deleted
@@ -13,7 +13,7 @@ use specta::Type;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::profile;
 use crate::modules::feedback::{self, Feedback, Kind, Source};
 use crate::modules::meetings::summarise::{self, ActionItem, SummaryDoc, SummaryView};
@@ -454,12 +454,11 @@ pub(crate) async fn insert_item(
 /// "Add to Tasks" on action item `index` of a meeting's summary: its task is made — or the one
 /// it had comes back after a delete — and linked.
 pub async fn add_from_item(
-    hub: &WorkspaceHub,
-    slug: &str,
+    hub: &Hub,
     meeting_id: &str,
     index: usize,
 ) -> Result<SummaryView> {
-    let pool = hub.pool(slug)?;
+    let pool = hub.pool()?;
     let meeting = meetings::get(&pool, meeting_id).await?;
     if meeting.status == MeetingStatus::Summarising {
         bail!(AppError::invalid(
@@ -514,7 +513,7 @@ pub async fn add_from_item(
         }
     };
     tx.commit().await?;
-    note_made(&pool, &id, Some(&meeting), &crate::kernel::records::actor_of(hub, slug).await?, if restored { "restored" } else { "created" }).await;
+    note_made(&pool, &id, Some(&meeting), &crate::kernel::records::actor_of(hub).await?, if restored { "restored" } else { "created" }).await;
     // The owner found this action item worth a task: the summary got it right.
     feedback::record(
         &pool,
@@ -640,8 +639,8 @@ mod tests {
     fn tasks_follow_their_action_items() {
         let root = std::env::temp_dir().join(format!("newdawn-tasks-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
             profile::set(
                 &hub,
                 ProfilePatch {
@@ -652,7 +651,7 @@ mod tests {
             )
             .await
             .unwrap();
-            let pool = hub.pool("test").unwrap();
+            let pool = hub.pool().unwrap();
             meetings::create(
                 &pool,
                 meetings::NewMeeting {
@@ -695,11 +694,11 @@ mod tests {
                 .unwrap();
 
             // "Add to Tasks": made and linked; the meeting has fed Tasks.
-            let v = add_from_item(&hub, "test", "m1", 1).await.unwrap();
+            let v = add_from_item(&hub, "m1", 1).await.unwrap();
             let minh = v.doc.action_items[1].task_id.clone().unwrap();
             assert_eq!(v.in_tasks, vec![minh.clone()]);
             assert!(meetings::get(&pool, "m1").await.unwrap().tasks_at.is_some());
-            let v = add_from_item(&hub, "test", "m1", 0).await.unwrap();
+            let v = add_from_item(&hub, "m1", 0).await.unwrap();
             let mine = v.doc.action_items[0].task_id.clone().unwrap();
             let t = get(&pool, &mine).await.unwrap();
             assert_eq!(
@@ -762,7 +761,7 @@ mod tests {
                 vec![minh.clone()]
             );
             let unticked = v.doc.sections[3].markdown.replace("- [x]", "- [ ]");
-            summarise::update_section(&pool, "VIFC", "m1", 3, &unticked)
+            summarise::update_section(&pool, "m1", 3, &unticked)
                 .await
                 .unwrap();
             assert!(get(&pool, &minh).await.unwrap().done_at.is_none());
@@ -776,7 +775,7 @@ mod tests {
                 Some(minh.as_str())
             );
             assert!(!ids(&list(&pool).await.unwrap().upcoming).contains(&minh));
-            let v = add_from_item(&hub, "test", "m1", 1).await.unwrap();
+            let v = add_from_item(&hub, "m1", 1).await.unwrap();
             assert_eq!(
                 v.doc.action_items[1].task_id.as_deref(),
                 Some(minh.as_str())
@@ -794,7 +793,7 @@ mod tests {
             meetings::save_sections(&pool, "m1", &json, false)
                 .await
                 .unwrap();
-            let v = add_from_item(&hub, "test", "m1", 2).await.unwrap();
+            let v = add_from_item(&hub, "m1", 2).await.unwrap();
             assert_eq!(
                 (
                     v.doc.action_items[1].task_id.as_deref(),
@@ -834,9 +833,9 @@ mod tests {
         use crate::modules::tags::{self, TagInput};
         let root = std::env::temp_dir().join(format!("newdawn-tasks-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let pool = hub.pool("").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let input = |name: &str| TagInput { name: name.into(), color: String::new(), brand_id: None, meeting_type_id: None };
             let (vifc, smifc) = (tags::create(&pool, input("VIFC")).await.unwrap(), tags::create(&pool, input("SMIFC")).await.unwrap());
             let typed = add(&pool, "Call the bank").await.unwrap();
@@ -858,9 +857,9 @@ mod tests {
     fn priority_sorts_today_and_no_date_upcoming_stays_by_day() {
         let root = std::env::temp_dir().join(format!("newdawn-tasks-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let day = |offset: i64| {
                 (chrono::Local::now().date_naive() + chrono::Duration::days(offset)).to_string()
             };

@@ -5,40 +5,40 @@ import { unwrap } from "./unwrap";
 export type { MeetingTypeView };
 
 const keys = {
-  types: (slug: string) => ["meeting-type-templates", slug] as const,
+  types: () => ["meeting-type-templates"] as const,
 };
 
 /** The meeting types, the default first (a first one is made if there are none). */
-export function useMeetingTypeTemplates(slug: string) {
-  return useQuery({ queryKey: keys.types(slug), queryFn: () => unwrap(commands.listMeetingTypeTemplates()), enabled: !!slug });
+export function useMeetingTypeTemplates() {
+  return useQuery({ queryKey: keys.types(), queryFn: () => unwrap(commands.listMeetingTypeTemplates()) });
 }
 
 /** Every type mutation returns the fresh list; pickers elsewhere (["meeting-types"]) refresh too. */
-function useTypesMutation<V>(slug: string, call: (vars: V) => Promise<MeetingTypeView[]>) {
+function useTypesMutation<V>(call: (vars: V) => Promise<MeetingTypeView[]>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: call,
-    onSuccess: (list) => store(queryClient, slug, list),
+    onSuccess: (list) => store(queryClient, list),
   });
 }
 
-function store(queryClient: QueryClient, slug: string, list: MeetingTypeView[]) {
-  queryClient.setQueryData(keys.types(slug), list);
-  void queryClient.invalidateQueries({ queryKey: ["meeting-types", slug] });
+function store(queryClient: QueryClient, list: MeetingTypeView[]) {
+  queryClient.setQueryData(keys.types(), list);
+  void queryClient.invalidateQueries({ queryKey: ["meeting-types"] });
 }
 
-export function useCreateMeetingType(slug: string) {
-  return useTypesMutation(slug, (v: { name: string; language: Language }) => unwrap(commands.createMeetingType(v.name, v.language)));
+export function useCreateMeetingType() {
+  return useTypesMutation((v: { name: string; language: Language }) => unwrap(commands.createMeetingType(v.name, v.language)));
 }
 
-export function useUpdateMeetingType(slug: string) {
-  return useTypesMutation(slug, (v: { id: string; name: string; language: Language }) => unwrap(commands.updateMeetingType(v.id, v.name, v.language)));
+export function useUpdateMeetingType() {
+  return useTypesMutation((v: { id: string; name: string; language: Language }) => unwrap(commands.updateMeetingType(v.id, v.name, v.language)));
 }
 
-export function useSetDefaultMeetingType(slug: string) {
-  return useTypesMutation(slug, (id: string) => unwrap(commands.setDefaultMeetingType(id)));
+export function useSetDefaultMeetingType() {
+  return useTypesMutation((id: string) => unwrap(commands.setDefaultMeetingType(id)));
 }
 
-export function useDeleteMeetingType(slug: string) {
-  return useTypesMutation(slug, (id: string) => unwrap(commands.deleteMeetingType(id)));
+export function useDeleteMeetingType() {
+  return useTypesMutation((id: string) => unwrap(commands.deleteMeetingType(id)));
 }

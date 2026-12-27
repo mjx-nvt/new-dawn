@@ -1,7 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAskAssistant, useAssistantAgents, useChatMessages, useChatThreads, useDeleteChatThread, useNewChatThread, useProposalAction, type ChatMessage } from "../../kernel/bridge/assistant";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
 import AiProgress from "../meetings/AiProgress";
@@ -152,11 +151,9 @@ function Proposal({ m, busy, onAct, open }: { m: ChatMessage; busy: boolean; onA
  *  opened on one — the agent's answers with links to the records it found, its lookups in a
  *  line each, and the changes it proposes as cards to apply. Esc closes. */
 export default function ChatPanel({ on, onClose }: { on: AskTarget | null; onClose: () => void }) {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const place = on ? { object: on.object, id: on.id } : null;
-  const threads = useChatThreads(slug, place);
-  const agents = useAssistantAgents(slug);
+  const threads = useChatThreads(place);
+  const agents = useAssistantAgents();
   // null: the newest chat of this place; "new": a chat to start.
   const [choice, setChoice] = useState<string | null>(null);
   const [agentId, setAgentId] = useState("");
@@ -164,12 +161,12 @@ export default function ChatPanel({ on, onClose }: { on: AskTarget | null; onClo
   const [pending, setPending] = useState<{ text: string; at: number } | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const create = useNewChatThread(slug);
-  const ask = useAskAssistant(slug);
-  const remove = useDeleteChatThread(slug);
+  const create = useNewChatThread();
+  const ask = useAskAssistant();
+  const remove = useDeleteChatThread();
   const threadId = choice === "new" ? null : (choice ?? threads.data?.[0]?.id ?? null);
-  const messages = useChatMessages(slug, threadId);
-  const act = useProposalAction(slug, threadId);
+  const messages = useChatMessages(threadId);
+  const act = useProposalAction(threadId);
   const open = useOpen();
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -177,13 +174,13 @@ export default function ChatPanel({ on, onClose }: { on: AskTarget | null; onClo
     setChoice(null);
     setTrouble(null);
     setDeleting(false);
-  }, [slug, on?.object, on?.id]);
+  }, [on?.object, on?.id]);
   useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages.data, pending]);
   useEffect(() => input.current?.focus(), [threadId]);
 
   const send = async (question?: string) => {
     const q = (question ?? text).trim();
-    if (!q || !slug || pending) return;
+    if (!q || pending) return;
     setTrouble(null);
     setText("");
     setPending({ text: q, at: Date.now() });

@@ -8,27 +8,27 @@ export type PmViewInput = PmViewInput_Deserialize;
 export type PmViewPatch = PmViewPatch_Deserialize;
 export type { PmRule };
 
-/** Work items as the filters say — a project's, or the workspace's open projects' (null). Its key
+/** Work items as the filters say — a project's, or all open projects' (null). Its key
  *  starts like the lists', so every item change reads it again. */
-export function usePmQuery(slug: string | undefined, projectId: string | null, rules: PmRule[], enabled = true) {
+export function usePmQuery(projectId: string | null, rules: PmRule[], enabled = true) {
   return useQuery({
-    queryKey: ["pm-items", slug ?? "", "query", projectId ?? "", rules],
+    queryKey: ["pm-items", "query", projectId ?? "", rules],
     queryFn: () => unwrap(commands.queryPmItems(projectId, rules)),
-    enabled: !!slug && enabled,
+    enabled: enabled,
     placeholderData: keepPreviousData,
   });
 }
 
-/** A project's views, or the workspace's (null). */
-export function usePmViews(slug: string | undefined, projectId: string | null) {
-  return useQuery({ queryKey: ["pm-views", slug ?? "", projectId ?? ""], queryFn: () => unwrap(commands.listPmViews(projectId)), enabled: !!slug });
+/** A project's views, or the library's (null). */
+export function usePmViews(projectId: string | null) {
+  return useQuery({ queryKey: ["pm-views", projectId ?? ""], queryFn: () => unwrap(commands.listPmViews(projectId)) });
 }
 
-export function useViewMutations(slug: string | undefined) {
+export function useViewMutations() {
   const queryClient = useQueryClient();
   // Awaited: a mutation's own callbacks (open the saved view, clear the changes) run on the fresh
   // list.
-  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["pm-views", slug ?? ""] }), queryClient.invalidateQueries({ queryKey: ["favorites", slug ?? ""] })]);
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["pm-views"] }), queryClient.invalidateQueries({ queryKey: ["favorites"] })]);
   return {
     create: useMutation({ mutationFn: (input: PmViewInput) => unwrap(commands.createPmView(input)), onSuccess: refresh }),
     update: useMutation({ mutationFn: ({ id, patch }: { id: string; patch: PmViewPatch }) => unwrap(commands.updatePmView(id, patch)), onSuccess: refresh }),

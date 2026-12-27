@@ -1,13 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ALL_MODULES, useModules } from "../bridge/modules";
-import { useCurrentWorkspace } from "../bridge/workspaces";
 
 /** ⌘1…⌘7 open the sidebar's modules in order: Today, Meetings, Live, Tasks, Email, then Projects
  *  and CRM when they are on. */
 export function useModuleShortcuts() {
   const navigate = useNavigate();
-  const modules = useModules(useCurrentWorkspace().data?.slug).data ?? ALL_MODULES;
+  const modules = useModules().data ?? ALL_MODULES;
 
   useEffect(() => {
     const go = [

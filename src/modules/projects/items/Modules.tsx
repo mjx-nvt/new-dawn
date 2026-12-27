@@ -93,15 +93,15 @@ function Star({ module: m, disabled, onToggle }: { module: PmModule; disabled: b
 /** One module open (D-079): its status, dates, lead and members, the actions, its progress, its
  *  work items (added from the project's, made in it, taken out) and the details — Needs
  *  attention (open items overdue or blocked), the work by state group, breakdowns, links. */
-function ModuleView({ slug, project, module: m, onPeek, onClose }: { slug: string; project: PmProject; module: PmModule; onPeek: (id: string) => void; onClose: () => void }) {
-  const mutations = useModuleMutations(slug);
-  const update = useUpdatePmItem(slug);
-  const details = usePmModuleDetails(slug, m.id);
-  const people = usePeople(slug).data ?? [];
-  const inIt = usePmQuery(slug, project.id, [{ field: "module", op: "in", values: [m.id] }]);
+function ModuleView({ project, module: m, onPeek, onClose }: { project: PmProject; module: PmModule; onPeek: (id: string) => void; onClose: () => void }) {
+  const mutations = useModuleMutations();
+  const update = useUpdatePmItem();
+  const details = usePmModuleDetails(m.id);
+  const people = usePeople().data ?? [];
+  const inIt = usePmQuery(project.id, [{ field: "module", op: "in", values: [m.id] }]);
   const [adding, setAdding] = useState(false);
   const [words, setWords] = useState("");
-  const others = usePmQuery(slug, project.id, [{ field: "module", op: "not_in", values: [m.id] }], adding);
+  const others = usePmQuery(project.id, [{ field: "module", op: "not_in", values: [m.id] }], adding);
   const [picked, setPicked] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [making, setMaking] = useState<Partial<ItemInput> | null>(null);
@@ -319,8 +319,8 @@ function ModuleView({ slug, project, module: m, onPeek, onClose }: { slug: strin
           </div>
         </aside>
       </div>
-      {editing && <ModuleSheet slug={slug} projectId={project.id} module={m} onClose={() => setEditing(false)} />}
-      {making && <CreateItem slug={slug} projectId={project.id} preset={making} onClose={() => setMaking(null)} />}
+      {editing && <ModuleSheet projectId={project.id} module={m} onClose={() => setEditing(false)} />}
+      {making && <CreateItem projectId={project.id} preset={making} onClose={() => setMaking(null)} />}
     </section>
   );
 }
@@ -329,12 +329,12 @@ function ModuleView({ slug, project, module: m, onPeek, onClose }: { slug: strin
  *  search, a sort, filters (status, lead, member, favorites, dates, archived too) — favorites
  *  first; New module (`N` or `M`); the timeline drags a module's dates; a module opens with its
  *  work items and details. */
-export default function Modules({ slug, project }: { slug: string; project: PmProject }) {
+export default function Modules({ project }: { project: PmProject }) {
   const search = route.useSearch();
   const navigate = useNavigate();
-  const modules = usePmModules(slug, project.id);
-  const mutations = useModuleMutations(slug);
-  const people = usePeople(slug).data ?? [];
+  const modules = usePmModules(project.id);
+  const mutations = useModuleMutations();
+  const people = usePeople().data ?? [];
   const [words, setWords] = useState("");
   const [making, setMaking] = useState(false);
   const [zoom, setZoom] = useState<Zoom>("month");
@@ -405,7 +405,7 @@ export default function Modules({ slug, project }: { slug: string; project: PmPr
   return (
     <section className="section" aria-label="Modules">
       {open ? (
-        <ModuleView slug={slug} project={project} module={open} onPeek={(id) => set({ peek: id })} onClose={() => set({ module: undefined, peek: undefined })} />
+        <ModuleView project={project} module={open} onPeek={(id) => set({ peek: id })} onClose={() => set({ module: undefined, peek: undefined })} />
       ) : (
         <>
           <div className={styles.toolbar}>
@@ -550,10 +550,9 @@ export default function Modules({ slug, project }: { slug: string; project: PmPr
           )}
         </>
       )}
-      {making && <ModuleSheet slug={slug} projectId={project.id} onClose={() => setMaking(false)} />}
+      {making && <ModuleSheet projectId={project.id} onClose={() => setMaking(false)} />}
       {search.peek && (
         <ItemPeek
-          slug={slug}
           itemId={search.peek}
           mode={(["side", "modal", "full"] as PeekMode[]).find((x) => x === search.mode) ?? "side"}
           tab={search.activity}

@@ -95,16 +95,16 @@ pub async fn attachments(pool: &SqlitePool, object: &ObjectDef, record_id: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     /// A task added from a company's page targets the company and lists there; a note too.
     #[test]
     fn a_task_added_on_a_record_targets_it() {
         let root = std::env::temp_dir().join(format!("newdawn-linked-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = super::super::object(&pool, "company").await.unwrap();
             let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();

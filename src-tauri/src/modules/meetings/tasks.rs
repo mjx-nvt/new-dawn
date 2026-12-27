@@ -385,7 +385,7 @@ async fn ask(
     if !owner.title.is_empty() {
         me.push_str(&format!("Title here: {}\n", owner.title));
     }
-    me.push_str(&format!("Workspace: {}", owner.organisation));
+    me.push_str(&format!("Organisation: {}", owner.organisation));
 
     let date = store::due::local_day(&meeting.held_on)
         .map(|d| d.format("%A %-d %B %Y").to_string())
@@ -607,7 +607,7 @@ mod tests {
     use super::*;
     use crate::kernel::ai::queue::{AiQueue, Lane, Task};
     use crate::kernel::ai::whisper::Language;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     fn owner(name: &str) -> Owner {
         Owner {
@@ -833,9 +833,9 @@ mod tests {
 
     /// The meeting `m1` with this summary, and its session — no model is called while the rules
     /// decide every item.
-    async fn meeting_with(hub: &WorkspaceHub, doc: &SummaryDoc) -> (SqlitePool, Meeting) {
-        hub.create_workspace("VIFC", "test").await.unwrap();
-        let pool = hub.pool("test").unwrap();
+    async fn meeting_with(hub: &Hub, doc: &SummaryDoc) -> (SqlitePool, Meeting) {
+        assert!(hub.open_library().await.unwrap());
+        let pool = hub.pool().unwrap();
         super::super::create(
             &pool,
             super::super::NewMeeting {
@@ -862,7 +862,7 @@ mod tests {
     fn the_pass_makes_tasks_once_per_meeting() {
         let root = std::env::temp_dir().join(format!("newdawn-pass-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
             let mut doc = SummaryDoc {
                 attendees: attendees(&["Tien Nguyen", "Minh"]),
                 action_items: vec![
@@ -1003,7 +1003,7 @@ mod live_tests {
     use super::*;
     use crate::kernel::ai::queue::{AiQueue, Lane, Task};
     use crate::kernel::ai::whisper::{Language, Segment};
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     /// Real Qwen through Ollama (`cargo test tasks_pass -- --ignored --nocapture`).
     #[test]
@@ -1065,9 +1065,9 @@ mod live_tests {
         let root =
             std::env::temp_dir().join(format!("newdawn-tasks-qwen-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "vifc").await.unwrap();
-            let pool = hub.pool("vifc").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             super::super::create(
                 &pool,
                 super::super::NewMeeting {

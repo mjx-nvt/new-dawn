@@ -34,7 +34,6 @@ pub enum JobKind {
 pub struct Task {
     /// "Transcribing “Weekly sync”", "Applying corrections"…
     pub label: String,
-    pub workspace_slug: Option<String>,
     pub meeting_id: Option<String>,
     pub kind: Option<JobKind>,
     /// A catch-up job the activity list can run now (a model check's id).
@@ -45,25 +44,23 @@ impl Task {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
-            workspace_slug: None,
             meeting_id: None,
             kind: None,
             id: None,
         }
     }
 
-    pub fn meeting(label: impl Into<String>, slug: &str, meeting_id: &str) -> Self {
+    pub fn meeting(label: impl Into<String>, meeting_id: &str) -> Self {
         Self {
-            workspace_slug: Some(slug.to_owned()),
             meeting_id: Some(meeting_id.to_owned()),
             ..Self::new(label)
         }
     }
 
-    pub fn job(kind: JobKind, label: impl Into<String>, slug: &str, meeting_id: &str) -> Self {
+    pub fn job(kind: JobKind, label: impl Into<String>, meeting_id: &str) -> Self {
         Self {
             kind: Some(kind),
-            ..Self::meeting(label, slug, meeting_id)
+            ..Self::meeting(label, meeting_id)
         }
     }
 }

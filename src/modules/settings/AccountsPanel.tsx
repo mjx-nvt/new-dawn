@@ -1,20 +1,17 @@
 import { useState } from "react";
 import { useBlockHandle, useBlocklist, useMailRunning, useMailSettings, useSetMailSettings, useUnblockHandle, type MailSettings } from "../../kernel/bridge/mailbox";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import styles from "./Settings.module.css";
 
 /** Settings → Accounts (D-066, Twenty's Accounts): Apple Mail as the connected account — its
  *  state and what is read — Contact auto-creation, email visibility and the Blocklist, for
- *  the current workspace. */
+ *  the library. */
 export default function AccountsPanel() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
   const running = useMailRunning();
-  const settings = useMailSettings(slug);
-  const setSettings = useSetMailSettings(slug);
-  const blocklist = useBlocklist(slug);
-  const block = useBlockHandle(slug);
-  const unblock = useUnblockHandle(slug);
+  const settings = useMailSettings();
+  const setSettings = useSetMailSettings();
+  const blocklist = useBlocklist();
+  const block = useBlockHandle();
+  const unblock = useUnblockHandle();
   const [handle, setHandle] = useState("");
   const [trouble, setTrouble] = useState<string | null>(null);
   const s = settings.data;
@@ -105,7 +102,7 @@ export default function AccountsPanel() {
               aria-label="Address or domain to block"
               placeholder="name@example.com"
               value={handle}
-              disabled={!slug || block.isPending}
+              disabled={block.isPending}
               onChange={(e) => setHandle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addHandle()}
             />

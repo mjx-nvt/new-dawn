@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { LiveDirection } from "../../bindings";
 import type { Language } from "../../kernel/bridge/meetings";
 import { openPrivacySettings, useMicrophonePermission, useStartRecording } from "../../kernel/bridge/recorder";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { DIRECTION_LABEL, remember, remembered } from "../live/lines";
 import MeetingFields, { FormatField, LanguageField, rememberTag } from "../meetings/MeetingFields";
 import { linkPlatform } from "./link";
@@ -29,8 +28,6 @@ const FORMATS = ["discussion", "presentation"] as const;
  *  `live` (the Live page): written down and translated as people speak (D-041) — saved as a
  *  meeting, or a quick translation that keeps nothing. */
 export default function StartRecordingDialog({ live = false, onClose }: { live?: boolean; onClose: () => void }) {
-  const { data: current } = useCurrentWorkspace();
-  const slug = current?.slug ?? "";
   const [tagId, setTagId] = useState("");
   const [title, setTitle] = useState(defaultTitle);
   const [language, setLanguage] = useState<Language>(live ? "vi" : "en");
@@ -65,7 +62,6 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
     if (!quick) rememberTag(tagId);
     start.mutate(
       {
-        slug,
         title: quick ? "" : title,
         language,
         meetingTypeId: quick ? null : typeId || null,
@@ -123,7 +119,6 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
         )}
 
         <MeetingFields
-          slug={slug}
           tagId={tagId}
           onTagChange={setTagId}
           typeId={typeId}
@@ -193,7 +188,7 @@ export default function StartRecordingDialog({ live = false, onClose }: { live?:
           <button
             type="button"
             className="btn btnRecord"
-            disabled={!slug || (!quick && !title.trim()) || (micBlocked && !notetaker) || start.isPending || platform === "other"}
+            disabled={(!quick && !title.trim()) || (micBlocked && !notetaker) || start.isPending || platform === "other"}
             onClick={submit}
           >
             <span className="recordDot" />

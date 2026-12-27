@@ -33,13 +33,11 @@ const changed = (r: Row) =>
  *  and the others. ⊖ / ⊕ move someone across. Edit opens a sheet; saving a name fixes it
  *  across the summary, email and minutes and (with Remember) teaches the people memory. */
 export default function AttendeesBlock({
-  slug,
   meetingId,
   attendees,
   you,
   locked,
 }: {
-  slug: string;
   meetingId: string;
   attendees: Attendee_Serialize[];
   /** Your name (from your profile), for the "You" chip. */
@@ -50,7 +48,7 @@ export default function AttendeesBlock({
   const [saved, setSaved] = useState(false);
   const [inline, setInline] = useState<number | null>(null);
   const summarise = useSummarise();
-  const update = useUpdateAttendees(slug, meetingId);
+  const update = useUpdateAttendees(meetingId);
 
   // Click a name: edit it in place; Enter saves (and remembers), Esc leaves it.
   const saveInline = (i: number, row: Row) => {
@@ -181,7 +179,7 @@ export default function AttendeesBlock({
             title="Qwen rewrites the summary with the corrected people; your edited sections are kept"
             onClick={() => {
               setSaved(false);
-              summarise.mutate({ slug, meetingId, deep: false, keepEdits: true });
+              summarise.mutate({ meetingId, deep: false, keepEdits: true });
             }}
           >
             <SparkleIcon />
@@ -195,7 +193,6 @@ export default function AttendeesBlock({
 
       {editing && (
         <AttendeesSheet
-          slug={slug}
           meetingId={meetingId}
           attendees={attendees}
           onClose={() => setEditing(false)}
@@ -252,13 +249,11 @@ function InlineEditor({ row, saving, onCancel, onSave }: { row: Row; saving: boo
 
 /** The editor: a full-width table in a modal sheet (the side column is too narrow for one). */
 function AttendeesSheet({
-  slug,
   meetingId,
   attendees,
   onClose,
   onSaved,
 }: {
-  slug: string;
   meetingId: string;
   attendees: Attendee_Serialize[];
   onClose: () => void;
@@ -266,7 +261,7 @@ function AttendeesSheet({
   onSaved: (renamed: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const update = useUpdateAttendees(slug, meetingId);
+  const update = useUpdateAttendees(meetingId);
   const [rows, setRows] = useState<Row[]>(() => (attendees.length ? attendees.map(toRow) : [blank()]));
   const [remember, setRemember] = useState(true);
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));

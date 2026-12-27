@@ -940,7 +940,7 @@ pub async fn delete_field(pool: &SqlitePool, object_def: &ObjectDef, field_id: &
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::query::{self, Actor, Query};
     use serde_json::json;
 
@@ -960,9 +960,9 @@ mod tests {
     fn a_custom_object_lives_through_the_engine() {
         let root = std::env::temp_dir().join(format!("newdawn-ddl-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let made = create_object(&pool, ObjectInput { label_singular: "Partnership".into(), label_plural: "Partnerships".into(), icon: "IconHeartHandshake".into(), description: String::new(), skip_name: false })
                 .await

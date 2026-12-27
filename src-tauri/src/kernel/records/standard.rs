@@ -1,5 +1,5 @@
 //! The standard objects, declared here and synced into `object_meta` / `field_meta` at every
-//! workspace open (as Twenty syncs its workspace entities). Missing rows are inserted; rows that
+//! library open (as Twenty syncs its workspace entities). Missing rows are inserted; rows that
 //! exist keep what the owner edited (labels, icons, options). Columns come from the migrations.
 
 use anyhow::Result;

@@ -2,7 +2,6 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useProfile } from "../../kernel/bridge/profile";
 import { useAddTask, useDeleteTask, useTasks, useUpdateTask, type TaskPatch, type TaskView } from "../../kernel/bridge/tasks";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { useTags, type Tag } from "../../kernel/bridge/tags";
 import { TagChip, TagPicker } from "../../kernel/shell/TagChip";
 import DangerButton from "../../kernel/shell/DangerButton";
@@ -29,13 +28,11 @@ const focusBack = (back: RefObject<boolean>) => (el: HTMLElement | null) => {
   (el.querySelector("button") ?? el).focus();
 };
 
-/** Tasks (D-042): this workspace's to-dos, as simple as Reminders — type one in, tick it, date it,
+/** Tasks (D-042): the library's to-dos, as simple as Reminders — type one in, tick it, date it,
  *  rename it, delete it. The action items that are yours arrive after each new summary; the
  *  others come with "Add to Tasks" in the summary. */
 export default function TasksPage() {
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug ?? "";
-  const all = useTasks(workspace?.slug);
+  const all = useTasks();
   const profile = useProfile();
   // The tag filter (D-097), in the URL: a tag's id, or "none".
   const { tag } = route.useSearch();
@@ -72,7 +69,7 @@ export default function TasksPage() {
       </p>
       <div className={styles.board}>
         <div className={styles.filters}>
-          <AddField slug={slug} inputRef={addField} />
+          <AddField inputRef={addField} />
           <select className="input" aria-label="Tag" value={tag ?? ""} onChange={(e) => void navigate({ to: "/tasks", search: e.target.value ? { tag: e.target.value } : {}, replace: true })}>
             <option value="">All tags</option>
             {tags.map((t) => (
@@ -90,7 +87,7 @@ export default function TasksPage() {
           </p>
         )}
 
-        <Section title="Today" slug={slug} tasks={list?.today}>
+        <Section title="Today" tasks={list?.today}>
           {empty ? (
             <>
               <p className="ghostText">{noName ? NO_NAME : "Nothing yet. After each summary the action items that are yours arrive here; add your own above."}</p>
@@ -104,10 +101,10 @@ export default function TasksPage() {
             <p className="ghostText">Nothing due today</p>
           )}
         </Section>
-        <Section title="Upcoming" slug={slug} tasks={list?.upcoming}>
+        <Section title="Upcoming" tasks={list?.upcoming}>
           <p className="ghostText">Nothing coming up</p>
         </Section>
-        <Section title="No date" slug={slug} tasks={list?.no_date}>
+        <Section title="No date" tasks={list?.no_date}>
           <p className="ghostText">Nothing without a date</p>
         </Section>
 
@@ -115,7 +112,7 @@ export default function TasksPage() {
           <summary className={`sectionTitle ${styles.heading}`} title="Show or hide completed tasks (⇧⌘H)">
             Completed ({list?.completed.length ?? 0})
           </summary>
-          {list?.completed.length ? <Rows slug={slug} tasks={list.completed} /> : <p className="ghostText">Nothing completed yet</p>}
+          {list?.completed.length ? <Rows tasks={list.completed} /> : <p className="ghostText">Nothing completed yet</p>}
         </details>
       </div>
     </div>
@@ -123,9 +120,9 @@ export default function TasksPage() {
 }
 
 /** "Add a task": Enter adds it (no date) and the field stays ready for the next one. */
-function AddField({ slug, inputRef }: { slug: string; inputRef: RefObject<HTMLInputElement | null> }) {
+function AddField({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }) {
   const [draft, setDraft] = useState("");
-  const add = useAddTask(slug);
+  const add = useAddTask();
   return (
     <>
       <input
@@ -136,7 +133,6 @@ function AddField({ slug, inputRef }: { slug: string; inputRef: RefObject<HTMLIn
         title="Add a task (⌘N)"
         maxLength={500}
         value={draft}
-        disabled={!slug}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           const title = draft.trim();
@@ -155,21 +151,21 @@ function AddField({ slug, inputRef }: { slug: string; inputRef: RefObject<HTMLIn
 }
 
 /** A section keeps its title when it's empty; `children` stand in for the rows then. */
-function Section({ title, slug, tasks, children }: { title: string; slug: string; tasks: TaskView[] | undefined; children: ReactNode }) {
+function Section({ title, tasks, children }: { title: string; tasks: TaskView[] | undefined; children: ReactNode }) {
   return (
     <section className={styles.section}>
       <h2 className={`sectionTitle ${styles.heading}`}>{title}</h2>
-      {tasks?.length ? <Rows slug={slug} tasks={tasks} /> : children}
+      {tasks?.length ? <Rows tasks={tasks} /> : children}
     </section>
   );
 }
 
-function Rows({ slug, tasks }: { slug: string; tasks: TaskView[] }) {
+function Rows({ tasks }: { tasks: TaskView[] }) {
   const tags = useTags().data ?? [];
   return (
     <ul className={styles.list}>
       {tasks.map((task) => (
-        <Row key={task.id} slug={slug} task={task} tags={tags} />
+        <Row key={task.id} task={task} tags={tags} />
       ))}
     </ul>
   );
@@ -177,9 +173,9 @@ function Rows({ slug, tasks }: { slug: string; tasks: TaskView[] }) {
 
 /** One task: the circle, the title (click to rename), where it came from, Delete, the priority
  *  and due chips. */
-function Row({ slug, task, tags }: { slug: string; task: TaskView; tags: Tag[] }) {
-  const update = useUpdateTask(slug);
-  const remove = useDeleteTask(slug);
+function Row({ task, tags }: { task: TaskView; tags: Tag[] }) {
+  const update = useUpdateTask();
+  const remove = useDeleteTask();
   // A tick shows at once; the task moves to Completed a moment later (useUpdateTask), so a
   // mistaken tick can be undone in place.
   const [ticked, setTicked] = useState<boolean | null>(null);

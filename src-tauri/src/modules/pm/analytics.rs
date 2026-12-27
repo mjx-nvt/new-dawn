@@ -122,7 +122,7 @@ pub async fn insights(pool: &SqlitePool, project: Option<&str>, axis: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::pm::items::{self, ItemInput, ItemPatch};
     use crate::modules::pm::{self, Features, NewPmProject, Network, settings};
 
@@ -130,9 +130,9 @@ mod tests {
     fn created_and_resolved_count_by_day_and_insights_by_property() {
         let root = std::env::temp_dir().join(format!("newdawn-pm-analytics-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() })
                 .await
                 .unwrap();

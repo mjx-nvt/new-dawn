@@ -2,7 +2,6 @@ import { useMatches, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react";
 import RecordPill from "../../modules/recorder/RecordPill";
 import { useObjects } from "../bridge/records";
-import { useCurrentWorkspace } from "../bridge/workspaces";
 import AiActivity from "./AiActivity";
 import { BackIcon, ForwardIcon } from "./icons";
 import { useCurrentPageTitle } from "./pageTitle";
@@ -27,8 +26,7 @@ export default function Toolbar({ sidebarHidden, onStartRecording, onSearchComma
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const location = useRouterState({ select: (s) => s.location });
-  const { data: workspace } = useCurrentWorkspace();
-  const objects = useObjects(rail === "crm" ? workspace?.slug : undefined).data;
+  const objects = useObjects().data;
 
   const urlSearch = location.search as { q?: string; tab?: string };
   const onMeetings = location.pathname === "/meetings";

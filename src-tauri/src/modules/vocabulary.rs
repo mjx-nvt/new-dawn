@@ -1,4 +1,4 @@
-//! The workspace vocabulary (D-036): terms with the ways Whisper mishears them. It guides Whisper
+//! The vocabulary (D-036): terms with the ways Whisper mishears them. It guides Whisper
 //! (an initial prompt with names and terms) and corrects each new transcript (mishearing →
 //! term, whole words), and it learns from the owner's transcript corrections. Names come from
 //! the people memory, which learns from attendee edits and confirmed names.
@@ -10,7 +10,7 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::modules::people::{self, Person};
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -174,8 +174,8 @@ pub async fn learn(pool: &SqlitePool, pairs: &[(String, String)]) -> Result<usiz
 }
 
 /// What Whisper is told before the next transcription (the title is a placeholder).
-pub async fn preview(hub: &WorkspaceHub, slug: &str) -> Result<String> {
-    let pool = hub.pool(slug)?;
+pub async fn preview(hub: &Hub) -> Result<String> {
+    let pool = hub.pool()?;
     let owner = crate::kernel::profile::owner(hub, None).await?;
     let people = people::with_owner(people::list(&pool).await?, owner.as_ref());
     let terms = list(&pool).await?;

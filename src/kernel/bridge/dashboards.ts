@@ -6,33 +6,33 @@ export type { Axis, ChartConfig, ChartData, Measure };
 
 /** Dashboards (D-067, 0.10.10): a dashboard's own layout, its copy, and the chart query. */
 
-export function useDashboardLayout(slug: string | undefined, id: string | undefined) {
-  return useQuery({ queryKey: ["dashboard-layout", slug ?? "", id ?? ""], queryFn: () => unwrap(commands.dashboardLayout(id ?? "")), enabled: !!slug && !!id });
+export function useDashboardLayout(id: string | undefined) {
+  return useQuery({ queryKey: ["dashboard-layout", id ?? ""], queryFn: () => unwrap(commands.dashboardLayout(id ?? "")), enabled: !!id });
 }
 
-export function useSaveDashboardLayout(slug: string | undefined, id: string | undefined) {
+export function useSaveDashboardLayout(id: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: LayoutInput) => unwrap(commands.saveDashboardLayout(id ?? "", input)),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["dashboard-layout", slug ?? "", id ?? ""] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["dashboard-layout", id ?? ""] }),
   });
 }
 
-export function useDuplicateDashboard(slug: string | undefined) {
+export function useDuplicateDashboard() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(commands.duplicateDashboard(id)),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["records", slug ?? "", "dashboard"] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["records", "dashboard"] }),
   });
 }
 
 /** A chart's data. The key starts like the records' queries, so every change the UI already
  *  announces for the object refreshes the chart too. */
-export function useChartData(slug: string | undefined, config: ChartConfig | null) {
+export function useChartData(config: ChartConfig | null) {
   return useQuery({
-    queryKey: ["records", slug ?? "", config?.source ?? "", "chart", config],
+    queryKey: ["records", config?.source ?? "", "chart", config],
     queryFn: () => unwrap(commands.chartData(config as ChartConfig)),
-    enabled: !!slug && !!config,
+    enabled: !!config,
     placeholderData: (previous) => previous,
   });
 }

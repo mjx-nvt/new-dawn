@@ -31,14 +31,14 @@ function eventWords(events: string[]): string {
     .join(", ");
 }
 
-/** Workspace → Projects → Developers (D-084): Plane's API on this Mac — the local API's switch,
+/** Projects settings → Developers (D-084): Plane's API on this Mac — the local API's switch,
  *  API tokens (a title, a description, an expiry; shown once) and Plane's webhooks. */
-export default function PlaneDevelopersPanel({ slug }: { slug: string }) {
-  const keys = useApiKeys(slug);
-  const createKey = useCreateApiKey(slug);
-  const revoke = useRevokeApiKey(slug);
-  const hooks = useWebhooks(slug, "plane");
-  const saveHook = useSaveWebhook(slug);
+export default function PlaneDevelopersPanel({  }: { }) {
+  const keys = useApiKeys();
+  const createKey = useCreateApiKey();
+  const revoke = useRevokeApiKey();
+  const hooks = useWebhooks("plane");
+  const saveHook = useSaveWebhook();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [expiry, setExpiry] = useState(1);
@@ -121,7 +121,7 @@ export default function PlaneDevelopersPanel({ slug }: { slug: string }) {
       <h3 className="groupTitle">Webhooks</h3>
       <div className="group">
         {(hooks.data ?? []).map((h) => (
-          <WebhookRow key={h.id} slug={slug} hook={h} words={eventWords(h.events)} />
+          <WebhookRow key={h.id} hook={h} words={eventWords(h.events)} />
         ))}
         {!hooks.data?.length && (
           <div className="groupRow ghostCard">

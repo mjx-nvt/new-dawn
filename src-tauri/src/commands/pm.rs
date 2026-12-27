@@ -1,4 +1,4 @@
-//! Plane's projects and their settings (D-073): each command reads its workspace's pool from the
+//! Plane's projects and their settings (D-073): each command reads the library's pool from the
 //! hub and calls `modules::pm`.
 
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::path::Path;
 use tauri::{AppHandle, State};
 
 use crate::error::AppError;
-use crate::kernel::hub::{WorkspaceHub, LIBRARY_SLUG};
+use crate::kernel::hub::Hub;
 use crate::kernel::windows;
 use crate::modules::pm::bulk::{self, PmBulkAction};
 use crate::modules::pm::comments::{self, PmComment, Reaction};
@@ -29,116 +29,116 @@ use crate::modules::pm::{self, NewPmProject, PmPrefs, PmProject, PmProjectPatch}
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_projects(hub: State<'_, WorkspaceHub>) -> Result<Vec<PmProject>, AppError> {
-    Ok(pm::list(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn list_pm_projects(hub: State<'_, Hub>) -> Result<Vec<PmProject>, AppError> {
+    Ok(pm::list(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_pm_project(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmProject, AppError> {
-    Ok(pm::get(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn get_pm_project(hub: State<'_, Hub>, id: String) -> Result<PmProject, AppError> {
+    Ok(pm::get(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_project(hub: State<'_, WorkspaceHub>, project: NewPmProject) -> Result<PmProject, AppError> {
-    Ok(pm::create(&hub.pool(LIBRARY_SLUG)?, project).await?)
+pub async fn create_pm_project(hub: State<'_, Hub>, project: NewPmProject) -> Result<PmProject, AppError> {
+    Ok(pm::create(&hub.pool()?, project).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_project(hub: State<'_, WorkspaceHub>, id: String, patch: PmProjectPatch) -> Result<PmProject, AppError> {
-    Ok(pm::update(&hub.pool(LIBRARY_SLUG)?, &id, patch, ME).await?)
+pub async fn update_pm_project(hub: State<'_, Hub>, id: String, patch: PmProjectPatch) -> Result<PmProject, AppError> {
+    Ok(pm::update(&hub.pool()?, &id, patch, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn archive_pm_project(hub: State<'_, WorkspaceHub>, id: String, archived: bool) -> Result<PmProject, AppError> {
-    Ok(pm::archive(&hub.pool(LIBRARY_SLUG)?, &id, archived, ME).await?)
+pub async fn archive_pm_project(hub: State<'_, Hub>, id: String, archived: bool) -> Result<PmProject, AppError> {
+    Ok(pm::archive(&hub.pool()?, &id, archived, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_states(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmState>, AppError> {
-    Ok(settings::states(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn list_pm_states(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmState>, AppError> {
+    Ok(settings::states(&hub.pool()?, &project_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_state(hub: State<'_, WorkspaceHub>, project_id: String, input: StateInput) -> Result<Vec<PmState>, AppError> {
-    Ok(settings::create_state(&hub.pool(LIBRARY_SLUG)?, &project_id, input).await?)
+pub async fn create_pm_state(hub: State<'_, Hub>, project_id: String, input: StateInput) -> Result<Vec<PmState>, AppError> {
+    Ok(settings::create_state(&hub.pool()?, &project_id, input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_state(hub: State<'_, WorkspaceHub>, id: String, patch: StatePatch) -> Result<Vec<PmState>, AppError> {
-    Ok(settings::update_state(&hub.pool(LIBRARY_SLUG)?, &id, patch).await?)
+pub async fn update_pm_state(hub: State<'_, Hub>, id: String, patch: StatePatch) -> Result<Vec<PmState>, AppError> {
+    Ok(settings::update_state(&hub.pool()?, &id, patch).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_default_pm_state(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmState>, AppError> {
-    Ok(settings::set_default_state(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn set_default_pm_state(hub: State<'_, Hub>, id: String) -> Result<Vec<PmState>, AppError> {
+    Ok(settings::set_default_state(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_state(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmState>, AppError> {
-    Ok(settings::delete_state(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn delete_pm_state(hub: State<'_, Hub>, id: String) -> Result<Vec<PmState>, AppError> {
+    Ok(settings::delete_state(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn move_pm_state(hub: State<'_, WorkspaceHub>, id: String, up: bool) -> Result<Vec<PmState>, AppError> {
-    Ok(settings::move_state(&hub.pool(LIBRARY_SLUG)?, &id, up).await?)
+pub async fn move_pm_state(hub: State<'_, Hub>, id: String, up: bool) -> Result<Vec<PmState>, AppError> {
+    Ok(settings::move_state(&hub.pool()?, &id, up).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_labels(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmLabel>, AppError> {
-    Ok(settings::labels(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn list_pm_labels(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmLabel>, AppError> {
+    Ok(settings::labels(&hub.pool()?, &project_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_label(hub: State<'_, WorkspaceHub>, project_id: String, input: LabelInput) -> Result<Vec<PmLabel>, AppError> {
-    Ok(settings::create_label(&hub.pool(LIBRARY_SLUG)?, &project_id, input).await?)
+pub async fn create_pm_label(hub: State<'_, Hub>, project_id: String, input: LabelInput) -> Result<Vec<PmLabel>, AppError> {
+    Ok(settings::create_label(&hub.pool()?, &project_id, input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_label(hub: State<'_, WorkspaceHub>, id: String, input: LabelInput) -> Result<Vec<PmLabel>, AppError> {
-    Ok(settings::update_label(&hub.pool(LIBRARY_SLUG)?, &id, input).await?)
+pub async fn update_pm_label(hub: State<'_, Hub>, id: String, input: LabelInput) -> Result<Vec<PmLabel>, AppError> {
+    Ok(settings::update_label(&hub.pool()?, &id, input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_label(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmLabel>, AppError> {
-    Ok(settings::delete_label(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn delete_pm_label(hub: State<'_, Hub>, id: String) -> Result<Vec<PmLabel>, AppError> {
+    Ok(settings::delete_label(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_estimates(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmEstimate>, AppError> {
-    Ok(settings::estimates(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn list_pm_estimates(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmEstimate>, AppError> {
+    Ok(settings::estimates(&hub.pool()?, &project_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_estimate(hub: State<'_, WorkspaceHub>, project_id: String, input: EstimateInput) -> Result<Vec<PmEstimate>, AppError> {
-    Ok(settings::create_estimate(&hub.pool(LIBRARY_SLUG)?, &project_id, input).await?)
+pub async fn create_pm_estimate(hub: State<'_, Hub>, project_id: String, input: EstimateInput) -> Result<Vec<PmEstimate>, AppError> {
+    Ok(settings::create_estimate(&hub.pool()?, &project_id, input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_estimate(hub: State<'_, WorkspaceHub>, id: String, input: EstimateInput) -> Result<Vec<PmEstimate>, AppError> {
-    Ok(settings::update_estimate(&hub.pool(LIBRARY_SLUG)?, &id, input).await?)
+pub async fn update_pm_estimate(hub: State<'_, Hub>, id: String, input: EstimateInput) -> Result<Vec<PmEstimate>, AppError> {
+    Ok(settings::update_estimate(&hub.pool()?, &id, input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn disable_pm_estimates(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmEstimate>, AppError> {
-    Ok(settings::disable_estimates(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn disable_pm_estimates(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmEstimate>, AppError> {
+    Ok(settings::disable_estimates(&hub.pool()?, &project_id).await?)
 }
 
 /// The owner, who does what the app is asked to.
@@ -146,158 +146,158 @@ const ME: &str = "me";
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_items(hub: State<'_, WorkspaceHub>, project_id: String, archived: bool) -> Result<Vec<PmItem>, AppError> {
-    Ok(items::list(&hub.pool(LIBRARY_SLUG)?, &project_id, archived).await?)
+pub async fn list_pm_items(hub: State<'_, Hub>, project_id: String, archived: bool) -> Result<Vec<PmItem>, AppError> {
+    Ok(items::list(&hub.pool()?, &project_id, archived).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_pm_item(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmItem, AppError> {
-    Ok(items::get(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn get_pm_item(hub: State<'_, Hub>, id: String) -> Result<PmItem, AppError> {
+    Ok(items::get(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_sub_items(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmItem>, AppError> {
-    Ok(items::children(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn list_pm_sub_items(hub: State<'_, Hub>, id: String) -> Result<Vec<PmItem>, AppError> {
+    Ok(items::children(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_item(hub: State<'_, WorkspaceHub>, input: ItemInput) -> Result<PmItem, AppError> {
-    Ok(items::create(&hub.pool(LIBRARY_SLUG)?, input, ME).await?)
+pub async fn create_pm_item(hub: State<'_, Hub>, input: ItemInput) -> Result<PmItem, AppError> {
+    Ok(items::create(&hub.pool()?, input, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_item(hub: State<'_, WorkspaceHub>, id: String, patch: ItemPatch) -> Result<PmItem, AppError> {
-    Ok(items::update(&hub.pool(LIBRARY_SLUG)?, &id, patch, ME).await?)
+pub async fn update_pm_item(hub: State<'_, Hub>, id: String, patch: ItemPatch) -> Result<PmItem, AppError> {
+    Ok(items::update(&hub.pool()?, &id, patch, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn archive_pm_item(hub: State<'_, WorkspaceHub>, id: String, archived: bool) -> Result<PmItem, AppError> {
-    Ok(items::archive(&hub.pool(LIBRARY_SLUG)?, &id, archived, ME).await?)
+pub async fn archive_pm_item(hub: State<'_, Hub>, id: String, archived: bool) -> Result<PmItem, AppError> {
+    Ok(items::archive(&hub.pool()?, &id, archived, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_item(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(items::delete(&hub.pool(LIBRARY_SLUG)?, &folder, &id, ME).await?)
+pub async fn delete_pm_item(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    let folder = hub.folder();
+    Ok(items::delete(&hub.pool()?, &folder, &id, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn copy_pm_item(hub: State<'_, WorkspaceHub>, id: String, project_id: Option<String>) -> Result<PmItem, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(items::copy(&hub.pool(LIBRARY_SLUG)?, &folder, &id, project_id.as_deref(), ME).await?)
+pub async fn copy_pm_item(hub: State<'_, Hub>, id: String, project_id: Option<String>) -> Result<PmItem, AppError> {
+    let folder = hub.folder();
+    Ok(items::copy(&hub.pool()?, &folder, &id, project_id.as_deref(), ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn subscribe_pm_item(hub: State<'_, WorkspaceHub>, id: String, on: bool) -> Result<PmItem, AppError> {
-    Ok(items::subscribe(&hub.pool(LIBRARY_SLUG)?, &id, ME, on).await?)
+pub async fn subscribe_pm_item(hub: State<'_, Hub>, id: String, on: bool) -> Result<PmItem, AppError> {
+    Ok(items::subscribe(&hub.pool()?, &id, ME, on).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_activity(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmActivity>, AppError> {
-    Ok(items::activities(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn list_pm_activity(hub: State<'_, Hub>, id: String) -> Result<Vec<PmActivity>, AppError> {
+    Ok(items::activities(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_versions(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmVersion>, AppError> {
-    Ok(items::versions(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn list_pm_versions(hub: State<'_, Hub>, id: String) -> Result<Vec<PmVersion>, AppError> {
+    Ok(items::versions(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn restore_pm_version(hub: State<'_, WorkspaceHub>, version_id: String) -> Result<PmItem, AppError> {
-    Ok(items::restore_version(&hub.pool(LIBRARY_SLUG)?, &version_id, ME).await?)
+pub async fn restore_pm_version(hub: State<'_, Hub>, version_id: String) -> Result<PmItem, AppError> {
+    Ok(items::restore_version(&hub.pool()?, &version_id, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_comments(hub: State<'_, WorkspaceHub>, item_id: String) -> Result<Vec<PmComment>, AppError> {
-    Ok(comments::list(&hub.pool(LIBRARY_SLUG)?, &item_id).await?)
+pub async fn list_pm_comments(hub: State<'_, Hub>, item_id: String) -> Result<Vec<PmComment>, AppError> {
+    Ok(comments::list(&hub.pool()?, &item_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_comment(hub: State<'_, WorkspaceHub>, item_id: String, body: String, parent_id: Option<String>) -> Result<Vec<PmComment>, AppError> {
-    Ok(comments::add(&hub.pool(LIBRARY_SLUG)?, &item_id, &body, parent_id.as_deref(), ME).await?)
+pub async fn add_pm_comment(hub: State<'_, Hub>, item_id: String, body: String, parent_id: Option<String>) -> Result<Vec<PmComment>, AppError> {
+    Ok(comments::add(&hub.pool()?, &item_id, &body, parent_id.as_deref(), ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn edit_pm_comment(hub: State<'_, WorkspaceHub>, id: String, body: String) -> Result<Vec<PmComment>, AppError> {
-    Ok(comments::edit(&hub.pool(LIBRARY_SLUG)?, &id, &body).await?)
+pub async fn edit_pm_comment(hub: State<'_, Hub>, id: String, body: String) -> Result<Vec<PmComment>, AppError> {
+    Ok(comments::edit(&hub.pool()?, &id, &body).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_comment(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmComment>, AppError> {
-    Ok(comments::delete(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn delete_pm_comment(hub: State<'_, Hub>, id: String) -> Result<Vec<PmComment>, AppError> {
+    Ok(comments::delete(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn toggle_pm_reaction(hub: State<'_, WorkspaceHub>, item_id: String, comment_id: Option<String>, emoji: String) -> Result<(), AppError> {
-    Ok(comments::toggle_reaction(&hub.pool(LIBRARY_SLUG)?, &item_id, comment_id.as_deref(), &emoji, ME).await?)
+pub async fn toggle_pm_reaction(hub: State<'_, Hub>, item_id: String, comment_id: Option<String>, emoji: String) -> Result<(), AppError> {
+    Ok(comments::toggle_reaction(&hub.pool()?, &item_id, comment_id.as_deref(), &emoji, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_item_reactions(hub: State<'_, WorkspaceHub>, item_id: String) -> Result<Vec<Reaction>, AppError> {
-    Ok(comments::item_reactions(&hub.pool(LIBRARY_SLUG)?, &item_id).await?)
+pub async fn list_pm_item_reactions(hub: State<'_, Hub>, item_id: String) -> Result<Vec<Reaction>, AppError> {
+    Ok(comments::item_reactions(&hub.pool()?, &item_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_drafts(hub: State<'_, WorkspaceHub>) -> Result<Vec<PmDraft>, AppError> {
-    Ok(drafts::list(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn list_pm_drafts(hub: State<'_, Hub>) -> Result<Vec<PmDraft>, AppError> {
+    Ok(drafts::list(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn save_pm_draft(hub: State<'_, WorkspaceHub>, id: Option<String>, input: ItemInput) -> Result<PmDraft, AppError> {
-    Ok(drafts::save(&hub.pool(LIBRARY_SLUG)?, id.as_deref(), input).await?)
+pub async fn save_pm_draft(hub: State<'_, Hub>, id: Option<String>, input: ItemInput) -> Result<PmDraft, AppError> {
+    Ok(drafts::save(&hub.pool()?, id.as_deref(), input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn copy_pm_draft(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmDraft, AppError> {
-    Ok(drafts::copy(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn copy_pm_draft(hub: State<'_, Hub>, id: String) -> Result<PmDraft, AppError> {
+    Ok(drafts::copy(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_draft(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(drafts::delete(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn delete_pm_draft(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(drafts::delete(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn publish_pm_draft(hub: State<'_, WorkspaceHub>, id: String, input: ItemInput) -> Result<PmItem, AppError> {
-    Ok(drafts::publish(&hub.pool(LIBRARY_SLUG)?, &id, input, ME).await?)
+pub async fn publish_pm_draft(hub: State<'_, Hub>, id: String, input: ItemInput) -> Result<PmItem, AppError> {
+    Ok(drafts::publish(&hub.pool()?, &id, input, ME).await?)
 }
 
 /// A picture picked for an item's description or comment.
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_item_file(hub: State<'_, WorkspaceHub>, item_id: String, path: String) -> Result<ItemFile, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(items::add_file(&hub.pool(LIBRARY_SLUG)?, &folder, &item_id, Path::new(&path)).await?)
+pub async fn add_pm_item_file(hub: State<'_, Hub>, item_id: String, path: String) -> Result<ItemFile, AppError> {
+    let folder = hub.folder();
+    Ok(items::add_file(&hub.pool()?, &folder, &item_id, Path::new(&path)).await?)
 }
 
 /// A picture pasted, as bytes.
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_item_file_bytes(hub: State<'_, WorkspaceHub>, item_id: String, name: String, bytes: Vec<u8>) -> Result<ItemFile, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(items::add_file_bytes(&hub.pool(LIBRARY_SLUG)?, &folder, &item_id, &name, &bytes).await?)
+pub async fn add_pm_item_file_bytes(hub: State<'_, Hub>, item_id: String, name: String, bytes: Vec<u8>) -> Result<ItemFile, AppError> {
+    let folder = hub.folder();
+    Ok(items::add_file_bytes(&hub.pool()?, &folder, &item_id, &name, &bytes).await?)
 }
 
 /// Opens a work item in a window of its own.
@@ -311,154 +311,154 @@ pub async fn open_pm_item_window(app: AppHandle, project_id: String, item_id: St
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_relations(hub: State<'_, WorkspaceHub>, item_id: String) -> Result<Vec<PmRelation>, AppError> {
-    Ok(relations::relations(&hub.pool(LIBRARY_SLUG)?, &item_id).await?)
+pub async fn list_pm_relations(hub: State<'_, Hub>, item_id: String) -> Result<Vec<PmRelation>, AppError> {
+    Ok(relations::relations(&hub.pool()?, &item_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_relation(hub: State<'_, WorkspaceHub>, item_id: String, kind: PmRelationKind, other_id: String) -> Result<PmRelation, AppError> {
-    Ok(relations::relate(&hub.pool(LIBRARY_SLUG)?, &item_id, kind, &other_id, ME).await?)
+pub async fn add_pm_relation(hub: State<'_, Hub>, item_id: String, kind: PmRelationKind, other_id: String) -> Result<PmRelation, AppError> {
+    Ok(relations::relate(&hub.pool()?, &item_id, kind, &other_id, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_pm_relation(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(relations::unrelate(&hub.pool(LIBRARY_SLUG)?, &id, ME).await?)
+pub async fn remove_pm_relation(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(relations::unrelate(&hub.pool()?, &id, ME).await?)
 }
 
-/// Work items to relate to, from every project of the workspace.
+/// Work items to relate to, from every project of the library.
 #[tauri::command]
 #[specta::specta]
-pub async fn search_pm_items(hub: State<'_, WorkspaceHub>, query: String, except: Option<String>, project_id: Option<String>) -> Result<Vec<PmItemRef>, AppError> {
-    Ok(relations::search(&hub.pool(LIBRARY_SLUG)?, &query, except.as_deref(), project_id.as_deref()).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn list_pm_links(hub: State<'_, WorkspaceHub>, item_id: String) -> Result<Vec<PmLink>, AppError> {
-    Ok(relations::links(&hub.pool(LIBRARY_SLUG)?, &item_id).await?)
+pub async fn search_pm_items(hub: State<'_, Hub>, query: String, except: Option<String>, project_id: Option<String>) -> Result<Vec<PmItemRef>, AppError> {
+    Ok(relations::search(&hub.pool()?, &query, except.as_deref(), project_id.as_deref()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_link(hub: State<'_, WorkspaceHub>, item_id: String, url: String, title: String) -> Result<PmLink, AppError> {
-    Ok(relations::add_link(&hub.pool(LIBRARY_SLUG)?, &item_id, &url, &title, ME).await?)
+pub async fn list_pm_links(hub: State<'_, Hub>, item_id: String) -> Result<Vec<PmLink>, AppError> {
+    Ok(relations::links(&hub.pool()?, &item_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn edit_pm_link(hub: State<'_, WorkspaceHub>, id: String, url: String, title: String) -> Result<PmLink, AppError> {
-    Ok(relations::edit_link(&hub.pool(LIBRARY_SLUG)?, &id, &url, &title, ME).await?)
+pub async fn add_pm_link(hub: State<'_, Hub>, item_id: String, url: String, title: String) -> Result<PmLink, AppError> {
+    Ok(relations::add_link(&hub.pool()?, &item_id, &url, &title, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_pm_link(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(relations::remove_link(&hub.pool(LIBRARY_SLUG)?, &id, ME).await?)
+pub async fn edit_pm_link(hub: State<'_, Hub>, id: String, url: String, title: String) -> Result<PmLink, AppError> {
+    Ok(relations::edit_link(&hub.pool()?, &id, &url, &title, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_attachments(hub: State<'_, WorkspaceHub>, item_id: String) -> Result<Vec<PmAttachment>, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(relations::attachments(&hub.pool(LIBRARY_SLUG)?, &folder, &item_id).await?)
+pub async fn remove_pm_link(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(relations::remove_link(&hub.pool()?, &id, ME).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_pm_attachments(hub: State<'_, Hub>, item_id: String) -> Result<Vec<PmAttachment>, AppError> {
+    let folder = hub.folder();
+    Ok(relations::attachments(&hub.pool()?, &folder, &item_id).await?)
 }
 
 /// Files picked or dropped, each up to the owner's limit.
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_attachments(hub: State<'_, WorkspaceHub>, item_id: String, paths: Vec<String>) -> Result<Vec<PmAttachment>, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
+pub async fn add_pm_attachments(hub: State<'_, Hub>, item_id: String, paths: Vec<String>) -> Result<Vec<PmAttachment>, AppError> {
+    let folder = hub.folder();
     let limit = pm::prefs(&hub).await?.attachment_mb;
     let sources: Vec<&Path> = paths.iter().map(Path::new).collect();
-    Ok(relations::attach_all(&hub.pool(LIBRARY_SLUG)?, &folder, &item_id, &sources, limit, ME).await?)
+    Ok(relations::attach_all(&hub.pool()?, &folder, &item_id, &sources, limit, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_pm_attachment(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(relations::detach(&hub.pool(LIBRARY_SLUG)?, &folder, &id, ME).await?)
+pub async fn remove_pm_attachment(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    let folder = hub.folder();
+    Ok(relations::detach(&hub.pool()?, &folder, &id, ME).await?)
 }
 
 /// 1 up, -1 down, 0 none.
 #[tauri::command]
 #[specta::specta]
-pub async fn vote_pm_item(hub: State<'_, WorkspaceHub>, id: String, vote: i32) -> Result<PmItem, AppError> {
-    Ok(items::vote(&hub.pool(LIBRARY_SLUG)?, &id, vote).await?)
+pub async fn vote_pm_item(hub: State<'_, Hub>, id: String, vote: i32) -> Result<PmItem, AppError> {
+    Ok(items::vote(&hub.pool()?, &id, vote).await?)
 }
 
 /// The same edits on the selected items: every one checked first; how many changed.
 #[tauri::command]
 #[specta::specta]
-pub async fn bulk_update_pm_items(hub: State<'_, WorkspaceHub>, ids: Vec<String>, patch: ItemPatch) -> Result<u32, AppError> {
-    Ok(bulk::update(&hub.pool(LIBRARY_SLUG)?, &ids, &patch, ME).await?)
+pub async fn bulk_update_pm_items(hub: State<'_, Hub>, ids: Vec<String>, patch: ItemPatch) -> Result<u32, AppError> {
+    Ok(bulk::update(&hub.pool()?, &ids, &patch, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn bulk_pm_items(hub: State<'_, WorkspaceHub>, ids: Vec<String>, action: PmBulkAction) -> Result<u32, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(bulk::act(&hub.pool(LIBRARY_SLUG)?, &folder, &ids, action, ME).await?)
+pub async fn bulk_pm_items(hub: State<'_, Hub>, ids: Vec<String>, action: PmBulkAction) -> Result<u32, AppError> {
+    let folder = hub.folder();
+    Ok(bulk::act(&hub.pool()?, &folder, &ids, action, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn copy_pm_items(hub: State<'_, WorkspaceHub>, ids: Vec<String>, project_id: String) -> Result<u32, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(bulk::copy(&hub.pool(LIBRARY_SLUG)?, &folder, &ids, &project_id, ME).await?)
+pub async fn copy_pm_items(hub: State<'_, Hub>, ids: Vec<String>, project_id: String) -> Result<u32, AppError> {
+    let folder = hub.folder();
+    Ok(bulk::copy(&hub.pool()?, &folder, &ids, &project_id, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_notices(hub: State<'_, WorkspaceHub>, query: InboxQuery) -> Result<Vec<Notice>, AppError> {
+pub async fn list_notices(hub: State<'_, Hub>, query: InboxQuery) -> Result<Vec<Notice>, AppError> {
     let muted = pm::prefs(&hub).await?.muted;
-    Ok(inbox::list(&hub.pool(LIBRARY_SLUG)?, &query, &muted).await?)
+    Ok(inbox::list(&hub.pool()?, &query, &muted).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn notice_counts(hub: State<'_, WorkspaceHub>) -> Result<InboxCounts, AppError> {
+pub async fn notice_counts(hub: State<'_, Hub>) -> Result<InboxCounts, AppError> {
     let muted = pm::prefs(&hub).await?.muted;
-    Ok(inbox::counts(&hub.pool(LIBRARY_SLUG)?, &muted).await?)
+    Ok(inbox::counts(&hub.pool()?, &muted).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn mark_notice(hub: State<'_, WorkspaceHub>, id: String, read: bool) -> Result<(), AppError> {
-    Ok(inbox::mark(&hub.pool(LIBRARY_SLUG)?, &id, read).await?)
+pub async fn mark_notice(hub: State<'_, Hub>, id: String, read: bool) -> Result<(), AppError> {
+    Ok(inbox::mark(&hub.pool()?, &id, read).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn mark_all_notices(hub: State<'_, WorkspaceHub>, mentions: bool) -> Result<(), AppError> {
+pub async fn mark_all_notices(hub: State<'_, Hub>, mentions: bool) -> Result<(), AppError> {
     let muted = pm::prefs(&hub).await?.muted;
-    Ok(inbox::mark_all(&hub.pool(LIBRARY_SLUG)?, mentions, &muted).await?)
+    Ok(inbox::mark_all(&hub.pool()?, mentions, &muted).await?)
 }
 
 /// Until an ISO-8601 time to come, or none to bring it back.
 #[tauri::command]
 #[specta::specta]
-pub async fn snooze_notice(hub: State<'_, WorkspaceHub>, id: String, until: Option<String>) -> Result<(), AppError> {
-    Ok(inbox::snooze(&hub.pool(LIBRARY_SLUG)?, &id, until.as_deref()).await?)
+pub async fn snooze_notice(hub: State<'_, Hub>, id: String, until: Option<String>) -> Result<(), AppError> {
+    Ok(inbox::snooze(&hub.pool()?, &id, until.as_deref()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn archive_notice(hub: State<'_, WorkspaceHub>, id: String, archived: bool) -> Result<(), AppError> {
-    Ok(inbox::archive(&hub.pool(LIBRARY_SLUG)?, &id, archived).await?)
+pub async fn archive_notice(hub: State<'_, Hub>, id: String, archived: bool) -> Result<(), AppError> {
+    Ok(inbox::archive(&hub.pool()?, &id, archived).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_pm_prefs(hub: State<'_, WorkspaceHub>) -> Result<PmPrefs, AppError> {
+pub async fn get_pm_prefs(hub: State<'_, Hub>) -> Result<PmPrefs, AppError> {
     Ok(pm::prefs(&hub).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_pm_prefs(hub: State<'_, WorkspaceHub>, prefs: PmPrefs) -> Result<PmPrefs, AppError> {
+pub async fn set_pm_prefs(hub: State<'_, Hub>, prefs: PmPrefs) -> Result<PmPrefs, AppError> {
     Ok(pm::set_prefs(&hub, prefs).await?)
 }
 
@@ -466,285 +466,285 @@ pub async fn set_pm_prefs(hub: State<'_, WorkspaceHub>, prefs: PmPrefs) -> Resul
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_pm_display(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<PmDisplay, AppError> {
-    Ok(display::get(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn get_pm_display(hub: State<'_, Hub>, project_id: String) -> Result<PmDisplay, AppError> {
+    Ok(display::get(&hub.pool()?, &project_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_pm_display(hub: State<'_, WorkspaceHub>, project_id: String, display: PmDisplay) -> Result<PmDisplay, AppError> {
-    Ok(display::set(&hub.pool(LIBRARY_SLUG)?, &project_id, display).await?)
+pub async fn set_pm_display(hub: State<'_, Hub>, project_id: String, display: PmDisplay) -> Result<PmDisplay, AppError> {
+    Ok(display::set(&hub.pool()?, &project_id, display).await?)
 }
 
 // ── 0.11.4 (D-077): filters and views ──
 
-/// Work items as the filters say — a project's, or the workspace's open projects' (none).
+/// Work items as the filters say — a project's, or the library's open projects' (none).
 #[tauri::command]
 #[specta::specta]
-pub async fn query_pm_items(hub: State<'_, WorkspaceHub>, project_id: Option<String>, rules: Vec<PmRule>) -> Result<Vec<PmItem>, AppError> {
-    Ok(items::query_now(&hub, LIBRARY_SLUG, project_id.as_deref().filter(|p| !p.is_empty()), &rules).await?)
+pub async fn query_pm_items(hub: State<'_, Hub>, project_id: Option<String>, rules: Vec<PmRule>) -> Result<Vec<PmItem>, AppError> {
+    Ok(items::query_now(&hub, project_id.as_deref().filter(|p| !p.is_empty()), &rules).await?)
 }
 
-/// A project's views, or the workspace's (none).
+/// A project's views, or the library's (none).
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_views(hub: State<'_, WorkspaceHub>, project_id: Option<String>) -> Result<Vec<PmView>, AppError> {
-    Ok(views::list(&hub.pool(LIBRARY_SLUG)?, project_id.as_deref().filter(|p| !p.is_empty())).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn create_pm_view(hub: State<'_, WorkspaceHub>, input: PmViewInput) -> Result<PmView, AppError> {
-    Ok(views::create(&hub.pool(LIBRARY_SLUG)?, input).await?)
+pub async fn list_pm_views(hub: State<'_, Hub>, project_id: Option<String>) -> Result<Vec<PmView>, AppError> {
+    Ok(views::list(&hub.pool()?, project_id.as_deref().filter(|p| !p.is_empty())).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_view(hub: State<'_, WorkspaceHub>, id: String, patch: PmViewPatch) -> Result<PmView, AppError> {
-    Ok(views::update(&hub.pool(LIBRARY_SLUG)?, &id, patch).await?)
+pub async fn create_pm_view(hub: State<'_, Hub>, input: PmViewInput) -> Result<PmView, AppError> {
+    Ok(views::create(&hub.pool()?, input).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn duplicate_pm_view(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmView, AppError> {
-    Ok(views::duplicate(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn update_pm_view(hub: State<'_, Hub>, id: String, patch: PmViewPatch) -> Result<PmView, AppError> {
+    Ok(views::update(&hub.pool()?, &id, patch).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_view(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(views::delete(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn duplicate_pm_view(hub: State<'_, Hub>, id: String) -> Result<PmView, AppError> {
+    Ok(views::duplicate(&hub.pool()?, &id).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_pm_view(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(views::delete(&hub.pool()?, &id).await?)
 }
 
 /// Into the sidebar's Favorites, or out.
 #[tauri::command]
 #[specta::specta]
-pub async fn favorite_pm_view(hub: State<'_, WorkspaceHub>, id: String, on: bool) -> Result<PmView, AppError> {
-    Ok(views::favorite(&hub.pool(LIBRARY_SLUG)?, &id, on).await?)
+pub async fn favorite_pm_view(hub: State<'_, Hub>, id: String, on: bool) -> Result<PmView, AppError> {
+    Ok(views::favorite(&hub.pool()?, &id, on).await?)
 }
 
 // ── 0.11.5 (D-078): cycles ──
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_cycles(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmCycle>, AppError> {
-    Ok(cycles::list(&hub.pool(LIBRARY_SLUG)?, &project_id, cycles::today()).await?)
+pub async fn list_pm_cycles(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmCycle>, AppError> {
+    Ok(cycles::list(&hub.pool()?, &project_id, cycles::today()).await?)
 }
 
 /// Every open project's active cycles.
 #[tauri::command]
 #[specta::specta]
-pub async fn list_active_pm_cycles(hub: State<'_, WorkspaceHub>) -> Result<Vec<PmCycle>, AppError> {
-    Ok(cycles::active(&hub.pool(LIBRARY_SLUG)?, cycles::today()).await?)
+pub async fn list_active_pm_cycles(hub: State<'_, Hub>) -> Result<Vec<PmCycle>, AppError> {
+    Ok(cycles::active(&hub.pool()?, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_cycle(hub: State<'_, WorkspaceHub>, input: CycleInput) -> Result<PmCycle, AppError> {
-    Ok(cycles::create(&hub.pool(LIBRARY_SLUG)?, input, ME, cycles::today()).await?)
+pub async fn create_pm_cycle(hub: State<'_, Hub>, input: CycleInput) -> Result<PmCycle, AppError> {
+    Ok(cycles::create(&hub.pool()?, input, ME, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_cycle(hub: State<'_, WorkspaceHub>, id: String, patch: CyclePatch) -> Result<PmCycle, AppError> {
-    Ok(cycles::update(&hub.pool(LIBRARY_SLUG)?, &id, patch, ME, cycles::today()).await?)
+pub async fn update_pm_cycle(hub: State<'_, Hub>, id: String, patch: CyclePatch) -> Result<PmCycle, AppError> {
+    Ok(cycles::update(&hub.pool()?, &id, patch, ME, cycles::today()).await?)
 }
 
 /// Plane's start now (an upcoming cycle) and complete now (an active one).
 #[tauri::command]
 #[specta::specta]
-pub async fn start_pm_cycle(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmCycle, AppError> {
-    Ok(cycles::start_now(&hub.pool(LIBRARY_SLUG)?, &id, cycles::today()).await?)
+pub async fn start_pm_cycle(hub: State<'_, Hub>, id: String) -> Result<PmCycle, AppError> {
+    Ok(cycles::start_now(&hub.pool()?, &id, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn complete_pm_cycle(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmCycle, AppError> {
-    Ok(cycles::complete_now(&hub.pool(LIBRARY_SLUG)?, &id, cycles::today()).await?)
+pub async fn complete_pm_cycle(hub: State<'_, Hub>, id: String) -> Result<PmCycle, AppError> {
+    Ok(cycles::complete_now(&hub.pool()?, &id, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_cycle_items(hub: State<'_, WorkspaceHub>, id: String, item_ids: Vec<String>) -> Result<PmCycle, AppError> {
-    Ok(cycles::add_items(&hub.pool(LIBRARY_SLUG)?, &id, &item_ids, ME, cycles::today()).await?)
+pub async fn add_pm_cycle_items(hub: State<'_, Hub>, id: String, item_ids: Vec<String>) -> Result<PmCycle, AppError> {
+    Ok(cycles::add_items(&hub.pool()?, &id, &item_ids, ME, cycles::today()).await?)
 }
 
 /// A completed cycle's open work into another cycle, once; how many moved.
 #[tauri::command]
 #[specta::specta]
-pub async fn transfer_pm_cycle(hub: State<'_, WorkspaceHub>, id: String, to: String) -> Result<u32, AppError> {
-    Ok(cycles::transfer(&hub.pool(LIBRARY_SLUG)?, &id, &to, ME, cycles::today()).await?)
+pub async fn transfer_pm_cycle(hub: State<'_, Hub>, id: String, to: String) -> Result<u32, AppError> {
+    Ok(cycles::transfer(&hub.pool()?, &id, &to, ME, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn archive_pm_cycle(hub: State<'_, WorkspaceHub>, id: String, archived: bool) -> Result<PmCycle, AppError> {
-    Ok(cycles::archive(&hub.pool(LIBRARY_SLUG)?, &id, archived, cycles::today()).await?)
+pub async fn archive_pm_cycle(hub: State<'_, Hub>, id: String, archived: bool) -> Result<PmCycle, AppError> {
+    Ok(cycles::archive(&hub.pool()?, &id, archived, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_cycle(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(cycles::delete(&hub.pool(LIBRARY_SLUG)?, &id, ME, cycles::today()).await?)
+pub async fn delete_pm_cycle(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(cycles::delete(&hub.pool()?, &id, ME, cycles::today()).await?)
 }
 
 /// The details panel: burn-down and breakdowns.
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_cycle_details(hub: State<'_, WorkspaceHub>, id: String) -> Result<CycleDetails, AppError> {
-    Ok(cycles::details(&hub.pool(LIBRARY_SLUG)?, &id, cycles::today()).await?)
+pub async fn pm_cycle_details(hub: State<'_, Hub>, id: String) -> Result<CycleDetails, AppError> {
+    Ok(cycles::details(&hub.pool()?, &id, cycles::today()).await?)
 }
 
 // ── 0.11.6 (D-079): modules ──
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_modules(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmModule>, AppError> {
-    Ok(modules::list(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn list_pm_modules(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmModule>, AppError> {
+    Ok(modules::list(&hub.pool()?, &project_id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_module(hub: State<'_, WorkspaceHub>, input: ModuleInput) -> Result<PmModule, AppError> {
-    Ok(modules::create(&hub.pool(LIBRARY_SLUG)?, input, ME).await?)
+pub async fn create_pm_module(hub: State<'_, Hub>, input: ModuleInput) -> Result<PmModule, AppError> {
+    Ok(modules::create(&hub.pool()?, input, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_module(hub: State<'_, WorkspaceHub>, id: String, patch: ModulePatch) -> Result<PmModule, AppError> {
-    Ok(modules::update(&hub.pool(LIBRARY_SLUG)?, &id, patch, ME).await?)
+pub async fn update_pm_module(hub: State<'_, Hub>, id: String, patch: ModulePatch) -> Result<PmModule, AppError> {
+    Ok(modules::update(&hub.pool()?, &id, patch, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn favorite_pm_module(hub: State<'_, WorkspaceHub>, id: String, on: bool) -> Result<PmModule, AppError> {
-    Ok(modules::favorite(&hub.pool(LIBRARY_SLUG)?, &id, on).await?)
+pub async fn favorite_pm_module(hub: State<'_, Hub>, id: String, on: bool) -> Result<PmModule, AppError> {
+    Ok(modules::favorite(&hub.pool()?, &id, on).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_module_items(hub: State<'_, WorkspaceHub>, id: String, item_ids: Vec<String>) -> Result<PmModule, AppError> {
-    Ok(modules::add_items(&hub.pool(LIBRARY_SLUG)?, &id, &item_ids, ME).await?)
+pub async fn add_pm_module_items(hub: State<'_, Hub>, id: String, item_ids: Vec<String>) -> Result<PmModule, AppError> {
+    Ok(modules::add_items(&hub.pool()?, &id, &item_ids, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn archive_pm_module(hub: State<'_, WorkspaceHub>, id: String, archived: bool) -> Result<PmModule, AppError> {
-    Ok(modules::archive(&hub.pool(LIBRARY_SLUG)?, &id, archived).await?)
+pub async fn archive_pm_module(hub: State<'_, Hub>, id: String, archived: bool) -> Result<PmModule, AppError> {
+    Ok(modules::archive(&hub.pool()?, &id, archived).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_module(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(modules::delete(&hub.pool(LIBRARY_SLUG)?, &id, ME).await?)
+pub async fn delete_pm_module(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(modules::delete(&hub.pool()?, &id, ME).await?)
 }
 
 /// The details panel: progress, Needs attention, breakdowns, links.
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_module_details(hub: State<'_, WorkspaceHub>, id: String) -> Result<ModuleDetails, AppError> {
-    Ok(modules::details(&hub.pool(LIBRARY_SLUG)?, &id, cycles::today()).await?)
+pub async fn pm_module_details(hub: State<'_, Hub>, id: String) -> Result<ModuleDetails, AppError> {
+    Ok(modules::details(&hub.pool()?, &id, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_module_link(hub: State<'_, WorkspaceHub>, id: String, url: String, title: String) -> Result<PmLink, AppError> {
-    Ok(modules::add_link(&hub.pool(LIBRARY_SLUG)?, &id, &url, &title, ME).await?)
+pub async fn add_pm_module_link(hub: State<'_, Hub>, id: String, url: String, title: String) -> Result<PmLink, AppError> {
+    Ok(modules::add_link(&hub.pool()?, &id, &url, &title, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_pm_module_link(hub: State<'_, WorkspaceHub>, link_id: String) -> Result<(), AppError> {
-    Ok(modules::remove_link(&hub.pool(LIBRARY_SLUG)?, &link_id).await?)
+pub async fn remove_pm_module_link(hub: State<'_, Hub>, link_id: String) -> Result<(), AppError> {
+    Ok(modules::remove_link(&hub.pool()?, &link_id).await?)
 }
 
 // ── 0.11.7 (D-080): pages ──
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_pages(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmPage>, AppError> {
-    Ok(pages::list(&hub.pool(LIBRARY_SLUG)?, &project_id).await?)
+pub async fn list_pm_pages(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmPage>, AppError> {
+    Ok(pages::list(&hub.pool()?, &project_id).await?)
 }
 
 /// A page with its document.
 #[tauri::command]
 #[specta::specta]
-pub async fn get_pm_page(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmPageDoc, AppError> {
-    Ok(pages::get_doc(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn get_pm_page(hub: State<'_, Hub>, id: String) -> Result<PmPageDoc, AppError> {
+    Ok(pages::get_doc(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_page(hub: State<'_, WorkspaceHub>, input: PageInput) -> Result<PmPage, AppError> {
-    Ok(pages::create(&hub.pool(LIBRARY_SLUG)?, input, ME).await?)
+pub async fn create_pm_page(hub: State<'_, Hub>, input: PageInput) -> Result<PmPage, AppError> {
+    Ok(pages::create(&hub.pool()?, input, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_page(hub: State<'_, WorkspaceHub>, id: String, patch: PagePatch) -> Result<PmPage, AppError> {
-    Ok(pages::update(&hub.pool(LIBRARY_SLUG)?, &id, patch, ME).await?)
+pub async fn update_pm_page(hub: State<'_, Hub>, id: String, patch: PagePatch) -> Result<PmPage, AppError> {
+    Ok(pages::update(&hub.pool()?, &id, patch, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn archive_pm_page(hub: State<'_, WorkspaceHub>, id: String, archived: bool) -> Result<PmPage, AppError> {
-    Ok(pages::archive(&hub.pool(LIBRARY_SLUG)?, &id, archived).await?)
+pub async fn archive_pm_page(hub: State<'_, Hub>, id: String, archived: bool) -> Result<PmPage, AppError> {
+    Ok(pages::archive(&hub.pool()?, &id, archived).await?)
 }
 
 /// An archived page, with its sub-pages and their files.
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_page(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(pages::delete(&hub.pool(LIBRARY_SLUG)?, &folder, &id).await?)
+pub async fn delete_pm_page(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    let folder = hub.folder();
+    Ok(pages::delete(&hub.pool()?, &folder, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn favorite_pm_page(hub: State<'_, WorkspaceHub>, id: String, on: bool) -> Result<PmPage, AppError> {
-    Ok(pages::favorite(&hub.pool(LIBRARY_SLUG)?, &id, on).await?)
+pub async fn favorite_pm_page(hub: State<'_, Hub>, id: String, on: bool) -> Result<PmPage, AppError> {
+    Ok(pages::favorite(&hub.pool()?, &id, on).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn duplicate_pm_page(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmPage, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(pages::duplicate(&hub.pool(LIBRARY_SLUG)?, &folder, &id, ME).await?)
+pub async fn duplicate_pm_page(hub: State<'_, Hub>, id: String) -> Result<PmPage, AppError> {
+    let folder = hub.folder();
+    Ok(pages::duplicate(&hub.pool()?, &folder, &id, ME).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_page_versions(hub: State<'_, WorkspaceHub>, id: String) -> Result<Vec<PmPageVersion>, AppError> {
-    Ok(pages::versions(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn list_pm_page_versions(hub: State<'_, Hub>, id: String) -> Result<Vec<PmPageVersion>, AppError> {
+    Ok(pages::versions(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn restore_pm_page_version(hub: State<'_, WorkspaceHub>, version_id: String) -> Result<PmPage, AppError> {
-    Ok(pages::restore(&hub.pool(LIBRARY_SLUG)?, &version_id, ME).await?)
+pub async fn restore_pm_page_version(hub: State<'_, Hub>, version_id: String) -> Result<PmPage, AppError> {
+    Ok(pages::restore(&hub.pool()?, &version_id, ME).await?)
 }
 
 /// A picture for a page, from a file on this Mac.
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_page_file(hub: State<'_, WorkspaceHub>, page_id: String, path: String) -> Result<ItemFile, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(pages::add_file(&hub.pool(LIBRARY_SLUG)?, &folder, &page_id, Path::new(&path)).await?)
+pub async fn add_pm_page_file(hub: State<'_, Hub>, page_id: String, path: String) -> Result<ItemFile, AppError> {
+    let folder = hub.folder();
+    Ok(pages::add_file(&hub.pool()?, &folder, &page_id, Path::new(&path)).await?)
 }
 
 /// A picture pasted into a page, as bytes.
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_page_file_bytes(hub: State<'_, WorkspaceHub>, page_id: String, name: String, bytes: Vec<u8>) -> Result<ItemFile, AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(pages::add_file_bytes(&hub.pool(LIBRARY_SLUG)?, &folder, &page_id, &name, &bytes).await?)
+pub async fn add_pm_page_file_bytes(hub: State<'_, Hub>, page_id: String, name: String, bytes: Vec<u8>) -> Result<ItemFile, AppError> {
+    let folder = hub.folder();
+    Ok(pages::add_file_bytes(&hub.pool()?, &folder, &page_id, &name, &bytes).await?)
 }
 
 /// A page as Markdown, into the file the save dialog named.
 #[tauri::command]
 #[specta::specta]
-pub async fn export_pm_page_markdown(hub: State<'_, WorkspaceHub>, id: String, path: String) -> Result<(), AppError> {
-    Ok(pages::export_markdown(&hub.pool(LIBRARY_SLUG)?, &id, Path::new(&path)).await?)
+pub async fn export_pm_page_markdown(hub: State<'_, Hub>, id: String, path: String) -> Result<(), AppError> {
+    Ok(pages::export_markdown(&hub.pool()?, &id, Path::new(&path)).await?)
 }
 
 /// The Mac's print sheet for the window asking (Save as PDF is in it).
@@ -758,155 +758,155 @@ pub async fn print_window(window: tauri::WebviewWindow) -> Result<(), AppError> 
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_intake(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<Vec<PmIntakeItem>, AppError> {
-    Ok(intake::list(&hub.pool(LIBRARY_SLUG)?, &project_id, cycles::today()).await?)
+pub async fn list_pm_intake(hub: State<'_, Hub>, project_id: String) -> Result<Vec<PmIntakeItem>, AppError> {
+    Ok(intake::list(&hub.pool()?, &project_id, cycles::today()).await?)
 }
 
 /// How many requests wait in a project's Intake today.
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_intake_count(hub: State<'_, WorkspaceHub>, project_id: String) -> Result<u32, AppError> {
-    Ok(intake::open_count(&hub.pool(LIBRARY_SLUG)?, &project_id, cycles::today()).await?)
+pub async fn pm_intake_count(hub: State<'_, Hub>, project_id: String) -> Result<u32, AppError> {
+    Ok(intake::open_count(&hub.pool()?, &project_id, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_pm_intake(hub: State<'_, WorkspaceHub>, input: IntakeInput) -> Result<PmIntakeItem, AppError> {
-    Ok(intake::create(&hub.pool(LIBRARY_SLUG)?, input, ME, cycles::today()).await?)
+pub async fn create_pm_intake(hub: State<'_, Hub>, input: IntakeInput) -> Result<PmIntakeItem, AppError> {
+    Ok(intake::create(&hub.pool()?, input, ME, cycles::today()).await?)
 }
 
 /// Accepted into a state (the project's default when none).
 #[tauri::command]
 #[specta::specta]
-pub async fn accept_pm_intake(hub: State<'_, WorkspaceHub>, id: String, state_id: Option<String>) -> Result<PmIntakeItem, AppError> {
-    Ok(intake::accept(&hub.pool(LIBRARY_SLUG)?, &id, state_id.as_deref(), ME, cycles::today()).await?)
+pub async fn accept_pm_intake(hub: State<'_, Hub>, id: String, state_id: Option<String>) -> Result<PmIntakeItem, AppError> {
+    Ok(intake::accept(&hub.pool()?, &id, state_id.as_deref(), ME, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn decline_pm_intake(hub: State<'_, WorkspaceHub>, id: String) -> Result<PmIntakeItem, AppError> {
-    Ok(intake::decline(&hub.pool(LIBRARY_SLUG)?, &id, ME, cycles::today()).await?)
+pub async fn decline_pm_intake(hub: State<'_, Hub>, id: String) -> Result<PmIntakeItem, AppError> {
+    Ok(intake::decline(&hub.pool()?, &id, ME, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn snooze_pm_intake(hub: State<'_, WorkspaceHub>, id: String, until: String) -> Result<PmIntakeItem, AppError> {
-    Ok(intake::snooze(&hub.pool(LIBRARY_SLUG)?, &id, &until, ME, cycles::today()).await?)
+pub async fn snooze_pm_intake(hub: State<'_, Hub>, id: String, until: String) -> Result<PmIntakeItem, AppError> {
+    Ok(intake::snooze(&hub.pool()?, &id, &until, ME, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn duplicate_pm_intake(hub: State<'_, WorkspaceHub>, id: String, of: String) -> Result<PmIntakeItem, AppError> {
-    Ok(intake::duplicate(&hub.pool(LIBRARY_SLUG)?, &id, &of, ME, cycles::today()).await?)
+pub async fn duplicate_pm_intake(hub: State<'_, Hub>, id: String, of: String) -> Result<PmIntakeItem, AppError> {
+    Ok(intake::duplicate(&hub.pool()?, &id, &of, ME, cycles::today()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_intake(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    let folder = hub.workspace(LIBRARY_SLUG).await?.folder_path;
-    Ok(intake::delete(&hub.pool(LIBRARY_SLUG)?, &folder, &id, cycles::today()).await?)
+pub async fn delete_pm_intake(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    let folder = hub.folder();
+    Ok(intake::delete(&hub.pool()?, &folder, &id, cycles::today()).await?)
 }
 
 // ── 0.11.9 (D-082): Home, Your work, navigation, ⌘K ──
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_stickies(hub: State<'_, WorkspaceHub>) -> Result<Vec<PmSticky>, AppError> {
-    Ok(home::stickies(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn list_pm_stickies(hub: State<'_, Hub>) -> Result<Vec<PmSticky>, AppError> {
+    Ok(home::stickies(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_sticky(hub: State<'_, WorkspaceHub>, color: String) -> Result<PmSticky, AppError> {
-    Ok(home::add_sticky(&hub.pool(LIBRARY_SLUG)?, &color).await?)
+pub async fn add_pm_sticky(hub: State<'_, Hub>, color: String) -> Result<PmSticky, AppError> {
+    Ok(home::add_sticky(&hub.pool()?, &color).await?)
 }
 
 /// A sticky's words (the editor's JSON text) or its colour.
 #[tauri::command]
 #[specta::specta]
-pub async fn update_pm_sticky(hub: State<'_, WorkspaceHub>, id: String, description: Option<String>, color: Option<String>) -> Result<PmSticky, AppError> {
-    Ok(home::update_sticky(&hub.pool(LIBRARY_SLUG)?, &id, description.as_deref(), color.as_deref()).await?)
+pub async fn update_pm_sticky(hub: State<'_, Hub>, id: String, description: Option<String>, color: Option<String>) -> Result<PmSticky, AppError> {
+    Ok(home::update_sticky(&hub.pool()?, &id, description.as_deref(), color.as_deref()).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_sticky(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(home::delete_sticky(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn delete_pm_sticky(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(home::delete_sticky(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_quick_links(hub: State<'_, WorkspaceHub>) -> Result<Vec<PmQuickLink>, AppError> {
-    Ok(home::quick_links(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn list_pm_quick_links(hub: State<'_, Hub>) -> Result<Vec<PmQuickLink>, AppError> {
+    Ok(home::quick_links(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_pm_quick_link(hub: State<'_, WorkspaceHub>, title: String, url: String) -> Result<PmQuickLink, AppError> {
-    Ok(home::add_quick_link(&hub.pool(LIBRARY_SLUG)?, &title, &url).await?)
+pub async fn add_pm_quick_link(hub: State<'_, Hub>, title: String, url: String) -> Result<PmQuickLink, AppError> {
+    Ok(home::add_quick_link(&hub.pool()?, &title, &url).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_pm_quick_link(hub: State<'_, WorkspaceHub>, id: String) -> Result<(), AppError> {
-    Ok(home::delete_quick_link(&hub.pool(LIBRARY_SLUG)?, &id).await?)
+pub async fn delete_pm_quick_link(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
+    Ok(home::delete_quick_link(&hub.pool()?, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_home_widgets(hub: State<'_, WorkspaceHub>) -> Result<Vec<HomeWidget>, AppError> {
-    Ok(home::widgets(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn pm_home_widgets(hub: State<'_, Hub>) -> Result<Vec<HomeWidget>, AppError> {
+    Ok(home::widgets(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_pm_home_widgets(hub: State<'_, WorkspaceHub>, widgets: Vec<HomeWidget>) -> Result<Vec<HomeWidget>, AppError> {
-    Ok(home::set_widgets(&hub.pool(LIBRARY_SLUG)?, &widgets).await?)
+pub async fn set_pm_home_widgets(hub: State<'_, Hub>, widgets: Vec<HomeWidget>) -> Result<Vec<HomeWidget>, AppError> {
+    Ok(home::set_widgets(&hub.pool()?, &widgets).await?)
 }
 
 /// The Projects section's items that are hidden.
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_hidden_navigation(hub: State<'_, WorkspaceHub>) -> Result<Vec<String>, AppError> {
-    Ok(home::hidden_navigation(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn pm_hidden_navigation(hub: State<'_, Hub>) -> Result<Vec<String>, AppError> {
+    Ok(home::hidden_navigation(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_pm_navigation(hub: State<'_, WorkspaceHub>, key: String, hidden: bool) -> Result<Vec<String>, AppError> {
-    Ok(home::set_navigation(&hub.pool(LIBRARY_SLUG)?, &key, hidden).await?)
+pub async fn set_pm_navigation(hub: State<'_, Hub>, key: String, hidden: bool) -> Result<Vec<String>, AppError> {
+    Ok(home::set_navigation(&hub.pool()?, &key, hidden).await?)
 }
 
 /// Opened now: first in Recents.
 #[tauri::command]
 #[specta::specta]
-pub async fn visit_pm(hub: State<'_, WorkspaceHub>, kind: RecentKind, id: String) -> Result<(), AppError> {
-    Ok(home::visit(&hub.pool(LIBRARY_SLUG)?, kind, &id).await?)
+pub async fn visit_pm(hub: State<'_, Hub>, kind: RecentKind, id: String) -> Result<(), AppError> {
+    Ok(home::visit(&hub.pool()?, kind, &id).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_pm_recents(hub: State<'_, WorkspaceHub>, kind: Option<RecentKind>) -> Result<Vec<PmRecent>, AppError> {
-    Ok(home::recents(&hub.pool(LIBRARY_SLUG)?, kind, 20).await?)
+pub async fn list_pm_recents(hub: State<'_, Hub>, kind: Option<RecentKind>) -> Result<Vec<PmRecent>, AppError> {
+    Ok(home::recents(&hub.pool()?, kind, 20).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_archives(hub: State<'_, WorkspaceHub>) -> Result<PmArchives, AppError> {
-    Ok(home::archives(&hub.pool(LIBRARY_SLUG)?).await?)
+pub async fn pm_archives(hub: State<'_, Hub>) -> Result<PmArchives, AppError> {
+    Ok(home::archives(&hub.pool()?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_my_activity(hub: State<'_, WorkspaceHub>) -> Result<Vec<MyActivity>, AppError> {
-    Ok(home::my_activity(&hub.pool(LIBRARY_SLUG)?, 20).await?)
+pub async fn pm_my_activity(hub: State<'_, Hub>) -> Result<Vec<MyActivity>, AppError> {
+    Ok(home::my_activity(&hub.pool()?, 20).await?)
 }
 
 /// ⌘K: projects, cycles, modules and pages by name.
 #[tauri::command]
 #[specta::specta]
-pub async fn search_pm(hub: State<'_, WorkspaceHub>, query: String) -> Result<Vec<PmHit>, AppError> {
-    Ok(home::search(&hub.pool(LIBRARY_SLUG)?, &query).await?)
+pub async fn search_pm(hub: State<'_, Hub>, query: String) -> Result<Vec<PmHit>, AppError> {
+    Ok(home::search(&hub.pool()?, &query).await?)
 }
 
 // ── 0.11.10 (D-083): analytics, exports, the CSV importer ──
@@ -917,39 +917,39 @@ fn day(text: &str) -> Result<chrono::NaiveDate, AppError> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_overview(hub: State<'_, WorkspaceHub>, project_id: Option<String>) -> Result<PmOverview, AppError> {
-    Ok(analytics::overview(&hub.pool(LIBRARY_SLUG)?, project_id.as_deref().filter(|p| !p.is_empty()), cycles::today()).await?)
+pub async fn pm_overview(hub: State<'_, Hub>, project_id: Option<String>) -> Result<PmOverview, AppError> {
+    Ok(analytics::overview(&hub.pool()?, project_id.as_deref().filter(|p| !p.is_empty()), cycles::today()).await?)
 }
 
 /// Each day from `from` to `to`: the work items made and resolved.
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_created_vs_resolved(hub: State<'_, WorkspaceHub>, project_id: Option<String>, from: String, to: String) -> Result<Vec<DayCount>, AppError> {
-    Ok(analytics::created_vs_resolved(&hub.pool(LIBRARY_SLUG)?, project_id.as_deref().filter(|p| !p.is_empty()), day(&from)?, day(&to)?).await?)
+pub async fn pm_created_vs_resolved(hub: State<'_, Hub>, project_id: Option<String>, from: String, to: String) -> Result<Vec<DayCount>, AppError> {
+    Ok(analytics::created_vs_resolved(&hub.pool()?, project_id.as_deref().filter(|p| !p.is_empty()), day(&from)?, day(&to)?).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn pm_insights(hub: State<'_, WorkspaceHub>, project_id: Option<String>, axis: String) -> Result<Vec<Share>, AppError> {
-    Ok(analytics::insights(&hub.pool(LIBRARY_SLUG)?, project_id.as_deref().filter(|p| !p.is_empty()), &axis).await?)
+pub async fn pm_insights(hub: State<'_, Hub>, project_id: Option<String>, axis: String) -> Result<Vec<Share>, AppError> {
+    Ok(analytics::insights(&hub.pool()?, project_id.as_deref().filter(|p| !p.is_empty()), &axis).await?)
 }
 
 /// Work items as the rules keep them, into the file the save dialog named.
 #[tauri::command]
 #[specta::specta]
-pub async fn export_pm_items(hub: State<'_, WorkspaceHub>, project_id: Option<String>, rules: Vec<PmRule>, format: ExportFormat, path: String, label: String) -> Result<PmExportReport, AppError> {
-    Ok(transfer::export_query(&hub, LIBRARY_SLUG, project_id.as_deref().filter(|p| !p.is_empty()), &rules, format, Path::new(&path), &label).await?)
+pub async fn export_pm_items(hub: State<'_, Hub>, project_id: Option<String>, rules: Vec<PmRule>, format: ExportFormat, path: String, label: String) -> Result<PmExportReport, AppError> {
+    Ok(transfer::export_query(&hub, project_id.as_deref().filter(|p| !p.is_empty()), &rules, format, Path::new(&path), &label).await?)
 }
 
 /// What a Plane CSV holds, before it comes into a project.
 #[tauri::command]
 #[specta::specta]
-pub async fn preview_pm_import(hub: State<'_, WorkspaceHub>, project_id: String, path: String) -> Result<PmImportPreview, AppError> {
-    Ok(transfer::preview(&hub.pool(LIBRARY_SLUG)?, &project_id, Path::new(&path)).await?)
+pub async fn preview_pm_import(hub: State<'_, Hub>, project_id: String, path: String) -> Result<PmImportPreview, AppError> {
+    Ok(transfer::preview(&hub.pool()?, &project_id, Path::new(&path)).await?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn import_pm_items(hub: State<'_, WorkspaceHub>, project_id: String, path: String) -> Result<PmImportSummary, AppError> {
-    Ok(transfer::import(&hub.pool(LIBRARY_SLUG)?, &project_id, Path::new(&path), ME).await?)
+pub async fn import_pm_items(hub: State<'_, Hub>, project_id: String, path: String) -> Result<PmImportSummary, AppError> {
+    Ok(transfer::import(&hub.pool()?, &project_id, Path::new(&path), ME).await?)
 }

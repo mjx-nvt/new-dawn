@@ -356,7 +356,7 @@ pub async fn chart_data(pool: &SqlitePool, object: &ObjectDef, config: &ChartCon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::kernel::records::query::Actor;
     use serde_json::json;
 
@@ -367,9 +367,9 @@ mod tests {
     fn charts_group_sum_count_and_sort() {
         let root = std::env::temp_dir().join(format!("newdawn-charts-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = super::super::object(&pool, "company").await.unwrap();
             let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();

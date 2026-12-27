@@ -11,15 +11,15 @@ const FOLD_AT = 8;
  *  cycles, modules, pages and projects pinned with ★, in folders. ✎ enters the customise mode:
  *  folder, ▲ ▼ to reorder, × to unpin, folder names; Save or Cancel. Nothing of it shows in the
  *  icon rail. */
-export default function Favorites({ slug, iconsOnly }: { slug: string | undefined; iconsOnly: boolean }) {
-  const favorites = useFavorites(slug);
+export default function Favorites({ iconsOnly }: { iconsOnly: boolean }) {
+  const favorites = useFavorites();
   const [editing, setEditing] = useState(false);
-  if (iconsOnly || !slug) return null;
+  if (iconsOnly) return null;
   const folders = favorites.data?.folders ?? [];
   const pins = favorites.data?.items ?? [];
   const byFolder = (folderId: string | null) => pins.filter((p) => (p.folder_id ?? null) === folderId);
 
-  if (editing) return <FavoritesEditor slug={slug} folders={folders} pins={pins} onDone={() => setEditing(false)} />;
+  if (editing) return <FavoritesEditor folders={folders} pins={pins} onDone={() => setEditing(false)} />;
   return (
     <details className={`${styles.section} ${nav.favorites}`} open={pins.length <= FOLD_AT}>
       <summary className={nav.head}>
@@ -59,7 +59,7 @@ function FavoriteLink({ favorite: p }: { favorite: Favorite }) {
       </Link>
     );
   }
-  // A Projects view (D-077): the workspace's views page, or its project's Work items.
+  // A Projects view (D-077): all views page, or its project's Work items.
   if (p.object === "pm-views" && p.view_id) {
     return p.record_id ? (
       <Link to="/projects/$projectId" params={{ projectId: p.record_id }} search={{ tab: "items", view: p.view_id }} className={styles.item} activeProps={{ className: styles.active }} activeOptions={{ includeSearch: true }} title={`${p.label} · Views`}>
@@ -88,11 +88,11 @@ function FavoriteLink({ favorite: p }: { favorite: Favorite }) {
 
 /** The customise mode: a working copy of the pins (folder, order), saved at once; folders made
  *  and deleted as you go. */
-function FavoritesEditor({ slug, folders, pins, onDone }: { slug: string; folders: { id: string; name: string }[]; pins: Favorite[]; onDone: () => void }) {
-  const moveFavorite = useMoveFavorite(slug);
-  const removeFavorite = useRemoveFavorite(slug);
-  const createFolder = useCreateFavoriteFolder(slug);
-  const deleteFolder = useDeleteFavoriteFolder(slug);
+function FavoritesEditor({ folders, pins, onDone }: { folders: { id: string; name: string }[]; pins: Favorite[]; onDone: () => void }) {
+  const moveFavorite = useMoveFavorite();
+  const removeFavorite = useRemoveFavorite();
+  const createFolder = useCreateFavoriteFolder();
+  const deleteFolder = useDeleteFavoriteFolder();
   const [favs, setFavs] = useState(pins);
   const [newFolder, setNewFolder] = useState("");
   const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => {

@@ -8,10 +8,10 @@ import { WidgetBody, WidgetCard, type WidgetContext } from "./widgets";
 /** A dashboard's page (D-067): the tabs and widgets of its own layout in view mode, or the
  *  layout editor with the dashboard palette while editing. */
 export default function DashboardBody({ ctx, editing, onEditDone }: { ctx: WidgetContext; editing: boolean; onEditDone: () => void }) {
-  const { slug, record } = ctx;
+  const { record } = ctx;
   const id = recordId(record);
-  const layout = useDashboardLayout(slug, id);
-  const save = useSaveDashboardLayout(slug, id);
+  const layout = useDashboardLayout(id);
+  const save = useSaveDashboardLayout(id);
   const [tab, setTab] = useState<string | null>(null);
   if (!layout.data) {
     return (

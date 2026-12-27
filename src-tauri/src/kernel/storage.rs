@@ -14,7 +14,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 
 pub const RETENTION_SETTING: &str = "retention_days";
 pub const DEFAULT_RETENTION_DAYS: u32 = 90;
@@ -167,7 +167,7 @@ async fn set_audio_path(pool: &SqlitePool, meeting_id: &str, path: Option<&str>)
     Ok(())
 }
 
-pub async fn retention_days(hub: &WorkspaceHub) -> Result<u32> {
+pub async fn retention_days(hub: &Hub) -> Result<u32> {
     Ok(hub
         .app_setting(RETENTION_SETTING)
         .await?
@@ -175,7 +175,7 @@ pub async fn retention_days(hub: &WorkspaceHub) -> Result<u32> {
         .unwrap_or(DEFAULT_RETENTION_DAYS))
 }
 
-pub async fn set_retention_days(hub: &WorkspaceHub, days: u32) -> Result<()> {
+pub async fn set_retention_days(hub: &Hub, days: u32) -> Result<()> {
     if ![0, 30, 90, 180, 365].contains(&days) {
         bail!(AppError::invalid(
             "Choose 30, 90, 180 or 365 days, or 0 to keep forever"
@@ -193,16 +193,21 @@ struct Expired {
 
 /// Trashes the recordings of summarised meetings whose summary is older than `days` (the
 /// transcript, summary and minutes stay). Returns how many.
-pub async fn trash_old_recordings(hub: &WorkspaceHub, slug: &str, days: u32) -> Result<u32> {
+pub async fn trash_old_recordings(hub: &Hub, days: u32) -> Result<u32> {
     if days == 0 {
         return Ok(0);
     }
-    let pool = hub.pool(slug)?;
-    // The folder must be reachable (an unplugged drive must not strip the pointers).
-    let folder = PathBuf::from(hub.workspace(slug).await?.folder_path)
-        .join("recordings")
-        .canonicalize()
-        .context("the recordings folder isn't reachable")?;
+    let pool = hub.pool()?;
+    // The folders must be reachable (an unplugged drive must not strip the pointers): the
+    // library's recordings, and those of the old workspace folders the upgrade left in place.
+    let library = PathBuf::from(hub.folder());
+    let folders: Vec<PathBuf> = std::iter::once(library.clone())
+        .chain(crate::kernel::upgrade::legacy_beside(&library))
+        .filter_map(|f| f.join("recordings").canonicalize().ok())
+        .collect();
+    if folders.is_empty() {
+        anyhow::bail!("the recordings folder isn't reachable");
+    }
     let rows: Vec<Expired> = sqlx::query_as(
         "SELECT m.id, m.audio_path FROM meeting m JOIN summary s ON s.meeting_id = m.id \
          WHERE m.status = 'summarised' AND m.audio_path IS NOT NULL \
@@ -215,19 +220,19 @@ pub async fn trash_old_recordings(hub: &WorkspaceHub, slug: &str, days: u32) -> 
     for row in rows {
         let path = PathBuf::from(&row.audio_path);
         // The microphone's and the call's own recordings go too (D-051), whatever state the mix
-        // is in — from the meeting's own folder in this workspace's recordings only.
+        // is in — from the meeting's own folder in a recordings folder only.
         let own = path
             .parent()
             .and_then(|f| f.canonicalize().ok())
-            .filter(|f| f.starts_with(&folder) && *f != folder);
+            .filter(|f| folders.iter().any(|root| f.starts_with(root) && f != root));
         if let Some(own) = own {
             for channel in crate::modules::meetings::channel_paths(&own) {
                 crate::modules::meetings::review::to_trash(channel).await?;
             }
         }
         match path.canonicalize() {
-            // Only files that really live in this workspace's recordings folder.
-            Ok(real) if real.starts_with(&folder) && real.is_file() => {
+            // Only files that really live in a recordings folder.
+            Ok(real) if folders.iter().any(|root| real.starts_with(root)) && real.is_file() => {
                 crate::modules::meetings::review::to_trash(real).await?;
             }
             Ok(_) => {
@@ -247,8 +252,8 @@ pub async fn trash_old_recordings(hub: &WorkspaceHub, slug: &str, days: u32) -> 
 
 /// Compresses every original recording of meetings that aren't being worked on. Returns how
 /// many were compressed.
-pub async fn compress_all(hub: &WorkspaceHub, slug: &str) -> Result<u32> {
-    let pool = hub.pool(slug)?;
+pub async fn compress_all(hub: &Hub) -> Result<u32> {
+    let pool = hub.pool()?;
     let rows: Vec<Expired> = sqlx::query_as(
         "SELECT id, audio_path FROM meeting WHERE audio_path IS NOT NULL \
          AND status IN ('recorded', 'transcribed', 'summarised', 'failed')",
@@ -284,9 +289,7 @@ pub async fn prune_ai_log(pool: &SqlitePool) -> Result<u64> {
 
 /// Sizes are bytes as f64: the bindings export refuses u64.
 #[derive(Debug, Clone, Serialize, Type)]
-pub struct WorkspaceStorage {
-    pub slug: String,
-    pub name: String,
+pub struct LibraryStorage {
     pub recordings_bytes: f64,
     /// Recordings still in their original (uncompressed) form.
     pub originals: u32,
@@ -296,7 +299,7 @@ pub struct WorkspaceStorage {
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct StorageReport {
-    pub workspaces: Vec<WorkspaceStorage>,
+    pub library: LibraryStorage,
     pub models_bytes: f64,
     pub logs_bytes: f64,
     pub retention_days: u32,
@@ -335,58 +338,49 @@ fn count_originals(recordings: &Path) -> u32 {
 }
 
 pub async fn report(app: &AppHandle) -> Result<StorageReport> {
-    let hub = app.state::<WorkspaceHub>();
-    let mut workspaces = Vec::new();
-    for w in hub.list().await?.into_iter().filter(|w| !w.archived) {
-        let folder = PathBuf::from(&w.folder_path);
-        workspaces.push(WorkspaceStorage {
-            slug: w.slug,
-            name: w.name,
-            recordings_bytes: dir_size(&folder.join("recordings")) as f64,
-            originals: count_originals(&folder.join("recordings")),
-            exports_bytes: dir_size(&folder.join("exports")) as f64,
-            database_bytes: ["workspace.db", "workspace.db-wal"]
-                .iter()
-                .map(|f| {
-                    std::fs::metadata(folder.join(f))
-                        .map(|m| m.len())
-                        .unwrap_or(0)
-                })
-                .sum::<u64>() as f64,
-        });
-    }
+    let hub = app.state::<Hub>();
+    // The library's folder and the old workspace folders the upgrade left in place.
+    let library = PathBuf::from(hub.folder());
+    let folders: Vec<PathBuf> = std::iter::once(library.clone())
+        .chain(crate::kernel::upgrade::legacy_beside(&library))
+        .collect();
+    let sum = |sub: &str| folders.iter().map(|f| dir_size(&f.join(sub))).sum::<u64>() as f64;
+    let database = crate::kernel::upgrade::library_db(hub.root());
+    let library = LibraryStorage {
+        recordings_bytes: sum("recordings"),
+        originals: folders.iter().map(|f| count_originals(&f.join("recordings"))).sum(),
+        exports_bytes: sum("exports"),
+        database_bytes: [database.clone(), database.with_extension("db-wal")]
+            .iter()
+            .map(|f| std::fs::metadata(f).map(|m| m.len()).unwrap_or(0))
+            .sum::<u64>() as f64,
+    };
     let logs = std::env::var_os("HOME")
         .map(|h| dir_size(&log_dir(Path::new(&h))))
         .unwrap_or(0);
     Ok(StorageReport {
-        workspaces,
+        library,
         models_bytes: dir_size(&data_dir(app)?.join("models")) as f64,
         logs_bytes: logs as f64,
         retention_days: retention_days(&hub).await?,
     })
 }
 
-/// Retention and log pruning for every open workspace; errors are logged, never fatal.
+/// Retention and log pruning for the library; errors are logged, never fatal.
 async fn housekeeping(app: &AppHandle) {
-    let hub = app.state::<WorkspaceHub>();
+    let hub = app.state::<Hub>();
     let Ok(days) = retention_days(&hub).await else {
         return;
     };
-    let Ok(list) = hub.list().await else { return };
-    for w in list.into_iter().filter(|w| !w.archived) {
-        if let Ok(pool) = hub.pool(&w.slug) {
-            if let Err(err) = prune_ai_log(&pool).await {
-                tracing::warn!("ai_log prune failed for {}: {err:#}", w.slug);
-            }
-        }
-        match trash_old_recordings(&hub, &w.slug, days).await {
-            Ok(n) if n > 0 => tracing::info!(
-                "{n} recording(s) of {} past {days} days moved to the Trash",
-                w.slug
-            ),
-            Ok(_) => {}
-            Err(err) => tracing::warn!("retention failed for {}: {err:#}", w.slug),
-        }
+    if let Ok(pool) = hub.pool()
+        && let Err(err) = prune_ai_log(&pool).await
+    {
+        tracing::warn!("ai_log prune failed: {err:#}");
+    }
+    match trash_old_recordings(&hub, days).await {
+        Ok(n) if n > 0 => tracing::info!("{n} recording(s) past {days} days moved to the Trash"),
+        Ok(_) => {}
+        Err(err) => tracing::warn!("retention failed: {err:#}"),
     }
 }
 

@@ -10,7 +10,7 @@ use sqlx::SqlitePool;
 
 use crate::modules::agents::Agent;
 
-/// Which AI wrote what the owner judged (the same ids as `agents::Agent`, so Workspace → Agents
+/// Which AI wrote what the owner judged (the same ids as `agents::Agent`, so Settings → Agents
 /// counts them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "snake_case")]
@@ -174,15 +174,15 @@ pub async fn numbers(pool: &SqlitePool, agent: Agent) -> Result<Vec<Judged>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn a_task_reworded_then_deleted_counts_once() {
         let root = std::env::temp_dir().join(format!("newdawn-feedback-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             sqlx::query(
                 "INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'm', '2026-10-01')",
             )

@@ -126,15 +126,15 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<Vec<MeetingTypeView>>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn types_have_one_default_and_never_none() {
         let root = std::env::temp_dir().join(format!("newdawn-types-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let pool = hub.pool("").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             sqlx::query("DELETE FROM meeting_type").execute(&pool).await.unwrap();
             let first = list(&pool).await.unwrap();
             assert_eq!((first.len(), first[0].name.as_str(), first[0].is_default), (1, FIRST_TYPE, true));

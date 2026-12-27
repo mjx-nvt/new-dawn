@@ -119,7 +119,7 @@ async fn next(lines: &mut Lines<BufReader<ChildStdout>>) -> Result<Reply> {
 }
 
 /// Who speaks when in the recording at `audio`, one `Voice` per person, in order of first word.
-/// A small voice that sounds like one of `known` (the people the workspace knows — the owner's
+/// A small voice that sounds like one of `known` (the people the library knows — the owner's
 /// recorded voice above all) stays a voice of its own (D-095). Dropping the future stops the
 /// helper.
 pub async fn diarize(

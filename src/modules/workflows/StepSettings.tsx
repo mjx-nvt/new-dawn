@@ -5,7 +5,7 @@ import { useAssistantAgents } from "../../kernel/bridge/assistant";
 import { useOllamaStatus } from "../../kernel/bridge/summary";
 import { CONDITION_OPS, STEP_TYPES, type Branch, type Condition, type Step, type Trigger } from "../../kernel/bridge/workflows";
 import { kindOf, needsValue, OPS, subsOf } from "../crm/views/useViewState";
-import OnOff from "../workspace-settings/OnOff";
+import OnOff from "../settings/OnOff";
 import { runCode, type CodeOutcome } from "./codeWorker";
 import s from "./Workflows.module.css";
 
@@ -102,8 +102,8 @@ export function TemplateInput({ id, value, onChange, variables, placeholder, row
   );
 }
 
-function ObjectSelect({ slug, id, value, onChange, exclude = [] }: { slug: string; id?: string; value: string; onChange: (v: string) => void; exclude?: string[] }) {
-  const objects = useObjects(slug);
+function ObjectSelect({ id, value, onChange, exclude = [] }: { id?: string; value: string; onChange: (v: string) => void; exclude?: string[] }) {
+  const objects = useObjects();
   return (
     <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Pick an object…</option>
@@ -126,8 +126,8 @@ export function writableFields(def: ObjectDef | undefined): FieldMeta[] {
 /** The field values a Create / Update / Upsert step writes: one row a field, typed by the
  *  field — a select for a Select, On/Off for a Boolean, a part each for a composite, text with
  *  variables for the rest (a relation takes a record's id). */
-function FieldsEditor({ slug, object, values, onChange, variables }: { slug: string; object: string; values: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; variables: Variable[] }) {
-  const def = useObject(slug, object || undefined).data;
+function FieldsEditor({ object, values, onChange, variables }: { object: string; values: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; variables: Variable[] }) {
+  const def = useObject(object || undefined).data;
   const fields = writableFields(def);
   const set = (name: string, v: unknown) => onChange({ ...values, [name]: v });
   const remove = (name: string) => {
@@ -196,13 +196,13 @@ interface Target {
 }
 
 /** The records a new task or note is attached to (Twenty's targets). */
-function TargetsEditor({ slug, targets, onChange, variables }: { slug: string; targets: Target[]; onChange: (t: Target[]) => void; variables: Variable[] }) {
+function TargetsEditor({ targets, onChange, variables }: { targets: Target[]; onChange: (t: Target[]) => void; variables: Variable[] }) {
   const edit = (i: number, patch: Partial<Target>) => onChange(targets.map((t, j) => (j === i ? { ...t, ...patch } : t)));
   return (
     <div className={s.stack}>
       {targets.map((t, i) => (
         <div key={i} className={s.inline}>
-          <ObjectSelect slug={slug} value={t.object} exclude={["task", "note", "workflow", "workflowRun", "dashboard"]} onChange={(object) => edit(i, { object })} />
+          <ObjectSelect value={t.object} exclude={["task", "note", "workflow", "workflowRun", "dashboard"]} onChange={(object) => edit(i, { object })} />
           <TemplateInput value={t.id} placeholder="{{trigger.record.id}}" variables={variables} onChange={(id) => edit(i, { id })} />
           <button type="button" className="btn btnGhost btnCompact" aria-label="Remove target" onClick={() => onChange(targets.filter((_, j) => j !== i))}>
             ✕
@@ -285,8 +285,8 @@ function searchRules(filter: unknown): SearchRule[] {
 }
 
 /** A Search step's filter: the view bar's rules on the object's fields, values with variables. */
-function SearchFilterEditor({ slug, object, filter, onChange, variables }: { slug: string; object: string; filter: unknown; onChange: (filter: unknown) => void; variables: Variable[] }) {
-  const def = useObject(slug, object || undefined).data;
+function SearchFilterEditor({ object, filter, onChange, variables }: { object: string; filter: unknown; onChange: (filter: unknown) => void; variables: Variable[] }) {
+  const def = useObject(object || undefined).data;
   const fields = (def?.fields ?? []).filter((f) => f.is_active && f.type !== "POSITION" && f.type !== "ACTOR" && f.type !== "RICH_TEXT" && !(f.type === "RELATION" && f.options.relation?.kind !== "MANY_TO_ONE"));
   const rules = searchRules(filter);
   const emit = (next: SearchRule[]) =>
@@ -358,10 +358,10 @@ function SearchFilterEditor({ slug, object, filter, onChange, variables }: { slu
 }
 
 /** The trigger's settings: what starts a run. */
-export function TriggerSettings({ slug, workflowId, trigger, onChange }: { slug: string; workflowId: string; trigger: Trigger | null; onChange: (t: Trigger | null) => void }) {
+export function TriggerSettings({ workflowId, trigger, onChange }: { workflowId: string; trigger: Trigger | null; onChange: (t: Trigger | null) => void }) {
   const api = useApiStatus().data;
   const t = trigger;
-  const object = useObject(slug, t?.object || undefined).data;
+  const object = useObject(t?.object || undefined).data;
   const set = (patch: Partial<Trigger>) => onChange({ ...(t ?? { type: "" }), ...patch });
   const watched = t?.fields ?? [];
   return (
@@ -392,7 +392,7 @@ export function TriggerSettings({ slug, workflowId, trigger, onChange }: { slug:
       {t?.type === "RECORD" && (
         <>
           <Row label="Object" htmlFor="wf-object">
-            <ObjectSelect slug={slug} id="wf-object" value={t.object ?? ""} onChange={(object) => set({ object, fields: [] })} />
+            <ObjectSelect id="wf-object" value={t.object ?? ""} onChange={(object) => set({ object, fields: [] })} />
           </Row>
           <Row label="When it" htmlFor="wf-event">
             <select id="wf-event" className="input" value={t.event ?? "CREATED"} onChange={(e) => set({ event: e.target.value })}>
@@ -448,7 +448,7 @@ export function TriggerSettings({ slug, workflowId, trigger, onChange }: { slug:
           </Row>
           {t.availability && t.availability !== "GLOBAL" && (
             <Row label="Object" htmlFor="wf-manual-object">
-              <ObjectSelect slug={slug} id="wf-manual-object" value={t.object ?? ""} onChange={(object) => set({ object })} />
+              <ObjectSelect id="wf-manual-object" value={t.object ?? ""} onChange={(object) => set({ object })} />
             </Row>
           )}
         </>
@@ -477,7 +477,7 @@ export function TriggerSettings({ slug, workflowId, trigger, onChange }: { slug:
         <Row label="Address">
           {api?.running ? (
             <>
-              <code className={s.address}>{`${api.address}/webhooks/workflows/${slug}/${workflowId}`}</code>
+              <code className={s.address}>{`${api.address}/webhooks/workflows/library/${workflowId}`}</code>
               <p className="fieldHint">POST a JSON body there from this Mac once the workflow is active: the body is the run's trigger data ({"{{trigger.field}}"}).</p>
             </>
           ) : (
@@ -490,11 +490,11 @@ export function TriggerSettings({ slug, workflowId, trigger, onChange }: { slug:
 }
 
 /** A step's settings, by its type. */
-export function StepSettings({ slug, step, variables, onChange }: { slug: string; step: Step; variables: Variable[]; onChange: (s: Step) => void }) {
+export function StepSettings({ step, variables, onChange }: { step: Step; variables: Variable[]; onChange: (s: Step) => void }) {
   const set = (patch: Record<string, unknown>) => onChange({ ...step, settings: { ...step.settings, ...patch } });
   const st = step.settings;
   const object = str(st.object);
-  const def = useObject(slug, object || undefined).data;
+  const def = useObject(object || undefined).data;
   const fields = st.fields && typeof st.fields === "object" && !Array.isArray(st.fields) ? (st.fields as Record<string, unknown>) : {};
   const targets = Array.isArray(st.targets) ? (st.targets as Target[]) : [];
   const conditions = Array.isArray(st.conditions) ? (st.conditions as Condition[]) : [];
@@ -517,7 +517,6 @@ export function StepSettings({ slug, step, variables, onChange }: { slug: string
       {recordStep && (
         <Row label="Object" htmlFor="wf-step-object">
           <ObjectSelect
-            slug={slug}
             id="wf-step-object"
             value={object}
             onChange={(o) =>
@@ -551,18 +550,18 @@ export function StepSettings({ slug, step, variables, onChange }: { slug: string
       )}
       {(kind === "CREATE_RECORD" || kind === "UPDATE_RECORD" || kind === "UPSERT_RECORD") && (
         <Row label="Fields">
-          <FieldsEditor slug={slug} object={object} values={fields} variables={variables} onChange={(v) => set({ fields: v })} />
+          <FieldsEditor object={object} values={fields} variables={variables} onChange={(v) => set({ fields: v })} />
         </Row>
       )}
       {(kind === "CREATE_RECORD" || kind === "UPSERT_RECORD") && (object === "task" || object === "note") && (
         <Row label="Attached to">
-          <TargetsEditor slug={slug} targets={targets} variables={variables} onChange={(t) => set({ targets: t })} />
+          <TargetsEditor targets={targets} variables={variables} onChange={(t) => set({ targets: t })} />
         </Row>
       )}
       {kind === "SEARCH_RECORDS" && (
         <>
           <Row label="Where">
-            <SearchFilterEditor slug={slug} object={object} filter={st.filter} variables={variables} onChange={(filter) => set({ filter })} />
+            <SearchFilterEditor object={object} filter={st.filter} variables={variables} onChange={(filter) => set({ filter })} />
           </Row>
           <Row label="At most" htmlFor="wf-step-limit">
             <input
@@ -731,7 +730,7 @@ export function StepSettings({ slug, step, variables, onChange }: { slug: string
           </Row>
         </>
       )}
-      {kind === "AI_AGENT" && <AiSettings slug={slug} step={step} set={set} variables={variables} />}
+      {kind === "AI_AGENT" && <AiSettings step={step} set={set} variables={variables} />}
       {kind === "SEND_EMAIL" && (
         <>
           <Row label="To" htmlFor="wf-mail-to">
@@ -758,9 +757,9 @@ export function StepSettings({ slug, step, variables, onChange }: { slug: string
 type Patch = (patch: Record<string, unknown>) => void;
 
 /** The AI step: a prompt with variables on the local model; outputs make it answer in JSON. */
-function AiSettings({ slug, step, set, variables }: { slug: string; step: Step; set: Patch; variables: Variable[] }) {
+function AiSettings({ step, set, variables }: { step: Step; set: Patch; variables: Variable[] }) {
   const ollama = useOllamaStatus();
-  const agents = useAssistantAgents(slug);
+  const agents = useAssistantAgents();
   const st = step.settings;
   const outputs = Array.isArray(st.outputs) ? (st.outputs as { name: string; type: string }[]) : [];
   const edit = (i: number, patch: Partial<{ name: string; type: string }>) => set({ outputs: outputs.map((o, j) => (j === i ? { ...o, ...patch } : o)) });

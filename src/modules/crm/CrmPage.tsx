@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useObject, useObjects, type FieldMeta, type ObjectDef } from "../../kernel/bridge/records";
 import { useCreateView, useSaveView, useUpdateView, useView, useViews, type ViewDef } from "../../kernel/bridge/views";
 import { revealFile, type ExportReport } from "../../kernel/bridge/transfer";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import PeoplePage from "../people/PeoplePage";
 import styles from "./Crm.module.css";
 import ProposalCards from "./ProposalCards";
@@ -25,14 +24,12 @@ const route = getRouteApi("/shell/crm");
 export default function CrmPage() {
   const { tab, view, q: search = "", import: wantImport, export: wantExport } = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const objects = useObjects(slug);
+  const objects = useObjects();
   const shown = (objects.data ?? []).filter((o) => !o.is_system && o.is_active);
   // New Dawn's own tabs beside Twenty's objects: Commitments (D-055), Waiting for you (D-072).
   const own = tab === "commitments" || tab === "waiting";
   const current = own ? undefined : (shown.find((o) => o.name_plural === tab) ?? shown[0]);
-  const object = useObject(slug, current?.name_singular);
+  const object = useObject(current?.name_singular);
   const [deleted, setDeleted] = useState(false);
   // ⌘K → "Deleted records" (D-064).
   useEffect(() => {
@@ -74,27 +71,27 @@ export default function CrmPage() {
         {tab === "commitments" ? (
           <PeoplePage embedded />
         ) : tab === "waiting" ? (
-          slug && <ProposalCards slug={slug} />
-        ) : slug && object.data ? (
-          <ObjectViews key={object.data.meta.id} slug={slug} object={object.data} viewId={view} search={search} deleted={deleted} onPickView={showView} exportNow={!!wantExport} onExportDone={clearFlags} />
+          <ProposalCards />
+        ) : object.data ? (
+          <ObjectViews key={object.data.meta.id} object={object.data} viewId={view} search={search} deleted={deleted} onPickView={showView} exportNow={!!wantExport} onExportDone={clearFlags} />
         ) : (
           <div className={styles.tableWrap}>
             <div className={`${styles.slot} ghostCard`}>{objects.isError || object.isError ? <span className="ghostText">Couldn't be read — {(objects.error ?? object.error)?.message}</span> : null}</div>
           </div>
         )}
       </div>
-      {importing && slug && object.data && <ImportSheet slug={slug} object={object.data} onClose={() => setImporting(false)} />}
+      {importing && object.data && <ImportSheet object={object.data} onClose={() => setImporting(false)} />}
     </div>
   );
 }
 
 /** An object's view bar and table: the saved view, the working copy, and what saves it. */
-function ObjectViews({ slug, object, viewId, search, deleted, onPickView, exportNow, onExportDone }: { slug: string; object: ObjectDef; viewId: string | undefined; search: string; deleted: boolean; onPickView: (id: string) => void; exportNow: boolean; onExportDone: () => void }) {
+function ObjectViews({ object, viewId, search, deleted, onPickView, exportNow, onExportDone }: { object: ObjectDef; viewId: string | undefined; search: string; deleted: boolean; onPickView: (id: string) => void; exportNow: boolean; onExportDone: () => void }) {
   const name = object.meta.name_singular;
-  const views = useViews(slug, name);
+  const views = useViews(name);
   const list = views.data ?? [];
   const chosen = list.find((v) => v.id === viewId) ?? list.find((v) => v.key === "INDEX") ?? list[0];
-  const def = useView(slug, chosen?.id);
+  const def = useView(chosen?.id);
   const [working, setWorking, reset] = useWorking(def.data);
   // ⌘K → Export view (D-065): once the view is here, the save dialog, then the file.
   const [exported, setExported] = useState<ExportReport | null>(null);
@@ -108,13 +105,13 @@ function ObjectViews({ slug, object, viewId, search, deleted, onPickView, export
     if (exportStarted.current || !def.data || !working) return;
     exportStarted.current = true;
     onExportDone();
-    exportCurrentView(slug, object, def.data, working, search)
+    exportCurrentView(object, def.data, working, search)
       .then(setExported)
       .catch((e: Error) => setExportError(e.message));
-  }, [exportNow, def.data, working, slug, object, search, onExportDone]);
-  const saveView = useSaveView(slug, name);
-  const createView = useCreateView(slug, name);
-  const updateView = useUpdateView(slug, name);
+  }, [exportNow, def.data, working, object, search, onExportDone]);
+  const saveView = useSaveView(name);
+  const createView = useCreateView(name);
+  const updateView = useUpdateView(name);
   const [saving, setSaving] = useState<Error | null>(null);
   // The record open in the side panel (the view's "Open records in", D-062).
   const [panel, setPanel] = useState<string | null>(null);
@@ -184,8 +181,8 @@ function ObjectViews({ slug, object, viewId, search, deleted, onPickView, export
 
   return (
     <>
-      {panel && <RecordSidePanel slug={slug} object={object} id={panel} onClose={closePanel} />}
-      <ViewBar slug={slug} object={object} views={list} current={current} working={working} dirty={dirty} onPick={onPickView} onChange={change} onSave={save} onSaveAs={saveAs} onReset={reset} />
+      {panel && <RecordSidePanel object={object} id={panel} onClose={closePanel} />}
+      <ViewBar object={object} views={list} current={current} working={working} dirty={dirty} onPick={onPickView} onChange={change} onSave={save} onSaveAs={saveAs} onReset={reset} />
       {saving && (
         <p className="formError" role="alert">
           {saving.message}
@@ -206,7 +203,7 @@ function ObjectViews({ slug, object, viewId, search, deleted, onPickView, export
       )}
       {current.view.type === "KANBAN" ? (
         kanbanField ? (
-          <KanbanBoard slug={slug} object={object} field={kanbanField} columns={columns} query={query} deleted={deleted} compact={current.view.is_compact} groups={groupsOf(kanbanField, working.groups, working.groupSort)} aggregate={aggregate && aggregate.field ? { field: aggregate.field, op: aggregate.op } : null} onOpen={onOpen} />
+          <KanbanBoard object={object} field={kanbanField} columns={columns} query={query} deleted={deleted} compact={current.view.is_compact} groups={groupsOf(kanbanField, working.groups, working.groupSort)} aggregate={aggregate && aggregate.field ? { field: aggregate.field, op: aggregate.op } : null} onOpen={onOpen} />
         ) : (
           <div className={styles.tableWrap}>
             <div className={`${styles.slot} ghostCard`}>
@@ -216,7 +213,7 @@ function ObjectViews({ slug, object, viewId, search, deleted, onPickView, export
         )
       ) : current.view.type === "CALENDAR" ? (
         calendarField ? (
-          <CalendarView slug={slug} object={object} field={calendarField} query={query} deleted={deleted} onOpen={onOpen} />
+          <CalendarView object={object} field={calendarField} query={query} deleted={deleted} onOpen={onOpen} />
         ) : (
           <div className={styles.tableWrap}>
             <div className={`${styles.slot} ghostCard`}>
@@ -226,7 +223,6 @@ function ObjectViews({ slug, object, viewId, search, deleted, onPickView, export
         )
       ) : (
       <RecordTable
-        slug={slug}
         object={object}
         columns={columns}
         query={query}

@@ -12,20 +12,20 @@ export type PmPageVersion = PmPageVersion_Serialize;
 export type PageInput = PageInput_Deserialize;
 export type PagePatch = PagePatch_Deserialize;
 
-export function usePmPages(slug: string | undefined, projectId: string) {
-  return useQuery({ queryKey: ["pm-pages", slug ?? "", projectId], queryFn: () => unwrap(commands.listPmPages(projectId)), enabled: !!slug && !!projectId });
+export function usePmPages(projectId: string) {
+  return useQuery({ queryKey: ["pm-pages", projectId], queryFn: () => unwrap(commands.listPmPages(projectId)), enabled: !!projectId });
 }
 
 /** A page with its document. */
-export function usePmPage(slug: string | undefined, id: string | undefined) {
-  return useQuery({ queryKey: ["pm-page", slug ?? "", id ?? ""], queryFn: () => unwrap(commands.getPmPage(id ?? "")), enabled: !!slug && !!id });
+export function usePmPage(id: string | undefined) {
+  return useQuery({ queryKey: ["pm-page", id ?? ""], queryFn: () => unwrap(commands.getPmPage(id ?? "")), enabled: !!id });
 }
 
-export function usePmPageVersions(slug: string | undefined, id: string, enabled: boolean) {
-  return useQuery({ queryKey: ["pm-page-versions", slug ?? "", id], queryFn: () => unwrap(commands.listPmPageVersions(id)), enabled: !!slug && !!id && enabled });
+export function usePmPageVersions(id: string, enabled: boolean) {
+  return useQuery({ queryKey: ["pm-page-versions", id], queryFn: () => unwrap(commands.listPmPageVersions(id)), enabled: !!id && enabled });
 }
 
-export function usePageMutations(_slug: string | undefined) {
+export function usePageMutations() {
   const queryClient = useQueryClient();
   // The pages, the page open, its versions and the sidebar's stars.
   const refresh = () => Promise.all(["pm-pages", "pm-page", "pm-page-versions", "favorites"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
@@ -41,7 +41,7 @@ export function usePageMutations(_slug: string | undefined) {
 }
 
 /** Where a page's pictures go: its own folder (as a work item's, D-074). */
-export function pageFiles(_slug: string, pageId: string) {
+export function pageFiles(pageId: string) {
   return {
     add: async (path: string): Promise<Attached | null> => unwrap(commands.addPmPageFile(pageId, path)),
     addBytes: async (name: string, bytes: Uint8Array): Promise<Attached | null> => unwrap(commands.addPmPageFileBytes(pageId, name, Array.from(bytes))),
@@ -49,14 +49,14 @@ export function pageFiles(_slug: string, pageId: string) {
 }
 
 /** Work items as `@` mentions in a page: the key and title. */
-export async function searchItemMentions(_slug: string, query: string): Promise<Hit[]> {
+export async function searchItemMentions(query: string): Promise<Hit[]> {
   const refs = await unwrap(commands.searchPmItems(query, null, null));
   return refs.slice(0, 8).map((r) => ({ object: "pm-item", object_plural: "pm-items", record_id: r.id, label: `${r.key} ${r.name}` }));
 }
 
 /** The save dialog, then the page as Markdown; null when cancelled. In the dev app a preset path
  *  (`__newdawnDevSave`) stands in for the dialog. */
-export async function exportPageMarkdown(_slug: string, id: string, name: string): Promise<string | null> {
+export async function exportPageMarkdown(id: string, name: string): Promise<string | null> {
   const file = (name || "Untitled").replace(/[/:]/g, "-");
   const path = devPath("__newdawnDevSave") ?? (await save({ defaultPath: `${file}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] }));
   if (!path) return null;

@@ -19,7 +19,7 @@ import ProjectPage from "./modules/projects/ProjectPage";
 import Drafts from "./modules/projects/items/Drafts";
 import ItemPage from "./modules/projects/items/ItemPage";
 import InboxPage from "./modules/projects/InboxPage";
-import WorkspaceViews from "./modules/projects/WorkspaceViews";
+import AllViews from "./modules/projects/AllViews";
 import ActiveCycles from "./modules/projects/ActiveCycles";
 import AnalyticsPage from "./modules/projects/AnalyticsPage";
 import ArchivesPage from "./modules/projects/ArchivesPage";
@@ -29,9 +29,9 @@ import CrmPage from "./modules/crm/CrmPage";
 import RecordPage from "./modules/crm/record/RecordPage";
 import EmailPage from "./modules/email/EmailPage";
 import TodayPage from "./modules/today/TodayPage";
-import WorkspacePage, { WORKSPACE_TABS, type WorkspaceTab } from "./modules/workspace/WorkspacePage";
+import ModuleSettingsPage, { MODULE_SETTINGS_TABS, type ModuleSettingsTab } from "./modules/module-settings/ModuleSettingsPage";
 import ShellMockup from "./modules/dev/ShellMockup";
-import SettingsPage, { SETTINGS_TABS } from "./modules/workspace-settings/SettingsPage";
+import SettingsPage, { SETTINGS_TABS } from "./modules/settings/SettingsPage";
 
 // Code-based route tree (D-010). Each route names its toolbar title in staticData.
 const rootRoute = createRootRoute({ component: Outlet });
@@ -52,7 +52,7 @@ const indexRoute = createRoute({
   },
 });
 
-// What needs you today, across every open workspace (D-057).
+// What needs you today, in the library (D-057).
 const todayRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/today",
@@ -175,7 +175,7 @@ const itemRoute = createRoute({
   staticData: { title: "Work item", breadcrumb: "Projects" , rail: "projects" },
 });
 
-// Drafts of work items, across the workspace's projects (D-074).
+// Drafts of work items, across all projects (D-074).
 const draftsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/projects/drafts",
@@ -187,8 +187,8 @@ const draftsRoute = createRoute({
   staticData: { title: "Drafts", breadcrumb: "Projects" , rail: "projects" },
 });
 
-// The workspace's views (D-077): which one, its filters as changed, the peek.
-const workspaceViewsRoute = createRoute({
+// The views across projects (D-077): which one, its filters as changed, the peek.
+const allViewsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/projects/views",
   validateSearch: (search: Record<string, unknown>): { view?: string; f?: string; peek?: string; mode?: string; activity?: string } => {
@@ -197,7 +197,7 @@ const workspaceViewsRoute = createRoute({
   },
   component: () => (
     <ModuleGate module="projects">
-      <WorkspaceViews />
+      <AllViews />
     </ModuleGate>
   ),
   staticData: { title: "Views", breadcrumb: "Projects" , rail: "projects" },
@@ -358,15 +358,15 @@ const emailRoute = createRoute({
   staticData: { title: "Email" },
 });
 
-const workspaceRoute = createRoute({
+const moduleSettingsRoute = createRoute({
   getParentRoute: () => shellRoute,
-  path: "/workspace",
-  validateSearch: (search: Record<string, unknown>): { tab: WorkspaceTab; object?: string } => ({
-    tab: WORKSPACE_TABS.find((t) => t.id === search.tab)?.id ?? "crm",
+  path: "/module-settings",
+  validateSearch: (search: Record<string, unknown>): { tab: ModuleSettingsTab; object?: string } => ({
+    tab: MODULE_SETTINGS_TABS.find((t) => t.id === search.tab)?.id ?? "crm",
     // The CRM tab's data model: the object open (D-060, 0.10.5).
     ...(typeof search.object === "string" && search.object ? { object: search.object } : {}),
   }),
-  component: WorkspacePage,
+  component: ModuleSettingsPage,
   staticData: { title: "Module settings" },
 });
 
@@ -407,7 +407,7 @@ const settingsRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     shellRoute.addChildren([indexRoute, todayRoute, meetingsRoute, meetingRoute, liveRoute, tasksRoute,
-      brandsRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, workspaceViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, workspaceRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
+      brandsRoute, projectsRoute, projectRoute, itemRoute, draftsRoute, allViewsRoute, activeCyclesRoute, pmHomeRoute, yourWorkRoute, archivesRoute, analyticsRoute, inboxRoute, inboxRedirect, peopleRoute, recordRoute, peopleRedirect, personRedirect, emailRoute, moduleSettingsRoute, ...(import.meta.env.DEV ? [devShellRoute] : [])]),
     welcomeRoute,
     upgradeRoute,
     settingsRoute,

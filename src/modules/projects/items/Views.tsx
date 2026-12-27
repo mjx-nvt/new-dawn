@@ -12,8 +12,8 @@ import styles from "./Items.module.css";
 /** One view's row: its name (opens it), description, layout and filters; ★ for the sidebar's
  *  Favorites; Lock; ⋯ Duplicate, Delete. `open` says where it opens; `readOnly` (an archived
  *  project's) keeps it as it is; `onDeleted` follows a delete. */
-export function ViewRow({ slug, view: v, open, readOnly = false, onDeleted }: { slug: string; view: PmView; open: ReactNode; readOnly?: boolean; onDeleted?: () => void }) {
-  const m = useViewMutations(slug);
+export function ViewRow({ view: v, open, readOnly = false, onDeleted }: { view: PmView; open: ReactNode; readOnly?: boolean; onDeleted?: () => void }) {
+  const m = useViewMutations();
   const [renaming, setRenaming] = useState(false);
   const busy = readOnly || m.update.isPending || m.duplicate.isPending || m.remove.isPending || m.favorite.isPending;
   return (
@@ -78,8 +78,8 @@ export function ViewRow({ slug, view: v, open, readOnly = false, onDeleted }: { 
 
 /** A project's Views tab (D-077, Plane's): its saved views — each opens in Work items with its
  *  filters, layout and display; New view saves the plain list's, to change from there. */
-export default function Views({ slug, project }: { slug: string; project: PmProject }) {
-  const views = usePmViews(slug, project.id);
+export default function Views({ project }: { project: PmProject }) {
+  const views = usePmViews(project.id);
   const [making, setMaking] = useState(false);
   const list = views.data ?? [];
   return (
@@ -99,7 +99,6 @@ export default function Views({ slug, project }: { slug: string; project: PmProj
         {list.map((v) => (
           <ViewRow
             key={v.id}
-            slug={slug}
             view={v}
             readOnly={!!project.archived_at}
             open={
@@ -116,7 +115,7 @@ export default function Views({ slug, project }: { slug: string; project: PmProj
             </div>
           ))}
       </div>
-      {making && <ViewSheet slug={slug} projectId={project.id} rules={[]} display={DEFAULT_DISPLAY} onClose={() => setMaking(false)} onSaved={() => setMaking(false)} />}
+      {making && <ViewSheet projectId={project.id} rules={[]} display={DEFAULT_DISPLAY} onClose={() => setMaking(false)} onSaved={() => setMaking(false)} />}
     </section>
   );
 }

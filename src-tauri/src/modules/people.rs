@@ -1,4 +1,4 @@
-//! People memory (D-028): the correct name, job title and organisation of people this workspace
+//! People memory (D-028): the correct name, job title and organisation of people the library
 //! meets, and the other spellings the transcript or the model produced. Every summary is given
 //! the list and corrected with it; saving the attendees of a meeting teaches it.
 
@@ -406,7 +406,7 @@ pub async fn merge(pool: &SqlitePool, keep: &str, other: &str) -> Result<Person>
 }
 
 /// People's and Companies' Tags (D-097): a person's are the tags of the meetings they are in and
-/// of the workspace they came from, a company's its people's; archived (merged) tags drop out. The
+/// of the library they came from, a company's its people's; archived (merged) tags drop out. The
 /// CRM field's options are the tags, so the cells read their names. Run whenever these change, and
 /// at every open.
 pub async fn refresh_tags(pool: &SqlitePool) -> Result<()> {
@@ -452,7 +452,7 @@ pub async fn refresh_tags(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// The memory with the app's owner first (their name, their title here and the workspace):
+/// The memory with the app's owner first (their name, their title here and the library):
 /// Whisper and the naming check get their spelling, so the owner is never flagged as unknown.
 pub fn with_owner(mut people: Vec<Person>, owner: Option<&Owner>) -> Vec<Person> {
     if let Some(o) = owner {
@@ -739,7 +739,7 @@ pub async fn remember(pool: &SqlitePool, attendees: &[AttendeeEdit]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::meetings::summarise::ActionItem;
 
     #[test]
@@ -822,9 +822,9 @@ mod tests {
         use crate::modules::tags::{self, TagInput};
         let root = std::env::temp_dir().join(format!("newdawn-people-tags-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let pool = hub.pool("").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let input = |name: &str| TagInput { name: name.into(), color: String::new(), brand_id: None, meeting_type_id: None };
             let vifc = tags::create(&pool, input("VIFC")).await.unwrap();
             let smifc = tags::create(&pool, input("SMIFC")).await.unwrap();
@@ -876,9 +876,9 @@ mod tests {
     fn remembers_and_corrects() {
         let root = std::env::temp_dir().join(format!("newdawn-people-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let edit = |name: &str, heard: Option<&str>, title: &str| AttendeeEdit {
                 name: name.into(),
                 title: title.into(),

@@ -12,8 +12,8 @@ import styles from "./Items.module.css";
  *  move one; Escape or leaving the window drops a drag. The items without dates, or too far from
  *  today, are listed below — their peek sets the dates by keyboard. */
 
-export default function Timeline({ slug, project, items, onPeek, zoom, onZoom }: LayoutProps & { zoom: Zoom; onZoom: (zoom: Zoom) => void }) {
-  const update = useUpdatePmItem(slug);
+export default function Timeline({ project, items, onPeek, zoom, onZoom }: LayoutProps & { zoom: Zoom; onZoom: (zoom: Zoom) => void }) {
+  const update = useUpdatePmItem();
   const rows: (GanttRow & { item: PmItem })[] = items.map((i) => ({
     id: i.id,
     start: i.start_date,

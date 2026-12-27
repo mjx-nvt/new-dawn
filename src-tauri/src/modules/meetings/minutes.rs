@@ -12,7 +12,7 @@ use sqlx::SqlitePool;
 
 use crate::error::AppError;
 use crate::kernel::export::pdf;
-use crate::kernel::hub::{LIBRARY_SLUG, WorkspaceHub};
+use crate::kernel::hub::Hub;
 use crate::kernel::upgrade::library_dir;
 
 #[derive(Debug, Clone, Serialize, Type, sqlx::FromRow)]
@@ -49,8 +49,8 @@ async fn get(pool: &SqlitePool, id: &str) -> Result<MinutesExport> {
 
 /// The minutes as a PDF: `html` is the print page the window made from the canvas (its sheets);
 /// saved as "<yyyy-mm-dd> <title>.pdf" (or `file_name`), never over an existing file.
-pub async fn export_pdf(hub: &WorkspaceHub, meeting_id: &str, html: &str, file_name: Option<&str>) -> Result<MinutesExport> {
-    let pool = hub.pool(LIBRARY_SLUG)?;
+pub async fn export_pdf(hub: &Hub, meeting_id: &str, html: &str, file_name: Option<&str>) -> Result<MinutesExport> {
+    let pool = hub.pool()?;
     let meeting = super::get(&pool, meeting_id).await?;
     let day = DateTime::parse_from_rfc3339(&meeting.held_on)
         .with_context(|| format!("reading the meeting time {}", meeting.held_on))?
@@ -86,8 +86,8 @@ pub async fn export_pdf(hub: &WorkspaceHub, meeting_id: &str, html: &str, file_n
 }
 
 /// The newest PDF of a meeting's minutes, if it's newer than the minutes' last change.
-pub async fn fresh_pdf(hub: &WorkspaceHub, meeting_id: &str) -> Result<Option<PathBuf>> {
-    let pool = hub.pool(LIBRARY_SLUG)?;
+pub async fn fresh_pdf(hub: &Hub, meeting_id: &str) -> Result<Option<PathBuf>> {
+    let pool = hub.pool()?;
     let newest: Option<(String,)> = sqlx::query_as(
         "SELECT e.id FROM document_export e WHERE e.meeting_id = ?1 AND e.pdf_path IS NOT NULL \
          AND e.created_at >= coalesce((SELECT updated_at FROM minutes WHERE meeting_id = ?1), '') \
@@ -111,8 +111,8 @@ pub enum MinutesFile {
 
 /// Where an export's file is: it must still exist and be a .docx/.pdf inside the library's
 /// exports folder or an old workspace's (a stored path is never trusted to point anywhere else).
-async fn file_path(hub: &WorkspaceHub, export_id: &str, file: MinutesFile) -> Result<PathBuf> {
-    let export = get(&hub.pool(LIBRARY_SLUG)?, export_id).await?;
+async fn file_path(hub: &Hub, export_id: &str, file: MinutesFile) -> Result<PathBuf> {
+    let export = get(&hub.pool()?, export_id).await?;
     let (stored, extension) = match file {
         MinutesFile::Docx => (export.docx_path, "docx"),
         MinutesFile::Pdf => (export.pdf_path, "pdf"),
@@ -130,7 +130,7 @@ async fn file_path(hub: &WorkspaceHub, export_id: &str, file: MinutesFile) -> Re
 }
 
 /// Moves an export's files to the Trash and removes it from the list.
-pub async fn delete_export(hub: &WorkspaceHub, export_id: &str) -> Result<()> {
+pub async fn delete_export(hub: &Hub, export_id: &str) -> Result<()> {
     for file in [MinutesFile::Docx, MinutesFile::Pdf] {
         // Files already gone (or never made) are fine; only existing exports-folder files move.
         if let Ok(path) = file_path(hub, export_id, file).await {
@@ -139,7 +139,7 @@ pub async fn delete_export(hub: &WorkspaceHub, export_id: &str) -> Result<()> {
     }
     let done = sqlx::query("DELETE FROM document_export WHERE id = ?")
         .bind(export_id)
-        .execute(&hub.pool(LIBRARY_SLUG)?)
+        .execute(&hub.pool()?)
         .await?;
     if done.rows_affected() == 0 {
         bail!(AppError::not_found(format!("No export '{export_id}'")));
@@ -148,7 +148,7 @@ pub async fn delete_export(hub: &WorkspaceHub, export_id: &str) -> Result<()> {
 }
 
 /// Opens an export's file in its default app, or shows it in Finder.
-pub async fn open_file(hub: &WorkspaceHub, export_id: &str, file: MinutesFile, reveal: bool) -> Result<()> {
+pub async fn open_file(hub: &Hub, export_id: &str, file: MinutesFile, reveal: bool) -> Result<()> {
     let path = file_path(hub, export_id, file).await?;
     if reveal {
         tauri_plugin_opener::reveal_item_in_dir(path)?;
@@ -218,9 +218,9 @@ mod tests {
     fn numbers_meetings_within_the_local_day() {
         let root = std::env::temp_dir().join(format!("newdawn-min-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("Test", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             // 23 Oct 23:30, 24 Oct 08:00 and 24 Oct 14:00 in Vietnam (UTC+7).
             for (id, at) in [
                 ("a", "2026-10-23T16:30:00.000Z"),

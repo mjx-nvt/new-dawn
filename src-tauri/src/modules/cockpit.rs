@@ -1,7 +1,6 @@
-//! The Cockpit (D-057): what needs the owner today, across every open workspace — tasks due,
-//! projects whose milestone is near, commitments to follow up, this week's meetings and the
-//! proposals waiting. Each workspace is read from its own pool through the hub; nothing is
-//! stored and nothing is asked of a model.
+//! The Cockpit (D-057): what needs the owner today — tasks due, projects whose milestone is near,
+//! commitments to follow up, this week's meetings and the proposals waiting. Read from the
+//! library through the hub; nothing is stored and nothing is asked of a model.
 
 use anyhow::Result;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
@@ -10,7 +9,7 @@ use specta::Type;
 use sqlx::SqlitePool;
 
 use crate::kernel::formats::{self, WeekStart};
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::records;
 use crate::modules::crm::{self, Commitment};
 use crate::modules::meetings::MeetingStatus;
@@ -19,7 +18,7 @@ use crate::modules::tasks::{self, TaskView};
 
 /// A project shows when its next milestone is due within this many days, or is overdue.
 const WATCH_DAYS: i64 = 7;
-/// Commitments shown per workspace; the rest are counted.
+/// Commitments shown; the rest are counted.
 const COMMITMENTS: usize = 8;
 /// An opportunity shows when it is to close within this many days, or its date passed within
 /// the last STALE_DAYS (older ones are left to the CRM: a pipeline without a Lost stage keeps
@@ -28,21 +27,11 @@ const CLOSE_DAYS: i64 = 30;
 const STALE_DAYS: i64 = 90;
 const OPPORTUNITIES: i64 = 20;
 
+/// What needs the owner today.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct Today {
     /// The day on this Mac, YYYY-MM-DD.
     pub day: String,
-    /// The current workspace first, then the others.
-    pub workspaces: Vec<Day>,
-    /// Workspaces that couldn't be read (not open, or an error), by name.
-    pub unread: Vec<String>,
-}
-
-/// One workspace's part of the day.
-#[derive(Debug, Clone, Serialize, Type)]
-pub struct Day {
-    pub slug: String,
-    pub name: String,
     /// Open tasks due today or earlier, as Tasks lists them under Today.
     pub tasks: Vec<TaskView>,
     /// Active projects whose next milestone is due within a week or overdue, soonest first.
@@ -99,38 +88,15 @@ pub struct Waiting {
     pub crm: u32,
 }
 
-pub async fn today(hub: &WorkspaceHub) -> Result<Today> {
+pub async fn today(hub: &Hub) -> Result<Today> {
     let day = Local::now().date_naive();
     let start = formats::get(hub).await.map(|f| f.week_start).unwrap_or_default();
-    let current = hub.current_workspace().await?.map(|w| w.slug);
     // The Inbox's count as its sidebar shows it: the kinds the owner muted left out (D-075).
     let muted = crate::modules::pm::prefs(hub).await.map(|p| p.muted).unwrap_or_default();
-    let (mut workspaces, mut unread) = (Vec::new(), Vec::new());
-    // Each active workspace from its own pool in the hub. One that can't be read (it failed to
-    // open at launch, or a query failed) is named; the others still show.
-    for w in hub.list().await?.into_iter().filter(|w| !w.archived) {
-        let day = match hub.pool(&w.slug) {
-            Ok(pool) => read(&pool, day, start, &muted, w.slug.clone(), w.name.clone()).await,
-            Err(err) => Err(err),
-        };
-        match day {
-            Ok(d) => workspaces.push(d),
-            Err(err) => {
-                tracing::warn!("the cockpit couldn't read {}: {err:#}", w.slug);
-                unread.push(w.name);
-            }
-        }
-    }
-    // The current workspace first; the others keep the registry's order.
-    workspaces.sort_by_key(|d| Some(&d.slug) != current.as_ref());
-    Ok(Today {
-        day: day.to_string(),
-        workspaces,
-        unread,
-    })
+    read(&hub.pool()?, day, start, &muted).await
 }
 
-async fn read(pool: &SqlitePool, day: NaiveDate, start: WeekStart, muted: &[crate::modules::pm::inbox::NoticeKind], slug: String, name: String) -> Result<Day> {
+async fn read(pool: &SqlitePool, day: NaiveDate, start: WeekStart, muted: &[crate::modules::pm::inbox::NoticeKind]) -> Result<Today> {
     let tasks = tasks::list(pool).await?.today;
     let soon = (day + Duration::days(WATCH_DAYS)).to_string();
     let mut projects: Vec<Project> = projects::list(pool)
@@ -199,9 +165,8 @@ async fn read(pool: &SqlitePool, day: NaiveDate, start: WeekStart, muted: &[crat
         waiting.crm = 0;
         opportunities.clear();
     }
-    Ok(Day {
-        slug,
-        name,
+    Ok(Today {
+        day: today,
         tasks,
         projects,
         commitments,
@@ -244,9 +209,9 @@ mod tests {
     fn a_day_reads_what_needs_the_owner() {
         let root = std::env::temp_dir().join(format!("newdawn-cockpit-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let day = Local::now().date_naive();
             let at = |d: NaiveDate| format!("{d}");
             for (title, due) in [
@@ -320,12 +285,7 @@ mod tests {
                     .await
                     .unwrap();
             }
-            // One library: one day to read.
-            let today = today(&hub).await.unwrap();
-            let slugs: Vec<&str> = today.workspaces.iter().map(|d| d.slug.as_str()).collect();
-            assert_eq!(slugs, [crate::kernel::hub::LIBRARY_SLUG]);
-            assert!(today.unread.is_empty());
-            let d = &today.workspaces[0];
+            let d = &today(&hub).await.unwrap();
             let titles: Vec<&str> = d.tasks.iter().map(|t| t.title.as_str()).collect();
             assert_eq!(titles.len(), 2, "due today or earlier: {titles:?}");
             let names: Vec<&str> = d.projects.iter().map(|p| p.name.as_str()).collect();

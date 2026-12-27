@@ -384,7 +384,7 @@ pub struct TimelineEvent {
     pub name: String,
     /// For an update: `{ "diff": { "<field>": { "before", "after", "label", "type" } } }`.
     pub properties: Json,
-    /// Who: the workspace member's name, else "New Dawn" (an agent, an import, the carry-over).
+    /// Who: the library member's name, else "New Dawn" (an agent, an import, the carry-over).
     pub actor: String,
 }
 
@@ -443,7 +443,7 @@ pub async fn neighbours(pool: &SqlitePool, object: &ObjectDef, id: &str) -> Resu
 mod tests {
     use super::*;
     use crate::kernel::records::query::{self, Actor};
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     /// A company's page comes with Twenty's defaults, keeps what the editor saves — a widget
     /// clamped into the grid, the chosen default tab — and goes back to the defaults on reset.
@@ -451,9 +451,9 @@ mod tests {
     fn a_layout_is_made_saved_and_reset() {
         let root = std::env::temp_dir().join(format!("newdawn-layouts-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let company = super::super::object(&pool, "company").await.unwrap();
             let made = record_layout(&pool, &company).await.unwrap();
             let titles: Vec<&str> = made.tabs.iter().map(|t| t.tab.title.as_str()).collect();
@@ -497,9 +497,9 @@ mod tests {
     fn a_dashboard_has_one_layout_and_copies_with_its_widgets() {
         let root = std::env::temp_dir().join(format!("newdawn-dash-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let dashboard = super::super::object(&pool, "dashboard").await.unwrap();
             let made = query::create(&pool, &dashboard, &json!({ "name": "Pipeline" }), &actor).await.unwrap();

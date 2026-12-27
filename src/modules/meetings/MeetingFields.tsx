@@ -24,8 +24,6 @@ function lastTag(): string {
 }
 
 interface Props {
-  /** The library's slug, for the meeting types (until the slug leaves, 0.13.0 N1). */
-  slug: string;
   tagId: string;
   onTagChange: (tagId: string) => void;
   typeId: string;
@@ -40,7 +38,7 @@ interface Props {
  *  preselected; a tag brings its meeting type, and a meeting type its language. */
 export default function MeetingFields(props: Props) {
   const tags = useTags();
-  const types = useMeetingTypes(props.slug);
+  const types = useMeetingTypes();
   const { typeId, onTypeChange, onLanguageChange, tagId, onTagChange } = props;
 
   const pickType = (id: string) => {

@@ -1,6 +1,6 @@
 //! The local REST API (D-071): Twenty's paths and JSON shapes on this Mac — `/rest/<objects>`
 //! list, get, create (POST), update (PATCH), delete, `/rest/batch/<objects>` — with `filter`,
-//! `orderBy`, `limit`, `starting_after` / `ending_before`; a Bearer key names the workspace.
+//! `orderBy`, `limit`, `starting_after` / `ending_before`; a Bearer key names the library.
 //! Also the workflows' webhook trigger and the docs page.
 
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{docs, filter, keys};
 use crate::error::AppError;
-use crate::kernel::hub::WorkspaceHub;
+use crate::kernel::hub::Hub;
 use crate::kernel::records::types::{subs, FieldType, Json as EngineJson};
 use crate::kernel::records::{self, query, Actor, ObjectDef, Query as EngineQuery};
 use crate::modules::workflows::triggers;
@@ -242,7 +242,7 @@ pub async fn batch(pool: &SqlitePool, objects: &str, body: Value, actor: &Actor)
     Ok(json!({ "data": { format!("create{}", cap(&def.meta.name_plural)): made } }))
 }
 
-/// The workspace and key's name a request's Bearer key gives.
+/// The library and the key's name a request's Bearer key gives.
 async fn authorised(app: &AppHandle, headers: &HeaderMap) -> Result<(SqlitePool, Actor), ApiError> {
     let token = headers
         .get(AUTHORIZATION)
@@ -251,9 +251,9 @@ async fn authorised(app: &AppHandle, headers: &HeaderMap) -> Result<(SqlitePool,
         .map(str::trim)
         .filter(|t| !t.is_empty())
         .ok_or_else(|| ApiError::unauthorized("No API key — send Authorization: Bearer <key>"))?;
-    let hub = app.state::<WorkspaceHub>();
+    let hub = app.state::<Hub>();
     match keys::find(&hub, token).await? {
-        Some((slug, name)) => Ok((hub.pool(&slug)?, Actor::api(&name))),
+        Some(name) => Ok((hub.pool()?, Actor::api(&name))),
         None => Err(ApiError::unauthorized("This API key isn't valid: unknown, revoked or expired")),
     }
 }
@@ -302,11 +302,11 @@ async fn batch_h(State(app): State<AppHandle>, Path(objects): Path<String>, head
 
 /// A workflow's webhook trigger (no key, like Twenty's; this Mac only): the body is the run's
 /// trigger data; the run goes on by itself.
-async fn workflow_hook_h(State(app): State<AppHandle>, Path((workspace, workflow)): Path<(String, String)>, body: Bytes) -> Response {
+async fn workflow_hook_h(State(app): State<AppHandle>, Path((_alias, workflow)): Path<(String, String)>, body: Bytes) -> Response {
     let answer = async {
         let data = body_json(&body)?;
-        let hub = app.state::<WorkspaceHub>();
-        let pool = hub.pool(&workspace).map_err(|_| ApiError::not_found("No such workspace"))?;
+        let hub = app.state::<Hub>();
+        let pool = hub.pool().map_err(|_| ApiError::not_found("New Dawn's library isn't open"))?;
         let run_id = triggers::on_webhook(&pool, &workflow, data).await?.ok_or_else(|| ApiError::not_found("No active workflow with a webhook trigger here"))?;
         Ok::<Value, ApiError>(json!({ "success": true, "workflowRunId": run_id }))
     }
@@ -315,7 +315,7 @@ async fn workflow_hook_h(State(app): State<AppHandle>, Path((workspace, workflow
 }
 
 async fn docs_h(State(app): State<AppHandle>) -> Html<String> {
-    let hub = app.state::<WorkspaceHub>();
+    let hub = app.state::<Hub>();
     Html(docs::page(&hub, super::running_port().unwrap_or(0)).await)
 }
 
@@ -343,7 +343,7 @@ pub fn router(app: AppHandle) -> Router {
         .route("/rest/batch/{objects}", post(batch_h))
         .route("/rest/{objects}", get(list_h).post(create_h))
         .route("/rest/{objects}/{id}", get(get_h).patch(update_h).delete(delete_h))
-        .route("/webhooks/workflows/{workspace}/{workflow}", post(workflow_hook_h))
+        .route("/webhooks/workflows/{alias}/{workflow}", post(workflow_hook_h))
         .route("/docs", get(docs_h))
         .merge(super::plane::routes(app.clone()))
         .with_state(app)
@@ -353,19 +353,19 @@ pub fn router(app: AppHandle) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
     use crate::modules::api::keys;
 
     /// Twenty-shaped answers: a page with its cursors, a record, the made / changed / deleted
     /// one under Twenty's names, a batch; filters and orders in Twenty's syntax; `companyId`;
-    /// errors in Twenty's shape. And a key: found in its workspace, refused once revoked.
+    /// errors in Twenty's shape. And a key: found in the library, refused once revoked.
     #[test]
     fn rest_answers_like_twenty() {
         tauri::async_runtime::block_on(async {
             let root = std::env::temp_dir().join(format!("newdawn-api-{}", uuid::Uuid::now_v7()));
-            let hub = WorkspaceHub::open(root).await.unwrap();
-            hub.create_workspace("VIFC", "test").await.unwrap();
-            let pool = hub.pool("test").unwrap();
+            let hub = Hub::open(root).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let actor = Actor::api("test");
             let no = HashMap::new();
             let made = create(&pool, "companies", json!({ "name": "Keppel Land", "employees": 120 }), &actor).await.unwrap();
@@ -409,7 +409,7 @@ mod tests {
 
             let made_key = keys::create(&pool, "Zapier", "", Some(30)).await.unwrap();
             assert!(made_key.secret.starts_with("nd_") && made_key.key.prefix == made_key.secret[..10]);
-            assert_eq!(keys::find(&hub, &made_key.secret).await.unwrap(), Some((crate::kernel::hub::LIBRARY_SLUG.into(), "Zapier".into())));
+            assert_eq!(keys::find(&hub, &made_key.secret).await.unwrap(), Some("Zapier".into()));
             assert!(keys::find(&hub, "nd_wrong").await.unwrap().is_none());
             keys::revoke(&pool, &made_key.key.id).await.unwrap();
             assert!(keys::find(&hub, &made_key.secret).await.unwrap().is_none(), "revoked");

@@ -8,58 +8,57 @@ export type MeetingSpeakers = MeetingSpeakers_Serialize;
 export type VoiceMemory = VoiceMemory_Serialize;
 
 const keys = {
-  speakers: (slug: string, id: string) => ["speakers", slug, id] as const,
-  memory: (slug: string) => ["voice-memory", slug] as const,
+  speakers: (id: string) => ["speakers", id] as const,
+  memory: () => ["voice-memory"] as const,
 };
 
 /** A meeting's voices (D-093); polled while they're being found. */
-export function useMeetingSpeakers(slug: string | undefined, meetingId: string) {
+export function useMeetingSpeakers(meetingId: string) {
   return useQuery({
-    queryKey: keys.speakers(slug ?? "", meetingId),
+    queryKey: keys.speakers(meetingId),
     queryFn: () => unwrap(commands.listMeetingSpeakers(meetingId)),
-    enabled: !!slug,
     refetchInterval: (q) => (q.state.data?.running ? 3000 : false),
   });
 }
 
-function useRefresh(slug: string, meetingId: string) {
+function useRefresh(meetingId: string) {
   const queryClient = useQueryClient();
   return (speakers?: MeetingSpeakers) => {
-    if (speakers) queryClient.setQueryData(keys.speakers(slug, meetingId), speakers);
-    else void queryClient.invalidateQueries({ queryKey: keys.speakers(slug, meetingId) });
-    void queryClient.invalidateQueries({ queryKey: ["transcript", slug, meetingId] });
-    void queryClient.invalidateQueries({ queryKey: keys.memory(slug) });
+    if (speakers) queryClient.setQueryData(keys.speakers(meetingId), speakers);
+    else void queryClient.invalidateQueries({ queryKey: keys.speakers(meetingId) });
+    void queryClient.invalidateQueries({ queryKey: ["transcript", meetingId] });
+    void queryClient.invalidateQueries({ queryKey: keys.memory() });
   };
 }
 
 /** Finds who spoke in a meeting that has a transcript; resolves when done (minutes for an hour). */
-export function useFindSpeakers(slug: string, meetingId: string) {
-  const refresh = useRefresh(slug, meetingId);
+export function useFindSpeakers(meetingId: string) {
+  const refresh = useRefresh(meetingId);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(commands.findMeetingSpeakers(meetingId)),
-    onMutate: () => queryClient.setQueryData<MeetingSpeakers>(keys.speakers(slug, meetingId), (d) => (d ? { ...d, running: true } : d)),
+    onMutate: () => queryClient.setQueryData<MeetingSpeakers>(keys.speakers(meetingId), (d) => (d ? { ...d, running: true } : d)),
     onSuccess: refresh,
     onError: () => refresh(),
   });
 }
 
 /** Says who a voice is; naming remembers the voice for the next meetings. */
-export function useNameSpeaker(slug: string, meetingId: string) {
-  const refresh = useRefresh(slug, meetingId);
+export function useNameSpeaker(meetingId: string) {
+  const refresh = useRefresh(meetingId);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ speakerId, who }: { speakerId: string; who: Who }) => unwrap(commands.nameMeetingSpeaker(meetingId, speakerId, who)),
     onSuccess: (data, { who }) => {
       refresh(data);
-      if (who.kind === "new") void queryClient.invalidateQueries({ queryKey: ["people", slug] });
+      if (who.kind === "new") void queryClient.invalidateQueries({ queryKey: ["people"] });
     },
   });
 }
 
 /** One line said by another of the meeting's voices (null: no one known). */
-export function useSetLineSpeaker(slug: string, meetingId: string) {
-  const refresh = useRefresh(slug, meetingId);
+export function useSetLineSpeaker(meetingId: string) {
+  const refresh = useRefresh(meetingId);
   return useMutation({
     mutationFn: ({ seq, speakerId }: { seq: number; speakerId: string | null }) => unwrap(commands.setLineSpeaker(meetingId, seq, speakerId)),
     onSuccess: () => refresh(),
@@ -67,14 +66,14 @@ export function useSetLineSpeaker(slug: string, meetingId: string) {
 }
 
 /** How many prints each remembered voice has (person null = the owner). */
-export function useVoiceMemory(slug: string) {
-  return useQuery({ queryKey: keys.memory(slug), queryFn: () => unwrap(commands.listVoiceMemory()), enabled: !!slug });
+export function useVoiceMemory() {
+  return useQuery({ queryKey: keys.memory(), queryFn: () => unwrap(commands.listVoiceMemory()) });
 }
 
-export function useForgetVoice(slug: string) {
+export function useForgetVoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (personId: string | null) => unwrap(commands.forgetVoice(personId)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.memory(slug) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.memory() }),
   });
 }

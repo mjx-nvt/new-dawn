@@ -534,15 +534,15 @@ pub async fn adopt_pack(pool: &SqlitePool, library: &Path, owner_title: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::hub::WorkspaceHub;
+    use crate::kernel::hub::Hub;
 
     #[test]
     fn brands_adopt_the_pack_then_live_on_their_own() {
         let root = std::env::temp_dir().join(format!("newdawn-brands-{}", uuid::Uuid::now_v7()));
         tauri::async_runtime::block_on(async {
-            let hub = WorkspaceHub::open(root.clone()).await.unwrap();
-            hub.create_workspace("", "").await.unwrap();
-            let pool = hub.pool("").unwrap();
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
             let library = root.join("library");
             // The old pack, as the upgrade copied it.
             std::fs::create_dir_all(library.join("brand/logo")).unwrap();

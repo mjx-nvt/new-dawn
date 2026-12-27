@@ -18,7 +18,6 @@ import { ALL_MODULES, useModules } from "../../kernel/bridge/modules";
 import { useFindProjectUpdates } from "../../kernel/bridge/projects";
 import { useFindCrmProposals } from "../../kernel/bridge/crmAgent";
 import { useOllamaStatus, useSummarise } from "../../kernel/bridge/summary";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { formatClock, formatWhen, LANGUAGE_LABEL } from "./format";
@@ -48,9 +47,7 @@ export default function MeetingPage() {
   const { meetingId } = route.useParams();
   const { tab, t, lang } = route.useSearch();
   const navigate = useNavigate();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug ?? "";
-  const meeting = useMeeting(workspace?.slug, meetingId);
+  const meeting = useMeeting(meetingId);
   const progress = useTranscriptionProgress(meetingId);
   const lastError = useTranscriptionError(meetingId);
   const retranscribe = useRetranscribe();
@@ -59,10 +56,10 @@ export default function MeetingPage() {
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmRetranscribe, setConfirmRetranscribe] = useState(false);
-  const setReference = useSetMeetingReference(workspace?.slug);
-  const findUpdates = useFindProjectUpdates(workspace?.slug);
-  const findCrm = useFindCrmProposals(workspace?.slug);
-  const modules = useModules(workspace?.slug).data ?? ALL_MODULES; // a paused module has no menu item (D-059)
+  const setReference = useSetMeetingReference();
+  const findUpdates = useFindProjectUpdates();
+  const findCrm = useFindCrmProposals();
+  const modules = useModules().data ?? ALL_MODULES; // a paused module has no menu item (D-059)
   usePageTitle(meeting.data?.title);
 
   if (meeting.error) {
@@ -86,18 +83,18 @@ export default function MeetingPage() {
 
   // The one thing to do next, by where the meeting is.
   const primary = (() => {
-    if (!m || !workspace) return null;
+    if (!m) return null;
     switch (m.status) {
       case "recorded":
       case "failed":
-        return { label: "Transcribe", ai: true, busy: retranscribe.isPending, onClick: () => retranscribe.mutate({ slug, meetingId }), disabled: retranscribe.isPending };
+        return { label: "Transcribe", ai: true, busy: retranscribe.isPending, onClick: () => retranscribe.mutate({ meetingId }), disabled: retranscribe.isPending };
       case "transcribed":
         return {
           label: "Write summary",
           ai: true,
           busy: summarise.isPending,
           onClick: () => {
-            summarise.mutate({ slug, meetingId, deep: false, keepEdits: true });
+            summarise.mutate({ meetingId, deep: false, keepEdits: true });
             showTab("summary");
           },
           disabled: !ollamaReady || summarise.isPending,
@@ -115,8 +112,8 @@ export default function MeetingPage() {
       <header className={styles.header}>
         <div className={styles.heading}>
           <p className="eyebrow">Meetings</p>
-          {renaming && m && workspace ? (
-            <TitleEditor slug={slug} meetingId={meetingId} title={m.title} onDone={() => setRenaming(false)} />
+          {renaming && m ? (
+            <TitleEditor meetingId={meetingId} title={m.title} onDone={() => setRenaming(false)} />
           ) : (
             <h1 className="pageTitle" title="Double-click to rename" onDoubleClick={() => m && setRenaming(true)}>
               {m?.title ?? ""}
@@ -129,8 +126,8 @@ export default function MeetingPage() {
               <span className={styles.fact}>{LANGUAGE_LABEL[m.language]}</span>
               <StatusChip status={m.status} />
               <MeetingTag meeting={m} />
-              {workspace && <TypePicker slug={slug} meeting={m} />}
-              {workspace && <FormatPicker slug={slug} meeting={m} />}
+              {<TypePicker meeting={m} />}
+              {<FormatPicker meeting={m} />}
               {m.reference && (
                 <span className="chip" title="Model checks compare models with this meeting's transcript and summary">
                   Reference
@@ -139,7 +136,7 @@ export default function MeetingPage() {
             </div>
           )}
         </div>
-        {m && workspace && (
+        {m && (
           <div className={styles.actions}>
             {primary && (
               <button
@@ -160,7 +157,7 @@ export default function MeetingPage() {
                 { label: "Rename…", onSelect: () => setRenaming(true) },
                 {
                   label: m.status === "transcribed" || m.status === "summarised" ? "Transcribe again…" : "Transcribe",
-                  onSelect: () => (m.status === "recorded" || m.status === "failed" ? retranscribe.mutate({ slug, meetingId }) : setConfirmRetranscribe(true)),
+                  onSelect: () => (m.status === "recorded" || m.status === "failed" ? retranscribe.mutate({ meetingId }) : setConfirmRetranscribe(true)),
                   disabled: busy || retranscribe.isPending,
                 },
                 ...(modules.projects
@@ -234,7 +231,7 @@ export default function MeetingPage() {
         </div>
       )}
 
-      {confirmRetranscribe && workspace && (
+      {confirmRetranscribe && (
         <div className={`card ${styles.notice}`} role="alertdialog" aria-labelledby="retranscribe-title">
           <div>
             <p id="retranscribe-title" className={styles.noticeTitle}>
@@ -254,7 +251,7 @@ export default function MeetingPage() {
               className="btn btnPrimary btnCompact btnAi"
               onClick={() => {
                 setConfirmRetranscribe(false);
-                retranscribe.mutate({ slug, meetingId });
+                retranscribe.mutate({ meetingId });
               }}
             >
               <SparkleIcon />
@@ -291,26 +288,25 @@ export default function MeetingPage() {
       </div>
 
       <div role="tabpanel">
-        {tab === "transcript" && m && workspace && <TranscriptView key={m.id} slug={slug} meeting={m} startMs={t} />}
-        {tab === "summary" && m && workspace && (
+        {tab === "transcript" && m && <TranscriptView key={m.id} meeting={m} startMs={t} />}
+        {tab === "summary" && m && (
           <SummaryTab
-            slug={slug}
             meeting={m}
             lang={lang}
             onLang={(next) => void navigate({ to: "/meetings/$meetingId", params: { meetingId }, search: { tab: "summary", ...(next ? { lang: next } : {}) }, replace: true })}
           />
         )}
-        {tab === "minutes" && m && workspace && <MinutesTab slug={slug} meeting={m} />}
+        {tab === "minutes" && m && <MinutesTab meeting={m} />}
       </div>
-      {deleting && m && workspace && <DeleteSheet slug={slug} meetingId={meetingId} title={m.title} onClose={() => setDeleting(false)} />}
+      {deleting && m && <DeleteSheet meetingId={meetingId} title={m.title} onClose={() => setDeleting(false)} />}
     </div>
   );
 }
 
 /** Inline title field: Enter saves, Esc cancels. */
-function TitleEditor({ slug, meetingId, title, onDone }: { slug: string; meetingId: string; title: string; onDone: () => void }) {
+function TitleEditor({ meetingId, title, onDone }: { meetingId: string; title: string; onDone: () => void }) {
   const [draft, setDraft] = useState(title);
-  const rename = useRenameMeeting(slug, meetingId);
+  const rename = useRenameMeeting(meetingId);
   const save = () => {
     if (draft.trim() === title) return onDone();
     rename.mutate(draft, { onSuccess: onDone });
@@ -346,8 +342,8 @@ function TitleEditor({ slug, meetingId, title, onDone }: { slug: string; meeting
 
 /** Discussion, or one presenter (named when the recording may not say it) — read by the next
  *  transcription (Whisper hears the name) and summary (who said what), D-038. */
-function FormatPicker({ slug, meeting }: { slug: string; meeting: Meeting }) {
-  const set = useSetMeetingFormat(slug, meeting.id);
+function FormatPicker({ meeting }: { meeting: Meeting }) {
+  const set = useSetMeetingFormat(meeting.id);
   const presentation = meeting.format === "presentation";
   const [name, setName] = useState(meeting.presenter ?? "");
   useEffect(() => setName(meeting.presenter ?? ""), [meeting.presenter]);
@@ -400,9 +396,9 @@ function MeetingTag({ meeting }: { meeting: Meeting }) {
   );
 }
 
-function TypePicker({ slug, meeting }: { slug: string; meeting: Meeting }) {
-  const types = useMeetingTypes(slug);
-  const setType = useSetMeetingType(slug, meeting.id);
+function TypePicker({ meeting }: { meeting: Meeting }) {
+  const types = useMeetingTypes();
+  const setType = useSetMeetingType(meeting.id);
   if (!types.data?.length) return null;
   return (
     <>
@@ -430,9 +426,9 @@ function TypePicker({ slug, meeting }: { slug: string; meeting: Meeting }) {
 }
 
 /** Confirm sheet: the recording goes to the Trash; exported minutes stay in the exports folder. */
-function DeleteSheet({ slug, meetingId, title, onClose }: { slug: string; meetingId: string; title: string; onClose: () => void }) {
+function DeleteSheet({ meetingId, title, onClose }: { meetingId: string; title: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const remove = useDeleteMeeting(slug, meetingId);
+  const remove = useDeleteMeeting(meetingId);
   const navigate = useNavigate();
   const close = () => !remove.isPending && onClose();
 

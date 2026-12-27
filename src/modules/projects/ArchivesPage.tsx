@@ -6,7 +6,6 @@ import { usePmArchives, type PmArchived as Archived } from "../../kernel/bridge/
 import { useArchivePmItem } from "../../kernel/bridge/pmItems";
 import { useModuleMutations } from "../../kernel/bridge/pmModules";
 import { usePageMutations } from "../../kernel/bridge/pmPages";
-import { useCurrentWorkspace } from "../../kernel/bridge/workspaces";
 import { formatDateTime } from "../../kernel/format/format";
 import styles from "./items/Items.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
@@ -28,14 +27,12 @@ export default function ArchivesPage() {
   const search = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data: workspace } = useCurrentWorkspace();
-  const slug = workspace?.slug;
-  const archives = usePmArchives(slug);
-  const project = useArchivePmProject(slug);
-  const item = useArchivePmItem(slug);
-  const cycle = useCycleMutations(slug).archive;
-  const module = useModuleMutations(slug).archive;
-  const page = usePageMutations(slug).archive;
+  const archives = usePmArchives();
+  const project = useArchivePmProject();
+  const item = useArchivePmItem();
+  const cycle = useCycleMutations().archive;
+  const module = useModuleMutations().archive;
+  const page = usePageMutations().archive;
   const tab: Kind = TABS.find((t) => t.key === search.atab)?.key ?? "projects";
   const list: Archived[] = archives.data?.[tab] ?? [];
   const busy = project.isPending || item.isPending || cycle.isPending || module.isPending || page.isPending;

@@ -47,14 +47,14 @@ function draftOf(field: FieldMeta | null): Draft {
  *  label, description, the type's options (select options with colours and a default, decimals,
  *  currency, country, multiline, the relation's target, kind and far name), required, unique;
  *  on an existing field also Deactivate / Activate and Delete. */
-export default function DataModelField({ slug, object, field, onClose }: { slug: string; object: ObjectDef; field: FieldMeta | null; onClose: () => void }) {
+export default function DataModelField({ object, field, onClose }: { object: ObjectDef; field: FieldMeta | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const name = object.meta.name_singular;
-  const create = useCreateField(slug, name);
-  const update = useUpdateField(slug, name);
-  const setActive = useSetFieldActive(slug, name);
-  const remove = useDeleteField(slug, name);
-  const objects = useObjects(slug);
+  const create = useCreateField(name);
+  const update = useUpdateField(name);
+  const setActive = useSetFieldActive(name);
+  const remove = useDeleteField(name);
+  const objects = useObjects();
   const [type, setType] = useState<FieldType | null>(field?.type ?? null);
   const [draft, setDraft] = useState<Draft>(() => draftOf(field));
   useEffect(() => {

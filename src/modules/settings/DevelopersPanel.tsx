@@ -18,12 +18,12 @@ export function copy(text: string) {
 
 /** A webhook's row: its address, events (or `words` for them), on/off, secret — a new one for
  *  Plane's —, deliveries, delete. */
-export function WebhookRow({ slug, hook, words }: { slug: string; hook: Webhook; words?: string }) {
-  const save = useSaveWebhook(slug);
-  const remove = useDeleteWebhook(slug);
-  const renew = useRegenerateWebhookSecret(slug);
+export function WebhookRow({ hook, words }: { hook: Webhook; words?: string }) {
+  const save = useSaveWebhook();
+  const remove = useDeleteWebhook();
+  const renew = useRegenerateWebhookSecret();
   const [open, setOpen] = useState(false);
-  const deliveries = useWebhookDeliveries(slug, open ? hook.id : null);
+  const deliveries = useWebhookDeliveries(open ? hook.id : null);
   return (
     <div className="groupRow">
       <div className="rowText">
@@ -116,14 +116,14 @@ export function SecretCard({ made, onDone }: { made: NewApiKey; onDone: () => vo
   );
 }
 
-/** Workspace → CRM → Developers (D-071): the local API — Twenty's REST API on this Mac, off
+/** CRM settings → Developers (D-071): the local API — Twenty's REST API on this Mac, off
  *  until turned on — its keys (shown once), and webhooks to addresses on this Mac. */
-export default function DevelopersPanel({ slug }: { slug: string }) {
-  const keys = useApiKeys(slug);
-  const createKey = useCreateApiKey(slug);
-  const revoke = useRevokeApiKey(slug);
-  const hooks = useWebhooks(slug);
-  const saveHook = useSaveWebhook(slug);
+export default function DevelopersPanel({  }: { }) {
+  const keys = useApiKeys();
+  const createKey = useCreateApiKey();
+  const revoke = useRevokeApiKey();
+  const hooks = useWebhooks();
+  const saveHook = useSaveWebhook();
   const [keyName, setKeyName] = useState("");
   const [expiry, setExpiry] = useState(0);
   const [made, setMade] = useState<NewApiKey | null>(null);
@@ -200,7 +200,7 @@ export default function DevelopersPanel({ slug }: { slug: string }) {
       <h3 className="groupTitle">Webhooks</h3>
       <div className="group">
         {(hooks.data ?? []).map((h) => (
-          <WebhookRow key={h.id} slug={slug} hook={h} />
+          <WebhookRow key={h.id} hook={h} />
         ))}
         {!hooks.data?.length && (
           <div className="groupRow ghostCard">

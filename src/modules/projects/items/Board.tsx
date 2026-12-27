@@ -8,7 +8,6 @@ import { Dot, ItemProps, QuickAdd } from "./Props";
 import styles from "./Items.module.css";
 
 export interface LayoutProps {
-  slug: string;
   project: PmProject;
   /** The items shown (sub-items as the display says), in their order. */
   items: PmItem[];
@@ -31,8 +30,8 @@ function both(a: Group["value"], b: Group["value"]): Group["value"] {
 /** Plane's Board (D-076): a column a group, a row a sub-group when there is one; a card dragged
  *  to another column and row takes both at once (a state and an assignee, say) — one change;
  *  columns fold (remembered); each cell ends with a quick add. */
-export default function Board({ slug, project, items, labels, states, cycles = [], modules = [], display, has, who, onPeek, onCreate, groups, group, sub, onCollapse }: LayoutProps & { groups: Group[]; group: GroupBy; sub: GroupBy; onCollapse: (collapsed: string[]) => void }) {
-  const update = useUpdatePmItem(slug);
+export default function Board({ project, items, labels, states, cycles = [], modules = [], display, has, who, onPeek, onCreate, groups, group, sub, onCollapse }: LayoutProps & { groups: Group[]; group: GroupBy; sub: GroupBy; onCollapse: (collapsed: string[]) => void }) {
+  const update = useUpdatePmItem();
   const [drag, setDrag] = useState<{ id: string; column: string; lane: string } | null>(null);
   const lanes: Group[] = sub === "none" ? [{ key: "all", label: "", value: {}, items }] : grouped(items, sub, states, labels, who, cycles, modules).filter((l) => display.empty_groups || l.items.length);
   const folded = display.collapsed;
@@ -118,7 +117,7 @@ export default function Board({ slug, project, items, labels, states, cycles = [
                       <span className="ghostText">Nothing here</span>
                     </div>
                   )}
-                  {!ro && !column.closed && !lane.closed && <QuickAdd slug={slug} projectId={project.id} label={`${column.label}${lane.label ? ` · ${lane.label}` : ""}`} value={value} />}
+                  {!ro && !column.closed && !lane.closed && <QuickAdd projectId={project.id} label={`${column.label}${lane.label ? ` · ${lane.label}` : ""}`} value={value} />}
                 </div>
               );
             })}

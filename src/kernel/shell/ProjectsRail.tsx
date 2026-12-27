@@ -20,28 +20,28 @@ const ITEMS: { key: string; label: string }[] = [
   { key: "archives", label: "Archives" },
 ];
 
-/** The Projects module's rail (D-089; Plane's section of D-082 moved out of the sidebar). At the
- *  workspace: Overview (Plane's Home), Your work, Inbox (unread), Drafts, Views, Analytics,
+/** The Projects module's rail (D-089; Plane's section of D-082 moved out of the sidebar). Across
+ *  projects: Overview (Plane's Home), Your work, Inbox (unread), Drafts, Views, Analytics,
  *  Active cycles, Archives — each hideable (✎) — then All projects (with the updates waiting for
  *  you) and the projects. Inside a project it drills down (D-090): "‹ All projects", the
  *  project, and its parts — Overview, Work items, Cycles, Modules, Views, Pages, Intake as its
  *  features say, Archives, Settings. */
-export default function ProjectsRail({ slug, compact }: { slug: string | undefined; compact: boolean }) {
+export default function ProjectsRail({ compact }: { compact: boolean }) {
   const location = useLocation();
-  const projects = usePmProjects(slug).data ?? [];
+  const projects = usePmProjects().data ?? [];
   // `/projects/<id>` and `/projects/<id>/items/<item>`: inside that project.
   const inside = /^\/projects\/([^/]+)(\/items\/)?/.exec(location.pathname);
   const current = inside && !["home", "your-work", "inbox", "drafts", "views", "analytics", "cycles", "archives"].includes(inside[1]) ? projects.find((p) => p.id === inside[1]) : undefined;
-  if (current) return <ProjectRail slug={slug} project={current} onItem={!!inside?.[2]} tab={(location.search as { tab?: string }).tab} compact={compact} />;
-  return <WorkspaceRail slug={slug} projects={projects.filter((p) => !p.archived_at)} compact={compact} />;
+  if (current) return <ProjectRail project={current} onItem={!!inside?.[2]} tab={(location.search as { tab?: string }).tab} compact={compact} />;
+  return <AllProjectsRail projects={projects.filter((p) => !p.archived_at)} compact={compact} />;
 }
 
-function WorkspaceRail({ slug, projects, compact }: { slug: string | undefined; projects: PmProject[]; compact: boolean }) {
-  const hidden = usePmHiddenNavigation(slug).data ?? [];
-  const setNav = useSetPmNavigation(slug);
-  const notices = useNoticeCounts(slug).data;
+function AllProjectsRail({ projects, compact }: { projects: PmProject[]; compact: boolean }) {
+  const hidden = usePmHiddenNavigation().data ?? [];
+  const setNav = useSetPmNavigation();
+  const notices = useNoticeCounts().data;
   const unread = (notices?.all ?? 0) + (notices?.mentions ?? 0);
-  const waiting = (useProjects(slug).data ?? []).reduce((n, p) => n + p.waiting, 0);
+  const waiting = (useProjects().data ?? []).reduce((n, p) => n + p.waiting, 0);
   const [customizing, setCustomizing] = useState(false);
   const shown = (key: string) => !hidden.includes(key);
 
@@ -81,7 +81,7 @@ function WorkspaceRail({ slug, projects, compact }: { slug: string | undefined; 
         ))}
       </RailGroup>
       <RailGroup>
-        <RailLink to="/workspace" search={{ tab: "projects" }} activeOptions={{ includeSearch: true }} icon={<SettingsIcon />} label="Projects settings" compact={compact} />
+        <RailLink to="/module-settings" search={{ tab: "projects" }} activeOptions={{ includeSearch: true }} icon={<SettingsIcon />} label="Projects settings" compact={compact} />
       </RailGroup>
     </ModuleRail>
   );
@@ -89,9 +89,9 @@ function WorkspaceRail({ slug, projects, compact }: { slug: string | undefined; 
 
 /** Inside a project: the way back, the project, its parts. `tab` is the open part (none =
  *  Overview); on a work item's page, Work items. */
-function ProjectRail({ slug, project: p, onItem, tab, compact }: { slug: string | undefined; project: PmProject; onItem: boolean; tab: string | undefined; compact: boolean }) {
+function ProjectRail({ project: p, onItem, tab, compact }: { project: PmProject; onItem: boolean; tab: string | undefined; compact: boolean }) {
   const f = p.features;
-  const intake = usePmIntakeCount(slug, p.id, !!f.intake).data ?? 0;
+  const intake = usePmIntakeCount(p.id, !!f.intake).data ?? 0;
   const open = onItem ? "items" : (tab ?? "overview");
   const parts: [string, string, number][] = [
     ["overview", "Overview", 0],
