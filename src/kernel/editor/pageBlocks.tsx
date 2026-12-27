@@ -103,16 +103,18 @@ export interface SlashItem {
   run: (editor: Editor, range: Range) => void;
 }
 
-export const SlashMenu = Extension.create<{ items: () => SlashItem[] }>({
+/** `startOfLine`: only a `/` that starts its line opens it (the minutes, where a slash is text). */
+export const SlashMenu = Extension.create<{ items: () => SlashItem[]; startOfLine: boolean }>({
   name: "slashMenu",
   addOptions() {
-    return { items: () => [] };
+    return { items: () => [], startOfLine: false };
   },
   addProseMirrorPlugins() {
     return [
       Suggestion<SlashItem>({
         editor: this.editor,
         char: "/",
+        startOfLine: this.options.startOfLine,
         pluginKey: new PluginKey("slashMenu"),
         // Not inside code, where a slash is code.
         allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,

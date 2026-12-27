@@ -1,13 +1,35 @@
-import { EditorContent, Extension, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, Extension, useEditor, type Editor, type Range } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import type { Brand } from "../../kernel/bridge/brands";
 import { CANVAS_CSS, DOC_CSS, brandVars } from "./docStyle";
+import { SlashMenu, type SlashItem } from "../../kernel/editor/pageBlocks";
 import { Brackets, MINUTES_EXTENSIONS } from "./extensions";
 import { GAP, PITCH, paginationPlugin, repaginate, type Plan } from "./paginate";
+import { Rows, addRow, type RowKind } from "./rows";
 import Sheet from "./Sheet";
 import styles from "./MinutesCanvas.module.css";
 
 const Pagination = Extension.create({ name: "ndPagination", addProseMirrorPlugins: () => [paginationPlugin()] });
+
+const row = (label: string, kind: RowKind): SlashItem => ({
+  label,
+  run: (e, range) => {
+    e.chain().deleteRange(range).run();
+    e.view.dispatch(addRow(e.state, kind, true));
+  },
+});
+
+/** The `/` menu at the start of a line. */
+const SLASH: SlashItem[] = [
+  ...([1, 2, 3] as const).map((level) => ({ label: `Heading ${level}`, run: (e: Editor, r: Range) => void e.chain().focus().deleteRange(r).setNode("heading", { level }).run() })),
+  { label: "Bulleted list", run: (e, r) => void e.chain().focus().deleteRange(r).toggleBulletList().run() },
+  { label: "Numbered list", run: (e, r) => void e.chain().focus().deleteRange(r).toggleOrderedList().run() },
+  { label: "Table", run: (e, r) => void e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { label: "Page break", run: (e, r) => void e.chain().focus().deleteRange(r).insertContent({ type: "pageBreak" }).run() },
+  row("Decision", "decisions"),
+  row("Action", "actions"),
+  row("Issue", "issues"),
+];
 
 interface Props {
   /** The document (the editor's JSON), as stored. */
@@ -75,7 +97,7 @@ export default function MinutesCanvas({ doc, brand, date, fontCss, zoom, readOnl
 
   const editor = useEditor({
     editable: !readOnly,
-    extensions: [...MINUTES_EXTENSIONS, Brackets, Pagination],
+    extensions: [...MINUTES_EXTENSIONS, Brackets, Rows, Pagination, SlashMenu.configure({ items: () => SLASH, startOfLine: true })],
     content: parse(doc) as object,
     editorProps: { attributes: { class: "ndBody", "aria-label": "Minutes" } },
     onCreate: ({ editor: e }) => {

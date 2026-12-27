@@ -55,16 +55,43 @@ export const MINUTES_EXTENSIONS: AnyExtension[] = [
 /** "[Venue, room — or video link]": a field still to fill. */
 export const BRACKETS = /\[[^\]\n]+\]/g;
 
+/** "[ ]": a field left blank, named in the canvas and blank on paper. */
+const SOFT = /\[[ \u00a0]*\]/g;
+
+/** A table cell's field: its row's label (the facts table), else its column's header; the English
+ *  half of a bilingual one ("Venue · Địa điểm" → "Venue"). */
+export function fieldName(doc: PMNode, pos: number): string {
+  const $p = doc.resolve(pos);
+  for (let d = $p.depth; d > 1; d--) {
+    if ($p.node(d).type.name !== "tableCell") continue;
+    const row = $p.node(d - 1);
+    const head = $p.node(d - 2).firstChild;
+    const index = $p.index(d - 1);
+    const named = index > 0 && row.firstChild?.type.name === "tableHeader" ? row.firstChild : head && index < head.childCount && head.child(index).type.name === "tableHeader" ? head.child(index) : null;
+    return named?.textContent.split(" · ")[0].trim() ?? "";
+  }
+  return "";
+}
+
 function bracketMarks(doc: PMNode): DecorationSet {
   const found: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (!node.isText || !node.text) return;
     for (const m of node.text.matchAll(BRACKETS)) found.push(Decoration.inline(pos + m.index, pos + m.index + m[0].length, { class: "ndMuted" }));
+    for (const m of node.text.matchAll(SOFT)) {
+      const name = fieldName(doc, pos + m.index);
+      if (!name) continue;
+      const span = document.createElement("span");
+      span.className = "ndSoft";
+      span.textContent = name;
+      found.push(Decoration.widget(pos + m.index + 1, span, { side: -1, key: `soft-${name}`, ignoreSelection: true }));
+    }
   });
   return DecorationSet.create(doc, found);
 }
 
-/** Bracketed fields read muted until filled (colour only: the layout doesn't change). */
+/** Bracketed fields read muted until filled (colour only: the layout doesn't change); a blank one
+ *  shows its field's name (Venue, Chair…), which the print page never has. */
 export const Brackets = Extension.create({
   name: "ndBrackets",
   addProseMirrorPlugins: () => [

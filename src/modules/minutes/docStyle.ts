@@ -67,6 +67,11 @@ export const CANVAS_CSS = `
 .ndCanvas .ndBreak { position: relative; }
 .ndCanvas .ndBreak::after { content: "Page break"; position: absolute; left: 0; right: 0; top: 0; padding-top: 1mm; border-top: 1px dashed var(--doc-tint78); font-size: 7pt; letter-spacing: 0.06em; text-transform: uppercase; text-align: center; color: #8A93A0; }
 .ndCanvas .ndBreak.ProseMirror-selectednode::after { border-top-color: var(--doc-accent); color: var(--doc-accent); }
+.ndCanvas .ndSoft { margin-right: -0.25em; color: #8A93A0; font-style: italic; }
+.ndCanvas .ndAddRow { position: relative; height: 0; }
+.ndCanvas .ndAddRow button { position: absolute; top: -2.2mm; left: 0; padding: 0.4mm 2mm; border: 0; border-radius: 99px; background: none; font: 500 8pt var(--font); color: #8A93A0; cursor: pointer; }
+.ndCanvas .ndAddRow button:hover { background: var(--doc-tint93); color: var(--doc-deep); }
+.ndCanvas .ProseMirror[contenteditable="false"] .ndAddRow { display: none; }
 `;
 
 function family(font: FontChoice): string {

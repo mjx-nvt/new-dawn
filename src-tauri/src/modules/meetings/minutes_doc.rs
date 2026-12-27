@@ -150,7 +150,7 @@ pub fn generate(input: &Input) -> Value {
     let section = |kind| doc.sections.iter().find(|s| s.kind == kind).map(|s| model::plain(&s.markdown)).unwrap_or_default();
     let name = if t.signature_name.trim().is_empty() { input.owner.trim() } else { t.signature_name.trim() };
     let minute_taker = match (name.is_empty(), t.signature_title.trim().is_empty()) {
-        (true, _) => "[Full name — Title]".to_owned(),
+        (true, _) => "[ ]".to_owned(),
         (false, true) => name.to_owned(),
         (false, false) => format!("{name} — {}", t.signature_title.trim()),
     };
@@ -161,10 +161,11 @@ pub fn generate(input: &Input) -> Value {
     let agenda: Vec<String> = doc.discussion.iter().enumerate().map(|(i, t)| format!("Session {}: {}", i + 1, t.topic)).collect();
     out.push(facts(vec![
         (l(lb, "Date and time", "Thời gian"), model::datetime(input.start, input.meeting.duration_ms)),
-        (l(lb, "Venue", "Địa điểm"), "[Venue, room — or video link]".into()),
-        (l(lb, "Meeting type", "Loại cuộc họp"), input.meeting_type.map_or("[Meeting type]".into(), str::to_owned)),
-        (l(lb, "Agenda", "Chương trình"), if agenda.is_empty() { "[Agenda]".into() } else { agenda.join("\n") }),
-        (l(lb, "Chair", "Chủ trì"), "[Full name — Title]".into()),
+        // "[ ]": a field to fill; the canvas names it (Venue, Chair…), the paper leaves it blank.
+        (l(lb, "Venue", "Địa điểm"), "[ ]".into()),
+        (l(lb, "Meeting type", "Loại cuộc họp"), input.meeting_type.map_or("[ ]".into(), str::to_owned)),
+        (l(lb, "Agenda", "Chương trình"), if agenda.is_empty() { "[ ]".into() } else { agenda.join("\n") }),
+        (l(lb, "Chair", "Chủ trì"), "[ ]".into()),
         (l(lb, "Minute-taker", "Thư ký / Người lập biên bản"), minute_taker),
         (l(lb, "Reference no.", "Số hiệu văn bản"), reference(&t.reference_prefix, input.start, input.day_seq)),
         (l(lb, "Classification", "Phân loại"), t.classification.clone()),
@@ -531,9 +532,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn minutes_follow_the_summary_in_its_labels() {
-        let meeting = Meeting {
+    fn test_meeting() -> Meeting {
+        Meeting {
             id: "m1".into(),
             meeting_type_id: None,
             title: "Weekly sync".into(),
@@ -550,7 +550,12 @@ mod tests {
             tasks_at: None,
             reference: false,
             entity_id: None,
-        };
+        }
+    }
+
+    #[test]
+    fn minutes_follow_the_summary_in_its_labels() {
+        let meeting = test_meeting();
         let doc = SummaryDoc {
             attendees: vec![Attendee { name: "Lan Tran".into(), title: "CFO".into(), organisation: "VIFC".into(), attending: true, ..Default::default() }],
             discussion: vec![Topic { topic: "Pilot scope".into(), points: vec!["Start in January".into()] }],
@@ -574,7 +579,7 @@ mod tests {
             "QĐ-01",
             "CV-01",
             "Session 1: Pilot scope",
-            "[Venue, room — or video link]",
+            "[ ]",
             "CFO, VIFC",
         ] {
             assert!(all.iter().any(|t| t == want), "{want} in {all:?}");
@@ -590,6 +595,44 @@ mod tests {
         let mut none = Vec::new();
         texts(&generate(&Input { doc: &empty, ..input(Labels::En) }), &mut none);
         assert!(none.iter().any(|t| t == "[None recorded]") && none.iter().any(|t| t == "4. Decisions"));
+    }
+
+    /// The decisions, actions and issues tables the canvas adds rows to (`minutes/rows.ts` mirrors
+    /// their headings and headers): numbered QĐ-nn, CV-nn and 1, 2…, in each label mode.
+    #[test]
+    fn the_three_tables_in_each_label_mode() {
+        let meeting = test_meeting();
+        let doc = SummaryDoc {
+            decisions: vec![Decision { text: "Go".into(), ..Default::default() }, Decision { text: "Wait".into(), ..Default::default() }],
+            action_items: vec![ActionItem { owner: String::new(), item: "Send".into(), due: String::new(), done: false, task_id: None }],
+            open_issues: vec![crate::modules::meetings::summarise::OpenIssue { issue: "Budget?".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let start = DateTime::parse_from_rfc3339("2026-12-27T10:00:00+07:00").unwrap();
+        let b = brand();
+        for (labels, heading, first) in [
+            (Labels::En, "4. Decisions", "#"),
+            (Labels::Vi, "4. Kết luận và quyết định", "STT"),
+            (Labels::EnVi, "4. Decisions · Kết luận và quyết định", "# · STT"),
+        ] {
+            let out = generate(&Input { meeting: &meeting, doc: &doc, start, meeting_type: None, day_seq: 1, brand: &b, owner: "", labels });
+            let blocks = out["content"].as_array().unwrap();
+            let at = blocks.iter().position(|n| n["content"][0]["text"] == heading).unwrap_or_else(|| panic!("{heading}"));
+            let table = &blocks[at + 1];
+            assert_eq!(table["attrs"]["kind"], "decisions");
+            let first_cell = |row: usize| {
+                let mut t = Vec::new();
+                texts(&table["content"][row]["content"][0], &mut t);
+                t.concat()
+            };
+            assert_eq!((first_cell(0).as_str(), first_cell(1).as_str(), first_cell(2).as_str()), (first, "QĐ-01", "QĐ-02"));
+            let kinds: Vec<&str> = blocks.iter().filter_map(|n| n["attrs"]["kind"].as_str()).collect();
+            assert_eq!(kinds, ["facts", "decisions", "actions", "issues", "circulation", "signatures"]);
+            let mut all = Vec::new();
+            texts(&out, &mut all);
+            assert!(all.iter().any(|t| t == "CV-01") && all.iter().any(|t| t == "Budget?"));
+            assert_eq!(all.iter().filter(|t| *t == "[ ]").count(), 5, "venue, type, agenda, chair, minute-taker to fill");
+        }
     }
 
     #[test]
