@@ -1,3 +1,90 @@
+# Last Build — An entity owns its brand, and what 0.13.0 left smaller · release 0.13.1
+_2026-12-27 · plan `docs/plan-0.13.1.md` (your "go" to D1–D6), packages P1–P8, one commit each; D-103_
+
+## What changed
+- **Entity and brand are one (D-103).** You asked for this. An entity holds its name, colour, default meeting type, whether it's your Default, and a **Brand** section.
+  - Each entity is edited on its own page, `/entities?id=`, with the live A4 first page beside it. **Settings → Entities** lists them (Add, Edit, ⋯ Merge into…, Archive; archived ones folded below).
+  - The Brands pane and the `/brands` page are gone.
+  - The brand is optional. An entity with an empty brand prints plainly under its name.
+  - **Copy brand from…** takes another entity's look and keeps this entity's organisation name.
+  - One entity is your **Default**: it styles meetings with no entity and gives your title outside a meeting.
+  - On the Minutes tab, Brand ▾ is now **Styled as ▾**. The look chain is: Styled as → the meeting's entity → the Default entity → the plain look. With no Default entity, the plain look has no title.
+- **On first open of 0.13.1 (migration 0050 plus a step in Rust, run once):**
+  - a brand shared by several entities is copied for each, with its files;
+  - a brand no entity uses and that you customised becomes an entity of its own;
+  - an untouched empty one is deleted, and its signature title moves to the Default's brand if that brand has none;
+  - the default moves from the brand to its entity.
+  - The 0.12.x upgrade makes its workspace's entity the Default.
+- **Entities everywhere:**
+  - ⌘K shows a meeting's entity and finds entities (opens the entity's page);
+  - a project's header shows and sets its entity;
+  - every entity picker has **New entity…**.
+- **The Brand section in full:**
+  - an **accent colour** (table header rows and the title's rule; empty = a tint of the primary, as before);
+  - a **rich-text footer**, left and right, with bold, italic and links, and `{organisation}` `{date}` `{page}` `{pages}` chips, filled per sheet in the canvas and the PDF. Old plain footers convert as they are; the page number moved into the right block as "Page {page} / {pages} · Trang …", so nothing moved on paper;
+  - **eight bundled fonts** that cover Vietnamese: Noto Sans, IBM Plex Sans, IBM Plex Serif and Source Serif 4 were added. All four passed the Vietnamese test, so none were left out;
+  - a **Vietnamese check** on any Mac font or uploaded font. It names the missing letters and the font they'll print in instead.
+- **Minutes that edit like minutes:**
+  - decisions (QĐ-nn), actions (CV-nn) and issues renumber on every edit. The ID cell is always rewritten, so a hand-typed ID is replaced (by design);
+  - **+ Add a decision / action / issue** under each table. A missing table is made under its heading;
+  - an empty `[ ]` field reads its name ("Venue", "Chair"…) in muted italics and still prints as `[ ]`;
+  - a **/** menu at the start of an empty line: Heading 1–3, lists, Table, Page break, Decision, Action, Issue.
+- **Projects:** work items carry their project's entity: an **Entity** property and column, **Group by entity**, the filter **Entity is / is not / none**, and an Analytics "By entity" axis. These work in a project, All views, Your work and Archives. Merging entities rewrites the saved PM views that name the merged entity.
+- **The upgrade checks free space first.** It needs about the databases × 3 plus the brand folders × 2. If that's short, it stops with "Not enough free space: the upgrade needs about N MB; M MB are free." Nothing changes.
+- **From the architecture review:**
+  - a footer link no longer navigates the app window (the PDF keeps it);
+  - you can't merge into an archived entity;
+  - the brand copy for a shared brand copies its files first, then writes in one transaction;
+  - a name clash ignores letter case, like the index;
+  - entity changes refresh the PM views;
+  - the sheet and paper have no rounded corners.
+- **For the code:**
+  - migration 0050 (`entity.is_default`, one-default unique index), reviewed by `migration-safety` before it first ran;
+  - `src/modules/minutes/rows.ts` and `footer.ts`, with `scripts/check-rows.ts` and `check-footer.ts`;
+  - `pm/{display,filters,analytics}.rs` gain "entity";
+  - `upgrade::space_needed/free_space/enough_room`;
+  - D-103; CLAUDE.md, `docs/document-export.md` and the UI skill updated;
+  - the empty `src/modules/brands/` folder removed;
+  - version 0.13.1.
+
+## Checked
+- **Automated (2026-12-27), all clean:**
+  - `cargo clippy --all-targets -D warnings`;
+  - `cargo test --lib`: 229 passed, including the new ones (a shared brand becomes two with files, an unused brand becomes an entity, the default moves, the look chain, the step twice, the three tables in each label mode, the PM entity filter and analytics, the saved-view rewrite on merge, the short volume);
+  - `pnpm tsc --noEmit`, the localhost check, `check-paginate`, `check-rows` and `check-footer`.
+- **The upgrade rehearsed on a copy of your production backup:** one entity "SMIFC" that is the Default, with its brand; 127 tables equal; 49 meeting people; no missing files; 0.24 s. The old database stayed at migration 44.
+- **Migration 0050 on the dev data (a 0.13.0 library):** VIFC became the Default, one brand per entity, no file lost.
+- **The dev app on the upgraded production copy:**
+  - 10 meetings, all SMIFC;
+  - the transcript with named voices, the summary, and the minutes in the SMIFC brand ("[Venue]" soft field, Styled as "The meeting's — SMIFC");
+  - a 5-page PDF exported: logo, slogans, Palatino headings, `[ ]` fields, "Page 1 / 5 · Trang 1 / 5" in the footer, matching the canvas;
+  - the SMIFC entity page with its live first page;
+  - CRM People with the Entities column;
+  - full-text search finds the meeting's words (transcript and summary).
+- **A fresh install (empty data folder):** no upgrade screen. Welcome's "Your entity" made "Majoris Digital" the Default, with its brand, and enabled Logo and Colour.
+- **The dev app on the dev data:**
+  - the entity page's footer chips and preview;
+  - minutes: "+ Add a decision" → QĐ-03, QĐ-04 with the cursor in the row; deleting QĐ-01 renumbers; "/iss" + Enter adds issue 8;
+  - All views' Entity column, a project grouped by entity, Analytics "By entity".
+  - The test rows were removed and the minutes regenerated.
+- **Architecture review** on the release diff: its must-fix item (the footer link) is fixed, and the other points listed above are taken.
+
+## Not yet checked — for you after release
+- **Light mode and Reduce Transparency** on the new screens. The window captures this time were in dark mode (the minutes paper stays white in dark). Light mode was read from the CSS (tokens only).
+- **Email…** with the PDF, the notetaker recording into an entity, and two entities' brands on real meetings (as planned).
+- An uploaded Latin-only font's warning was checked in the code and the font tool, not by clicking through the file picker.
+- The free-space check counts only the space macOS reports as available now. It doesn't count purgeable space, so it may refuse when Finder shows more free.
+
+## Not built (deferred)
+- Merging entities still doesn't rewrite **CRM** saved filters that name the merged entity. PM views are rewritten.
+- A lock against two upgrades at once (the button is disabled while one runs).
+
+## Manual steps
+- None to install. On first launch of 0.13.1 over 0.13.0, migration 0050 and the one-time step run by themselves. Your SMIFC brand becomes SMIFC's own, and SMIFC stays the Default.
+- **During acceptance**, the dev window once opened in front: it had been started without the accessory flag. You clicked **Upgrade now** in it. That upgraded a rehearsal copy in the dev folder, not your data.
+
+---
+
 # Last Build — One library: entities, brands, minutes on A4 → PDF · release 0.13.0
 _2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v6-releases.md`) — its three releases built as one (§0.5)_
 

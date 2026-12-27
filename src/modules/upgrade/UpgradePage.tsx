@@ -42,8 +42,8 @@ export default function UpgradePage() {
             <p className="eyebrow">New Dawn 0.13</p>
             <h1 className="pageTitle">New Dawn now keeps everything in one library</h1>
             <p className={welcome.lead}>
-              No more workspaces: what you were working on becomes an <strong>entity</strong>, and its brand becomes a{" "}
-              <strong>brand</strong>. Search, Today and Tasks see everything at once. Nothing is deleted — your old data stays
+              No more workspaces: what you were working on becomes an <strong>entity</strong> that keeps its{" "}
+              <strong>brand</strong> — the look of its minutes. Search, Today and Tasks see everything at once. Nothing is deleted — your old data stays
               exactly where it is, and a safety copy is made first.
             </p>
           </section>

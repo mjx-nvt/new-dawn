@@ -13,7 +13,7 @@ export function useEntities(archived = false) {
 
 function useInvalidate() {
   const queryClient = useQueryClient();
-  return () => Promise.all(["entities", "brands", "minutes-doc", "meetings", "meeting", "today", "tasks", "pm-projects", "records", "record"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all(["entities", "brands", "minutes-doc", "meetings", "meeting", "today", "tasks", "pm-projects", "pm-views", "records", "record"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 }
 
 export function useCreateEntity() {

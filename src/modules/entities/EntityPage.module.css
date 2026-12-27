@@ -84,7 +84,6 @@
   width: calc(210mm * 0.55);
   height: calc(297mm * 0.55);
   overflow: hidden;
-  border-radius: 2px;
   box-shadow: var(--shadow-raised);
 }
 .paper > :global(.ndDoc) {

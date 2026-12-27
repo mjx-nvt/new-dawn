@@ -57,7 +57,8 @@ function FooterBlock({ markup, values }: { markup: string; values: Record<Footer
                 let node: ReactNode = r.text;
                 if (r.italic) node = <em>{node}</em>;
                 if (r.bold) node = <strong>{node}</strong>;
-                return r.href ? <a key={j} href={r.href}>{node}</a> : <span key={j}>{node}</span>;
+                // The PDF keeps the link; in the app a click stays put (the window never leaves New Dawn).
+                return r.href ? <a key={j} href={r.href} onClick={(e) => e.preventDefault()}>{node}</a> : <span key={j}>{node}</span>;
               })}
         </div>
       ))}

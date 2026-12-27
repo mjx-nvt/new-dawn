@@ -184,7 +184,9 @@ pub async fn merge(pool: &SqlitePool, from: &str, into: &str) -> Result<Entity> 
         bail!(invalid("Pick another entity to merge into"));
     }
     let gone = get(pool, from).await?;
-    get(pool, into).await?;
+    if get(pool, into).await?.archived {
+        bail!(invalid("Unarchive that entity first, or merge into another"));
+    }
     let mut tx = pool.begin().await?;
     if gone.is_default {
         // The Default passes to what it merged into.
@@ -281,7 +283,16 @@ pub async fn own_brands(pool: &SqlitePool, library: &Path) -> Result<()> {
     .fetch_all(pool)
     .await?;
     for (entity, brand) in shared {
+        // The files first, then both rows at once: a failed copy leaves no brand without its entity.
         let copy = uuid::Uuid::now_v7().to_string();
+        let (dir, target) = (brands::folder(library, &brand), brands::folder(library, &copy));
+        if dir.is_dir()
+            && let Err(err) = crate::kernel::hub::copy_dir(&dir, &target)
+        {
+            let _ = std::fs::remove_dir_all(&target);
+            return Err(err);
+        }
+        let mut tx = pool.begin().await?;
         sqlx::query(
             "INSERT INTO brand (id, name, organisation, tokens_json) \
              SELECT ?, (SELECT name FROM entity WHERE id = ?), organisation, tokens_json FROM brand WHERE id = ?",
@@ -289,13 +300,10 @@ pub async fn own_brands(pool: &SqlitePool, library: &Path) -> Result<()> {
         .bind(&copy)
         .bind(&entity)
         .bind(&brand)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-        let dir = brands::folder(library, &brand);
-        if dir.is_dir() {
-            crate::kernel::hub::copy_dir(&dir, &brands::folder(library, &copy))?;
-        }
-        sqlx::query("UPDATE entity SET brand_id = ? WHERE id = ?").bind(&copy).bind(&entity).execute(pool).await?;
+        sqlx::query("UPDATE entity SET brand_id = ? WHERE id = ?").bind(&copy).bind(&entity).execute(&mut *tx).await?;
+        tx.commit().await?;
     }
     let unused: Vec<(String, String, String, String, bool)> = sqlx::query_as(
         "SELECT id, name, organisation, tokens_json, is_default FROM brand b \
@@ -308,18 +316,32 @@ pub async fn own_brands(pool: &SqlitePool, library: &Path) -> Result<()> {
         let dir = brands::folder(library, &brand);
         let files = std::fs::read_dir(&dir).map(|d| d.count() > 0).unwrap_or(false);
         let plain = BrandTokens { signature_title: String::new(), ..look.clone() } == BrandTokens::default();
-        if plain && !files && (organisation.is_empty() || organisation == name) {
-            // Nothing in it to keep (minutes that named it fall back to their meeting's).
+        // Only a title in it (0.13.0's empty "Default"): the title goes to the Default entity's
+        // brand when that has none; with no Default entity to take it, the brand is kept.
+        let default_brand: Option<(String,)> = sqlx::query_as("SELECT brand_id FROM entity WHERE is_default = 1").fetch_optional(pool).await?;
+        if plain && !files && (organisation.is_empty() || organisation == name) && (look.signature_title.is_empty() || default_brand.is_some()) {
+            if let (Some((to,)), false) = (&default_brand, look.signature_title.is_empty()) {
+                sqlx::query("UPDATE brand SET tokens_json = json_set(tokens_json, '$.signature_title', ?) WHERE id = ? AND coalesce(json_extract(tokens_json, '$.signature_title'), '') = ''")
+                    .bind(&look.signature_title)
+                    .bind(to)
+                    .execute(pool)
+                    .await?;
+            }
+            // Nothing else in it to keep (minutes that named it fall back to their meeting's).
             sqlx::query("DELETE FROM brand WHERE id = ?").bind(&brand).execute(pool).await?;
             continue;
         }
         // Named as it prints; a free name if an active entity has it already.
         let base = if organisation.trim().is_empty() { name } else { organisation };
-        let taken: Vec<(String,)> = sqlx::query_as("SELECT lower(name) FROM entity WHERE archived = 0").fetch_all(pool).await?;
-        let entity_name = (1..)
-            .map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") })
-            .find(|candidate| !taken.iter().any(|(t,)| *t == candidate.to_lowercase()))
-            .unwrap_or(base);
+        // As the unique index compares names (NOCASE).
+        let mut entity_name = base.clone();
+        for n in 2.. {
+            let taken: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM entity WHERE archived = 0 AND name = ? COLLATE NOCASE").bind(&entity_name).fetch_optional(pool).await?;
+            if taken.is_none() {
+                break;
+            }
+            entity_name = format!("{base} {n}");
+        }
         let used: Vec<(String,)> = sqlx::query_as("SELECT color FROM entity WHERE archived = 0").fetch_all(pool).await?;
         let color = COLORS.iter().find(|c| !used.iter().any(|(u,)| u == *c)).unwrap_or(&COLORS[0]);
         sqlx::query(
@@ -463,6 +485,7 @@ mod tests {
             assert_eq!(majoris.name, "Majoris", "named as it prints");
             assert!(!majoris.is_default && e1.is_default);
             assert!(brands::get(&pool, &library, "b-empty").await.is_err(), "the empty one went");
+            assert_eq!(brands::get(&pool, &library, "b-shared").await.unwrap().tokens.signature_title, "GM", "its title went to the Default's");
             let (minutes_brand,): (Option<String>,) = sqlx::query_as("SELECT brand_id FROM minutes WHERE meeting_id = 'm1'").fetch_one(&pool).await.unwrap();
             assert_eq!(minutes_brand, None, "its minutes fall back to the meeting's");
 

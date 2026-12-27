@@ -91,6 +91,23 @@ _2026-11-02_
 
 ---
 
+## D-103 — An entity owns its brand
+_2026-12-27 (0.13.1)_
+
+**Context**: the owner, after 0.13.0: "Entity and Brand should be one … brand contains all the brand assets of an entity … Entity is the parent and the brand should be one of the settings inside entity." D-097 attached a brand to an entity and D-098 kept the brands as a separate list (Settings → Brands); two places for one thing. Confirmed in `docs/plan-0.13.1.md` (D1–D6, "go").
+
+**Decision**:
+- **One brand per entity, never shared.** The `brand` table stays as each entity's brand settings (`entity.brand_id`, one row each). Creating an entity creates its empty brand; a brand goes with its entity. **Copy brand from…** copies another entity's look (logo, colours, fonts, header, footer, signature, files) and keeps the target's organisation.
+- **At open, once, idempotent** (`entities::own_brands`, in Rust because files are copied): a brand several entities share is copied for each extra one with its folder; a customised brand no entity uses becomes an entity of its own; an untouched empty one is deleted (minutes styled in it fall back).
+- **One Default entity** (`entity.is_default`, migration 0050 with a one-default unique index; the default moved from the brand). It styles meetings with no entity and gives your title outside a meeting. With no Default, the **plain look** (`brands::plain()`, id `""`: no logo, Be Vietnam Pro, the entity's name as organisation).
+- **The look chain:** the minutes' **Styled as** (was the Brand picker, D-099) → the meeting's entity → the Default entity → the plain look. Your title in summaries and emails follows the same chain.
+- **Where it's edited:** `/entities?id=` — the entity's group (name, colour, meeting type, Default, merge, archive) and its **Brand** section beside the live first page. Settings → Entities lists them; Settings → Brands, the `/brands` page and the brand create/duplicate/delete/default commands are gone.
+- **The Brand section in full (0.13.1 P4):** an accent colour (table header rows and the title's rule; empty = from the primary); the footer as rich text (bold, italic, links) with `{organisation}` `{date}` `{page}` `{pages}` fields — the page number moved once into the right block, so nothing moves on paper; eight bundled document fonts (Noto Sans, IBM Plex Sans/Serif and Source Serif 4 added); a Vietnamese-letter check for the Mac's and uploaded fonts.
+
+**Supersedes**: D-098's separate brand list and D-097's "an entity picks a brand".
+
+**Rejected**: shared brands with a picker (two places to change one look); a brand required for every entity (most need none); dropping the `brand` table for columns on `entity` (a destructive migration for no gain — the row is the entity's brand settings).
+
 ## D-102 — Entity, not tag; and no workspace left in the code
 _2026-12-27 (0.13.0, before release)_
 
