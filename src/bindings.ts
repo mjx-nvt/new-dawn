@@ -719,6 +719,13 @@ export type ActionItem_Deserialize = {
 	done?: boolean,
 	/**  Its task in Tasks (0.7.3); kept while the item stays the same (`review::carry_links`). */
 	task_id?: string | null,
+	/**
+	 *  Something the owner's side waits for from `owner` (D-105): shown as "Waiting on …", never
+	 *  the owner's task.
+	 */
+	waiting?: boolean,
+	/**  Where it was said ("04:47"), the evidence (D-105); "" for summaries before 0.13.3. */
+	at?: string,
 };
 
 export type ActionItem_Serialize = {
@@ -731,6 +738,13 @@ export type ActionItem_Serialize = {
 	done: boolean,
 	/**  Its task in Tasks (0.7.3); kept while the item stays the same (`review::carry_links`). */
 	task_id?: string,
+	/**
+	 *  Something the owner's side waits for from `owner` (D-105): shown as "Waiting on …", never
+	 *  the owner's task.
+	 */
+	waiting: boolean,
+	/**  Where it was said ("04:47"), the evidence (D-105); "" for summaries before 0.13.3. */
+	at: string,
 };
 
 /**  One entry of the AI activity list. */
@@ -1686,6 +1700,8 @@ export type Decision = {
 	text: string,
 	decided_by: string,
 	condition: string,
+	/**  Where it was said ("04:47"); "" before 0.13.3. */
+	at: string,
 };
 
 export type Delivery = Delivery_Serialize | Delivery_Deserialize;
@@ -3601,6 +3617,8 @@ export type OpenIssue_Deserialize = {
 	who?: string,
 	/**  By when. */
 	by?: string,
+	/**  Where it was raised ("04:47"); "" before 0.13.3. */
+	at?: string,
 };
 
 export type OpenIssue_Serialize = {
@@ -3609,6 +3627,8 @@ export type OpenIssue_Serialize = {
 	who: string,
 	/**  By when. */
 	by: string,
+	/**  Where it was raised ("04:47"); "" before 0.13.3. */
+	at: string,
 };
 
 /**  Ask an already-open Settings window to show a tab. */

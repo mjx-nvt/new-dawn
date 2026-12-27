@@ -632,6 +632,8 @@ mod tests {
             due: due.into(),
             done: false,
             task_id: None,
+            waiting: false,
+            at: String::new(),
         }
     }
 

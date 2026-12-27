@@ -763,7 +763,7 @@ mod tests {
                 item: "Brief Tien Nguyen's team".into(),
                 due: String::new(),
                 done: false,
-                task_id: None,
+                task_id: None, waiting: false, at: String::new(),
             }],
             ..SummaryDoc::default()
         };
@@ -918,7 +918,7 @@ mod tests {
                     item: "x".into(),
                     due: String::new(),
                     done: false,
-                    task_id: None,
+                    task_id: None, waiting: false, at: String::new(),
                 }],
                 ..SummaryDoc::default()
             };

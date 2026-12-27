@@ -507,6 +507,15 @@ async fn remembered(
     pool: &SqlitePool,
     owner: bool,
 ) -> Result<Vec<(Option<String>, Vec<f32>)>> {
+    let mut known = remembered_in(pool, owner).await?;
+    if owner {
+        known.extend(owner_voice::prints(app).await.into_iter().map(|p| (None, p)));
+    }
+    Ok(known)
+}
+
+/// `remembered` without the owner's recorded voice (it lives with the app, not the library).
+async fn remembered_in(pool: &SqlitePool, owner: bool) -> Result<Vec<(Option<String>, Vec<f32>)>> {
     let rows: Vec<(Option<String>, Vec<u8>)> = sqlx::query_as(
         "SELECT person_id, print FROM voice_print \
          WHERE model = ? AND (person_id IS NULL AND ? OR person_id IN (SELECT id FROM person WHERE deleted_at IS NULL))",
@@ -515,14 +524,7 @@ async fn remembered(
     .bind(owner)
     .fetch_all(pool)
     .await?;
-    let mut known: Vec<(Option<String>, Vec<f32>)> = rows
-        .into_iter()
-        .map(|(p, b)| (p, gateway::from_blob(&b)))
-        .collect();
-    if owner {
-        known.extend(owner_voice::prints(app).await.into_iter().map(|p| (None, p)));
-    }
-    Ok(known)
+    Ok(rows.into_iter().map(|(p, b)| (p, gateway::from_blob(&b))).collect())
 }
 
 fn prints_of(known: &[(Option<String>, Vec<f32>)]) -> Vec<Vec<f32>> {
@@ -1679,6 +1681,44 @@ mod tests {
         let (same, none) = claim(plain, &[(0, (0, 5_000))], &[vec![1.0, 0.1]], &owner, &[]);
         assert!(none.is_none());
         assert_eq!(same[0].turns, vec![(0, 5_000)]);
+    }
+
+    /// `NEWDAWN_EVAL_ROOT=<a copy of a data folder> cargo test eval_voices -- --ignored --nocapture`:
+    /// "Who spoke" on every transcribed meeting of the copy that has no voices yet, as the
+    /// background rescan does it (the library's prints, not the owner's recorded voice): voices
+    /// found, recognised, lines labelled. For the one-model comparison (D-105); only ever on a copy.
+    #[test]
+    #[ignore]
+    fn eval_voices() {
+        let models = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join(gateway::BUNDLED_MODELS);
+        let root = PathBuf::from(std::env::var("NEWDAWN_EVAL_ROOT").expect("set NEWDAWN_EVAL_ROOT"));
+        assert!(!root.ends_with("co.majorisdigital.newdawn"), "a copy, never the app's own data");
+        tauri::async_runtime::block_on(async {
+            let hub = crate::kernel::hub::Hub::open(root).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
+            let ids: Vec<(String,)> = sqlx::query_as(
+                "SELECT id FROM meeting m WHERE EXISTS (SELECT 1 FROM transcript_segment t WHERE t.meeting_id = m.id) \
+                 AND NOT EXISTS (SELECT 1 FROM meeting_speaker s WHERE s.meeting_id = m.id) ORDER BY id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            for (id,) in ids {
+                let meeting = super::super::get(&pool, &id).await.unwrap();
+                let audio = PathBuf::from(meeting.audio_path.clone().unwrap());
+                let lines = super::super::transcript(&pool, &id).await.unwrap();
+                let from = source(&audio, meeting.format, Some(&lines));
+                let known = remembered_in(&pool, !from.call).await.unwrap();
+                let voices = gateway::diarize_at(&models, &from.path, &prints_of(&known)).await.unwrap();
+                save(&pool, &id, &voices, &known, None, &[]).await.unwrap();
+                assign(&pool, &id).await.unwrap();
+                let found = list(&pool, &id).await.unwrap();
+                eprintln!("{id}: {} voices from {}", found.voices.len(), from.path.display());
+            }
+        });
     }
 
     /// `NEWDAWN_OWNER_WAV=<the owner reading> NEWDAWN_MEETING_WAV=<a meeting> cargo test

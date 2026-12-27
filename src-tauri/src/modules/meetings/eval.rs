@@ -33,7 +33,6 @@ pub fn owner() -> Owner {
         name: "Tien Nguyen".into(),
         title: "Growth Manager".into(),
         organisation: "VIFC".into(),
-        topic: String::new(),
     }
 }
 

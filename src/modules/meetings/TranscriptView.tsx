@@ -78,8 +78,11 @@ export default function TranscriptView({ meeting, startMs, textSize = "md" }: { 
   const ready = segments.length > 0;
   useEffect(() => {
     if (startMs == null || !ready) return;
-    list.current?.querySelector(`[data-start="${startMs}"]`)?.scrollIntoView({ block: "center" });
-    if (player.current) player.current.currentTime = startMs / 1000;
+    // A summary's time is to the second ("04:47"): the line that starts within it.
+    const at = segments.find((s) => s.start_ms >= startMs && s.start_ms < startMs + 1000)?.start_ms ?? startMs;
+    list.current?.querySelector(`[data-start="${at}"]`)?.scrollIntoView({ block: "center" });
+    if (player.current) player.current.currentTime = at / 1000;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the lines are in, not on each refetch
   }, [startMs, ready]);
 
   function seek(ms: number) {

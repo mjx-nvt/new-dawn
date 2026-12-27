@@ -10,6 +10,9 @@ import {
 } from "../../kernel/bridge/summary";
 import styles from "./ModelsPanel.module.css";
 
+/** The model New Dawn used before 0.13.3; one model writes everything since (D-105). */
+const RETIRED = "qwen3.5:9b";
+
 function formatMb(mb: number): string {
   return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
 }
@@ -88,6 +91,9 @@ export default function TextModels() {
                   {inUse && <span className="chip chipPrimary">Writes summaries</span>}
                   {!installed && <span className="chip">Not downloaded</span>}
                 </p>
+                {installed && !inUse && m.name === RETIRED && (
+                  <p className="fieldHint">No longer used: {s.model} writes everything now. Remove it to free {formatMb(m.size_mb)}.</p>
+                )}
                 {pulling && (
                   <div className={styles.progress}>
                     <div className={styles.bar}>
@@ -166,8 +172,8 @@ export default function TextModels() {
         </button>
       </form>
       <p className="fieldHint">
-        Names as listed in Ollama's model library. A smaller model (qwen3.5:4b) is faster on 8–16 GB Macs; a bigger one needs
-        more memory. Deep re-run needs a model that can think (Qwen 3.x can).
+        Names as listed in Ollama's model library. New Dawn's steps are tuned for qwen3.5:4b; another model works, untuned.
+        Deep re-run needs a model that can think (Qwen 3.x can).
       </p>
       {pull.running && !rows.some((m) => m.name === pull.model) && (
         <p className="fieldHint">

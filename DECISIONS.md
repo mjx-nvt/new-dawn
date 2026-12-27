@@ -91,6 +91,81 @@ _2026-11-02_
 
 ---
 
+## D-105 — One small model: qwen3.5:4b, and a summary pipeline where the model reads and the code checks
+_2026-12-28 (0.13.3)_
+
+**Context**: the owner asked to drop `qwen3.5:9b`, run on the 4B only, and tune the 4B on the production meetings for a **shorter summary** with **precise to-dos and the right person in charge (PIC)**, with the least invention, compared against Claude's reading of the same meetings. Plan `docs/plan-0.13.3.md` (D1–D6, "go"). D-045 had kept the 9B because the 4B, given the same one-call prompt, invented facts and deadlines. So the model swap alone would have been a step back.
+
+**Decision**:
+- **One model.** `qwen3.5:4b` is the default for every agent (`DEFAULT_MODEL`). Migrations registry 0003 and library 0052 reset a setting that names `qwen3.5:9b` to "the default"; they change nothing else. The Models page marks the 9B "No longer used" and offers its removal at a click, never by itself. The per-agent model selects stay; another model runs the same pipeline, untuned.
+- **The summary is a pipeline** (`modules/meetings/extract.rs`, `ai-engine.md` §11):
+  - **Windows.** The transcript is cut into windows of numbered lines, about 2,000 tokens each, with 3 lines of overlap.
+  - **Two short calls per window**, written as numbered steps:
+    - *items*: task, waiting, done, decision, question or talk, each with its line and its exact words;
+    - *points*: 2–4 points, what was agreed, what was left open.
+  - **The code checks every answer.** The words must be in the cited line. A deadline stands only if it was said. "Now" means it was done in the meeting. A "talk" item, an idea nobody took on, is thrown away.
+  - **Who does it is decided by rules first**: a name before "will / sẽ", "I/we" as the speaker (never for a request or a waiting item), the people memory, the names said nearby.
+  - **Otherwise one multiple-choice question per window**, offering only the names the words say. "Not said" stays **Unassigned**.
+  - **Compose.** One call writes the overview (3–5 sentences), at most 8 key points and the topics from the checked facts only; its sentences are checked again.
+- **What the summary shows:**
+  - **Shorter**: no highlights list; your notes come first.
+  - **"Waiting on X"** items never go into your Tasks.
+  - Each to-do, decision and question carries the **time it was said**: a link to that line of the transcript.
+  - In a **presentation**, unlabelled lines are the presenter's.
+- **Resumable window by window** (D-048). The checkpoint is keyed on the prompts and settings too, so after an update that changes them, a summary starts over. An answer that hits its length limit leaves out only its own part: a few lines, one window's points, a who question, or the compose call (the checked points then stand in). A summary's time left uses its own pace once one window is read.
+- **The old one-call summary** (`summarise_text`, map/reduce, its prompt and parser) is deleted.
+
+**How it was measured** (on a copy of the production library, with "Who spoke" run on copies of the recordings; meeting content stays in the dev data folder `eval/`, never in the repo):
+- **The set.** 9 meetings: 6 to tune, 3 held back (102, 69 and 77 min). One of the held-back meetings was never summarised in production.
+- **The judges.**
+  - Claude Sonnet wrote a reference for each meeting: to-dos with PIC, due date and lines; decisions; questions.
+  - A **blind Sonnet judge** per meeting judged every to-do (real? PIC right? deadline invented?) and every summary sentence (supported by the transcript?). It saw a shuffled pool from all versions and didn't know which wrote what.
+- **The kit.** `scripts/eval/score.py` (references, bge-m3 matching), `scripts/eval/pool.py` (the judge's pool and tally), and the ignored `eval_pipeline` test.
+- **Tuning.** About 8 variants on the tune set (v2b–v2g):
+  - the "talk" bucket and its short form raised precision most;
+  - halving a cut-off answer;
+  - decisions taken from the points call;
+  - the PIC rules.
+- **Run v2g on all 9 meetings, judged blind:**
+
+  | | to-dos | real | PIC right | PIC wrong | Unassigned, rightly | invented deadlines | unsupported sentences / meeting | time / meeting |
+  |---|---|---|---|---|---|---|---|---|
+  | 9B as stored (8 meetings, no voice labels) | 71 | 65 (0.92) | 0.57 | 0.37 | 0.05 | 5 | 7.4 | ~4 min (production) |
+  | 9B, one call, same transcripts with voices (8 of 9; the 102-min meeting failed: answer cut off) | 68 | 53 (0.78) | 0.60 | 0.17 | 0.17 | 5 | 1.8 | 320 s |
+  | **4B pipeline (v2g)** | 251 | **180** (0.72) | 0.42 | **0.15** | 0.29 | **0** | **1.0** | 277 s |
+
+- **The 3 held-back meetings alone (4B):** 102 to-dos, 0.73 real, PIC right 0.30, wrong 0.19, Unassigned rightly 0.39, 0 invented deadlines, 1.0 unsupported sentence a meeting, 391 s a meeting. The 9B on the same meetings took 527 s and failed on one.
+- **Against Sonnet's reference (held back):** recall 0.56 (9B fresh: 0.15; 9B as stored: 0.26).
+
+**Acceptance (plan §6), honestly:**
+- Met:
+  - recall far above 9B's;
+  - **0 invented deadlines**;
+  - ≤ 1 unsupported sentence a meeting;
+  - no slower than 9B.
+- **Not met:**
+  - **to-do precision 0.72–0.73 against ≥ 0.9**: about 1 to-do in 4 is discussion, not a task;
+  - **PIC right on ≥ 90 %**: 42 % right overall and 29 % left Unassigned where the meeting is unclear, but **15 % wrong**;
+  - 6 of the 10 tasks you ticked done were found.
+- What the wrong PICs are:
+  - wrong or missing voice labels (the judge flagged them in 3 meetings);
+  - "we" said for a team;
+  - a request read as the speaker's own task;
+  - the multiple-choice question picking the person spoken to.
+- The two candidate rules (drop a voice label the words don't say; "we" → the speaker) were measured on the judged items and would trade as many right answers as wrong ones, so they weren't added. Tuning stopped there rather than fit the 9 meetings.
+
+**Rejected**:
+- keeping the 9B for the summary only (slower, 5 invented deadlines, 37 % wrong PIC as stored, and it failed the longest meeting);
+- the 4B on the old one-call prompt (D-045's failures);
+- an embedding merge of duplicates (the "duplicates" were mostly related but distinct tasks the reference grouped; neither word overlap nor bge-m3 separated them).
+
+**Means for future work**:
+- PIC is now limited by who-spoke more than by the model. Your own voice (0.12.9 "Your voice") and naming voices in past meetings help most.
+- A voice that is really you under another name: add that name as another spelling of yours in People, so its tasks become yours. In these meetings one named voice speaks in all 9, and you ticked tasks that voice took on.
+- The prompt example in the points call was replaced after v2g with a made-up one, since the old one came from a meeting.
+
+---
+
 ## D-104 — Calendars by their private link; read when the app opens, when the Mac wakes and on Refresh
 _2026-12-27 (0.13.2)_
 

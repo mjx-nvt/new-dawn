@@ -1,3 +1,54 @@
+# Last Build — One small model: qwen3.5:4b, and a summary pipeline built for it · release 0.13.3
+_2026-12-28 · plan `docs/plan-0.13.3.md` (your "Go. Please compare with the results from Claude Sonnet"); D-105_
+
+## What changed
+- **One model.** `qwen3.5:4b` writes everything: summary, names, email, corrections, translation of the summary.
+  - Migrations registry 0003 and library 0052 reset any setting that names `qwen3.5:9b` to the default (nothing else).
+  - **Settings → Models** marks the 9B "No longer used: qwen3.5:4b writes everything now. Remove it to free 7.6 GB." Removing it is your click; nothing is deleted by itself.
+  - The per-agent model selects stay; another model runs the same pipeline, untuned.
+- **A new summary pipeline** (`modules/meetings/extract.rs`; `ai-engine.md` §11): the model reads, the code checks.
+  - The transcript is cut into windows of numbered lines (about 2,000 tokens, 3 lines of overlap).
+  - Each window gets two short calls written as numbered steps: *items* (task, waiting on someone, done in the meeting, decision, question, or just talk) and *points* (2–4 points, agreed, left open).
+  - The code checks every answer: the quoted words must be in the cited line, a deadline stands only if it was said, "talk" is thrown away.
+  - **Who does it**: rules first (a name before "will / sẽ", "I/we" as the speaker for their own task, the people memory), then one multiple-choice question per window offering only the names said. When nothing says who, the item stays **Unassigned**: no guessing.
+  - A last call writes the overview (3–5 sentences), at most 8 key points and the topics from the checked facts; its sentences are checked again.
+- **What the summary looks like now:**
+  - Shorter: no highlights list. Your notes come first ("What you note here comes first in the summary.").
+  - Each to-do, decision and question shows the **time it was said**; clicking it opens the transcript at that line, with the player there.
+  - **"Waiting on X"** items are listed but never go into your Tasks.
+  - In a **One presenter** meeting, lines with no voice label are the presenter's.
+- **Resuming**: a summary goes on window by window after a quit or restart (D-048). An answer cut off at its length limit drops only its own part, never the whole summary. The time left uses the summary's own pace after the first window.
+- **Removed**: the old one-call summary (`summarise_text`, map/reduce, its prompt and parser), `Owner.topic`, `format_note`, `TextSession::context`.
+- **Editing Key points** no longer overwrites the discussion topics when the key points are a flat list.
+- **The eval kit** (no meeting content in the repo): `scripts/eval/score.py` (bge-m3 matching against Sonnet's references; tasks you ticked done found by a run), `scripts/eval/pool.py` (the blind judge's pool and tally), and the ignored `eval_pipeline` test. Results and references live in the dev data folder `eval/`.
+- **From the architecture review**: the points prompt's example is made up (it was a meeting's words); real names in prompts, comments and tests replaced; the checkpoint key includes the prompts and settings; a truncated answer no longer fails the whole summary; a cut-off points answer no longer loses that window's decisions; stale docs fixed.
+
+## Checked
+- **The measurement** (D-105 has the full table): 9 production meetings, 6 to tune and 3 held back; Claude Sonnet references; a blind Sonnet judge per meeting on a shuffled pool of 9B-as-stored, 9B-fresh and 4B items.
+  - 4B: **0 invented deadlines** (9B: 5), **1.0 unsupported sentence a meeting** (9B as stored: 7.4), **PIC wrong 15 %** (9B as stored: 37 %), recall against Sonnet 0.56 on the held-back meetings (9B: 0.15–0.26), 277 s a meeting on average (9B fresh: 320 s, and it failed the 102-min meeting).
+  - **Short of the plan's targets**: to-do precision 0.72 (target 0.9; about 1 in 4 is discussion), PIC right 42 % with 29 % rightly Unassigned (target 90 %), 6 of your 10 ticked tasks found.
+- **Automated (2026-12-28), all clean:** `cargo clippy --all-targets -D warnings`; `cargo test --lib` 234 passed (26 ignored: live model tests); `pnpm tsc --noEmit`; the localhost check.
+- **In the dev app**: an 88-min production meeting summarised by the 4B in about 12 min, including a restart mid-run that resumed at window 3. Names check ("1 name to confirm"), email written, 22 action items with time links and Add to Tasks, 5 decisions, 10 questions, 3 topics. An older 9B summary still renders. The Models page shows the 9B as no longer used. Checked in **dark and light**; a time link opens the transcript at 33:59 with that line highlighted.
+- **Migrations 0003 / 0052** reviewed by `migration-safety` (safe) before they first ran on the dev and eval copies.
+
+## Not yet checked — for you after release
+- **Reduce Transparency** on the Summary tab (no new surfaces, only new rows and links).
+- **Two references (plan D5)**: open `~/Library/Application Support/co.majorisdigital.newdawn.dev/eval/m/<id>/reference.json` for two meetings you remember and say whether Sonnet's to-dos and PICs are right. The scores above lean on them.
+- A summary from a Live session's transcript, and one in a meeting with a meeting type's own sections.
+
+## Not built (deferred)
+- PIC fixes that need better voices, not a better model: drop a voice label the words contradict, "we" → the speaker. Measured on the judged items, each trades as many right answers as wrong ones.
+- Merging related to-dos (the reference groups them; neither word overlap nor bge-m3 told them apart).
+- Re-running your existing summaries: they stay as the 9B wrote them until you press Re-run.
+
+## Manual steps
+- On first launch of 0.13.3, migrations 0003 (registry) and 0052 (library) run by themselves.
+- **Settings → Models → qwen3.5:9b → Remove** when you're ready (frees 7.6 GB). Make sure `qwen3.5:4b` is installed first (it is on this Mac).
+- **Re-run** the summaries you want in the new form (Summary tab → Re-run). Each takes about 3–8 min; Ollama is busy meanwhile.
+- **A voice that may be you under another name** (named in the chat report): it speaks in all 9 meetings and took on tasks you ticked done. If it is you, add that name as another spelling of yours in **People** (or record **Your voice**); its tasks then become yours.
+
+---
+
 # Last Build — Upcoming meetings from your Google and Outlook calendars · release 0.13.2
 _2026-12-27 · plan `docs/plan-0.13.2.md` (your "Let try", with the refresh changed to open / wake / Refresh); D-104_
 

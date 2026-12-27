@@ -522,7 +522,7 @@ mod tests {
                 item: "x".into(),
                 due: String::new(),
                 done: false,
-                task_id: None,
+                task_id: None, waiting: false, at: String::new(),
             }],
             ..SummaryDoc::default()
         };

@@ -214,7 +214,8 @@ pub(super) async fn find(
         let who = Who::new(owner, people, &doc.attendees);
         let (mut yes, mut maybe) = (Vec::new(), Vec::new());
         for (i, item) in doc.action_items.iter().enumerate() {
-            if item.done || item.task_id.is_some() || item.item.trim().is_empty() {
+            // Something the owner waits for from someone else is never the owner's task (D-105).
+            if item.done || item.waiting || item.task_id.is_some() || item.item.trim().is_empty() {
                 continue;
             }
             match who.sort(item) {
@@ -614,7 +615,6 @@ mod tests {
             name: name.into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
-            topic: String::new(),
         }
     }
 
@@ -635,6 +635,8 @@ mod tests {
             due: "Not set".into(),
             done: false,
             task_id: None,
+            waiting: false,
+            at: String::new(),
         }
     }
 
@@ -1095,7 +1097,6 @@ mod live_tests {
                 name: "Tien Nguyen".into(),
                 title: "Head of Hub".into(),
                 organisation: "VIFC".into(),
-                topic: String::new(),
             };
             let queue = AiQueue::default();
             let mut session = TextSession::for_test(
@@ -1177,6 +1178,8 @@ mod live_tests {
             due: "Not set".into(),
             done: false,
             task_id: None,
+            waiting: false,
+            at: String::new(),
         }
     }
 }

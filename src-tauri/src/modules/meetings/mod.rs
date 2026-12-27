@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod corrections;
 pub mod email;
+pub mod extract;
 #[cfg(test)]
 pub(crate) mod eval;
 pub mod mail;
@@ -386,19 +387,6 @@ pub async fn set_format(
         .execute(pool)
         .await?;
     get(pool, id).await
-}
-
-/// The summary's view of the format: who to attribute statements to.
-pub fn format_note(meeting: &Meeting) -> Option<String> {
-    match (meeting.format, meeting.presenter.as_deref()) {
-        (MeetingFormat::Presentation, Some(p)) => Some(format!(
-            "Meeting format: a presentation by {p}. Statements not clearly made by someone else are {p}'s; other people's contributions are questions or comments to the presenter. List {p} as an attendee."
-        )),
-        (MeetingFormat::Presentation, None) => Some("Meeting format: a presentation by one main presenter; other people's contributions are questions or comments.".to_owned()),
-        // The default: the summary rules already attribute positions, and a note here would
-        // count as owner notes (highlights).
-        (MeetingFormat::Discussion, _) => None,
-    }
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Meeting> {

@@ -13,6 +13,11 @@ export function formatClock(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+/** "04:47", "75:12" or "1:02:03" → milliseconds. */
+export function clockMs(clock: string): number {
+  return clock.split(":").reduce((total, part) => total * 60 + Number(part), 0) * 1000;
+}
+
 /** ISO-8601 UTC → "24 Oct 2026, 14:05", as the owner's formats read it (D-072). */
 export function formatWhen(iso: string): string {
   return formatDateTime(iso);

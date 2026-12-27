@@ -240,7 +240,7 @@ pub fn generate(input: &Input) -> Value {
             doc.action_items
                 .iter()
                 .enumerate()
-                .map(|(i, a)| vec![format!("CV-{:02}", i + 1), a.item.clone(), a.owner.clone(), a.due.clone(), if a.done { "Done".into() } else { "Open".into() }])
+                .map(|(i, a)| vec![format!("CV-{:02}", i + 1), a.item.clone(), a.owner.clone(), a.due.clone(), if a.done { "Done".into() } else if a.waiting { "Waiting".into() } else { "Open".into() }])
                 .collect(),
         ));
     }
@@ -559,8 +559,8 @@ mod tests {
         let doc = SummaryDoc {
             attendees: vec![Attendee { name: "Lan Tran".into(), title: "CFO".into(), organisation: "VIFC".into(), attending: true, ..Default::default() }],
             discussion: vec![Topic { topic: "Pilot scope".into(), points: vec!["Start in January".into()] }],
-            decisions: vec![Decision { text: "Start on 15 Jan".into(), decided_by: "Lan Tran".into(), condition: String::new() }],
-            action_items: vec![ActionItem { owner: "Minh".into(), item: "Send the plan".into(), due: "Friday".into(), done: false, task_id: None }],
+            decisions: vec![Decision { text: "Start on 15 Jan".into(), decided_by: "Lan Tran".into(), condition: String::new(), at: String::new() }],
+            action_items: vec![ActionItem { owner: "Minh".into(), item: "Send the plan".into(), due: "Friday".into(), done: false, task_id: None, waiting: false, at: String::new() }],
             ..Default::default()
         };
         let start = DateTime::parse_from_rfc3339("2026-12-27T10:00:00+07:00").unwrap();
@@ -604,7 +604,7 @@ mod tests {
         let meeting = test_meeting();
         let doc = SummaryDoc {
             decisions: vec![Decision { text: "Go".into(), ..Default::default() }, Decision { text: "Wait".into(), ..Default::default() }],
-            action_items: vec![ActionItem { owner: String::new(), item: "Send".into(), due: String::new(), done: false, task_id: None }],
+            action_items: vec![ActionItem { owner: String::new(), item: "Send".into(), due: String::new(), done: false, task_id: None, waiting: false, at: String::new() }],
             open_issues: vec![crate::modules::meetings::summarise::OpenIssue { issue: "Budget?".into(), ..Default::default() }],
             ..Default::default()
         };

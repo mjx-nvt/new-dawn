@@ -14,8 +14,8 @@ Apple Silicon shares one pool of memory between CPU and GPU, which is why a 16 G
 |---|---|---|---|
 | Speech → text (default) | Whisper `large-v3-turbo` | 1.5 GB file, ~2 GB running | Best speed/accuracy for English; handles Vietnamese well when needed |
 | Speech → text (light) | Whisper `large-v3-turbo-q5_0` | 547 MB | Same model, compressed; use if memory is tight |
-| Text, everyday | **Qwen3.5-9B, Q4_K_M** (`qwen3.5:9b`) | 6.6 GB on disk, ~8–9 GB in use at 16K–64K context | Newest small Qwen (Mar 2026); native vision; thinking mode off by default for speed |
-| Text, fast | Qwen3.5-4B, Q4_K_M (`qwen3.5:4b`) | 3.4 GB on disk | For tagging/classifying and quick answers; can stay resident while Whisper runs |
+| Text, everything (since 0.13.3, D-105) | **Qwen3.5-4B** (`qwen3.5:4b`, nvfp4 on Ollama's MLX runner) | ~10 GB in use at 32K context | One model for every agent; the summary is a checked pipeline of short questions (§11) |
+| ~~Text, everyday~~ | ~~Qwen3.5-9B (`qwen3.5:9b`)~~ | 6.6 GB on disk | Retired in 0.13.3: a Mac set to it moves to the 4B; the Models page offers to remove it |
 | Meaning search | `bge-m3` (or `Qwen3-Embedding-0.6B`) | ~1.2 GB | Multilingual embeddings |
 
 Rough speeds on an M1 Pro (approximate, measure once built): Qwen3.5-9B Q4 writes ~20–30 words/second; Whisper large-v3-turbo transcribes a 1-hour meeting in roughly 3–6 minutes. Rule of thumb for 16 GB: **run one heavy model at a time** — transcribe first, unload Whisper, then summarise. The gateway sequences this automatically; the 4B model can stay resident while Whisper runs.
@@ -84,7 +84,7 @@ One Rust module, `src-tauri/src/kernel/ai/`, with:
 1. **Capture** — v1: the app records the meeting itself: mic (`cpal`) **plus the call's system audio with a Core Audio process tap via `cidre` (macOS 14.2+, no virtual device)** — Meetily ships this in `audio/capture/core_audio.rs`, so it is a port, not research. Needs `NSMicrophoneUsageDescription` + `NSAudioCaptureUsageDescription` in Info.plist and `MACOSX_DEPLOYMENT_TARGET=14.2`. File import (m4a/mp3/wav) is the secondary path.
 2. **Decode and prepare** (import path, port of Meetily): `symphonia` decode (take the sample rate from the decoded stream, not the container), average to mono, peak-normalise, `rubato` sinc resample to 16 kHz, clamp ±1. Live path: mic + tap mixed at 48 kHz, resampled to 16 kHz with `rubato` before VAD.
 3. **Transcribe** — VAD (2000 ms redemption batch / 500 ms live) → split > 25–30 s → Whisper with the meeting's language; progress events per stage with cancel between stages; result = timestamped segments saved to `meeting` + `transcript_segment`, plus an atomic `transcript.json` side-file. Live path: one Whisper worker reading a bounded queue; overflow goes to a catch-up list transcribed after Stop; the UI shows a lag indicator.
-4. **Make sense of it** — Qwen3.5-9B produces summary, decisions, action items (owner guesses), people/organisations, open questions — shown as a **draft for review**; you tick which action items become tasks (workspace + project). Human-in-the-loop, as in the old EntityDraft workflow.
+4. **Make sense of it** — since 0.13.3 qwen3.5:4b reads the transcript in short windows of numbered lines and the code checks every answer against the lines it cites (§11): a short summary, decisions, action items with the person in charge and the time they were said, open questions — shown as a **draft for review**; you tick which action items become tasks (workspace + project). Human-in-the-loop, as in the old EntityDraft workflow.
 5. **Connect** — meeting linked to workspace, project, and entities mentioned; transcript full-text searchable; embeddings make it semantically searchable.
 6. **Later** — speaker diarization; auto-detect which workspace a meeting belongs to; auto-detect that a call started.
 
@@ -109,7 +109,7 @@ Tables: `meeting` (title, held_on, language, audio_path, source: recorded|import
 Checked against huggingface.co/Qwen and the Ollama library:
 - **Qwen3.8-Flash-Next** — 180B parameters on Hugging Face (Ollama's smallest tag ~105 GB). A preview of the Qwen4 architecture. **Cannot run on a 16 GB Mac**; not relevant to New Dawn.
 - **Qwen3.8-27B** (Aug 2026) and **Qwen3.6-27B / 35B-A3B** (Apr 2026) — 18–24 GB on Ollama. Fit 24–32 GB Macs; not this one. The tier table picks them up automatically on a bigger machine.
-- **Qwen3.5 Small** (Mar 2026): 0.8B / 2B / 4B / 9B, native multimodal (vision), thinking on/off (`think: false` in `/api/chat`). Ollama tags `qwen3.5:0.8b|2b|4b|9b` (1.0 / 2.7 / 3.4 / 6.6 GB). **`qwen3.5:9b` is the quality tier and `qwen3.5:4b` the fast tier for New Dawn.**
+- **Qwen3.5 Small** (Mar 2026): 0.8B / 2B / 4B / 9B, native multimodal (vision), thinking on/off (`think: false` in `/api/chat`). Ollama tags `qwen3.5:0.8b|2b|4b|9b` (1.0 / 2.7 / 3.4 / 6.6 GB). **`qwen3.5:9b` was the quality tier and `qwen3.5:4b` the fast tier; since 0.13.3 the 4B does everything (§11, D-105).**
 - **Qwen3-ASR-1.7B / 0.6B** (Jan 2026) — Qwen's own speech-recognition models. Whisper via `whisper-rs` stays the choice (mature Rust path, Core ML/Metal); revisit if a llama.cpp/GGUF route for Qwen3-ASR appears.
 - **Qwen3-Embedding-0.6B** has a GGUF; `bge-m3` remains the default for Vietnamese + English embeddings — benchmark both in P5.2.
 Gateway consequences: `think: true` for the quality tier, `think: false` for the fast tier (decided 2026-10-23 — accuracy over speed); the 9B's vision input can read scanned PDF pages in Phase 5.
@@ -121,3 +121,25 @@ Gateway consequences: `think: true` for the quality tier, `think: false` for the
 - What does raise accuracy on this machine, in order of effect: (1) **thinking mode on** for the quality tier; (2) a **12–14B** model that fits — Gemma 4 12B Q4 (~7–9 GB) and Ministral 3 14B Q4 (~8.5 GB) join the P3a bake-off against Qwen3.5-9B; (3) less compression on the 9B (Q6_K ~7.5 GB or Q8_0 ~11 GB).
 - Memory budget rule stays: one heavy model at a time; the quality model needs Whisper unloaded; use 8K–16K context for long jobs and chunk.
 - Paths to real 27B-class quality later: a 32–48 GB Mac (tier table unlocks Qwen3.6/3.8-27B and 35B-A3B automatically), or a self-hosted Ollama box on your own LAN/Tailscale (64 GB Mac mini/Studio) — the latter relaxes "nothing leaves this laptop" to "nothing leaves machines I own" and must be a deliberate decision (it would need the localhost-only rule widened to an allow-list of your own hosts).
+
+## 11. One model, a checked pipeline (0.13.3, D-105)
+
+The 9B one-call summary was replaced by a pipeline built for a small model: **the model reads, the code checks.** Every step asks one narrow question, and nothing the model says reaches the summary unless the code finds it in the transcript.
+
+1. **Numbered lines.** The transcript becomes `L041 [04:47] Kevin: text` (who spoke from the voices, D-093). It is cut into windows of about 2,000 tokens that repeat 3 lines of the window before.
+2. **Items, per window.** The model lists each task, each thing waited for, each thing done in the meeting, and each idea nobody took on, each with its line and the exact words. The prompt is written as numbered steps with a worked example. The ideas ("talk") are written as just `{"kind": "talk", "line": 16}` and thrown away: giving a small model a place for non-tasks is what raised precision. An answer that runs out of room is asked again in two halves.
+3. **The checks.**
+   - The words must be in the cited line, a neighbour, or the one line of the window that holds them.
+   - A deadline stands only if its words were said; otherwise it is "Not set".
+   - A task due "now" was done in the meeting.
+4. **Who does it, by rule first.**
+   - A name before "will / sẽ / needs to" in the words.
+   - Otherwise "I" (or the model's "I") is the speaker, never for a request ("could you…") or for something waited for.
+   - A name the people memory knows, or one said in these lines.
+   - Otherwise one multiple-choice question per window, offering only people the words name. "Not said" stays **Unassigned**.
+   - A person in charge who is named inside the task itself ("Mr. Lam — call Mr. Lam") becomes Unassigned.
+5. **Points, decisions, open questions, per window.** One call writes 2–4 points, what was agreed, and what was left open, each with its lines. Every figure and name in them must be in those lines.
+6. **One list.** The same item said twice is merged, and a task the meeting says is done goes. Waiting items show as "Waiting on X" and never go into the owner's Tasks.
+7. **The short summary.** One call writes an overview of 3–5 sentences, at most 8 key points and the topics, from the checked points, decisions and tasks only. Then its sentences are checked once more.
+
+The calls of a window take about 3 × 10–20 s on an M1 Pro (the 4B writes ~25 tokens/s there): 277 s a meeting on average over 9 meetings of 6–103 min, 46–544 s. A summary is resumable window by window (D-048). The comparison that chose all this (Sonnet's references, a blind Sonnet judge, the 9B on the same transcripts) is in D-105; its kit (`extract.rs`'s ignored `eval_*` tests, `score.py`, `pool.py`) runs on a copy of the data, never the app's own.

@@ -30,7 +30,7 @@ import { useAgents } from "../../kernel/bridge/agents";
 import { useProfile } from "../../kernel/bridge/profile";
 import AttendeesBlock from "./AttendeesBlock";
 import NamesSheet from "./NamesSheet";
-import { foldName, formatWhen, SUMMARY_LANGS, summaryLangLabel } from "./format";
+import { clockMs, foldName, formatClock, formatWhen, SUMMARY_LANGS, summaryLangLabel } from "./format";
 import styles from "./SummaryTab.module.css";
 
 // Until meeting types drive the structure (P1.4), the same sections the backend uses by default.
@@ -385,19 +385,16 @@ function EnglishSummary({ meeting, view, busy }: { meeting: Meeting; view: Summa
     <>
       {view.naming && !busy && <NamesCard meetingId={meeting.id} suspects={view.naming.suspects} aiChecked={view.naming.ai_checked} />}
 
-      {(view.doc.highlights.length > 0 || meeting.notes_md?.trim()) && (
+      {/* Summaries before 0.13.3 only: since, your notes' points lead the overview (D-105). */}
+      {view.doc.highlights.length > 0 && (
         <div className={`${styles.section} ${styles.highlights}`}>
           <p className="eyebrow">From your notes</p>
           <h3 className="sectionTitle">Highlights</h3>
-          {view.doc.highlights.length > 0 ? (
-            <ul className={styles.highlightList}>
-              {view.doc.highlights.map((h, i) => (
-                <li key={i}>{h}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="ghostText">Not yet captured — re-run with your notes</p>
-          )}
+          <ul className={styles.highlightList}>
+            {view.doc.highlights.map((h, i) => (
+              <li key={i}>{h}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -414,6 +411,13 @@ function EnglishSummary({ meeting, view, busy }: { meeting: Meeting; view: Summa
           locked={busy}
           untasked={section.kind === "action_items" ? peopleWithoutTasks(view) : []}
           items={section.kind === "action_items" ? view.doc.action_items : undefined}
+          timed={
+            section.kind === "decisions"
+              ? view.doc.decisions.map((d) => ({ text: d.text, at: d.at }))
+              : section.kind === "open_questions"
+                ? view.doc.open_issues.map((q) => ({ text: q.issue, at: q.at }))
+                : undefined
+          }
           inTasks={view.in_tasks}
         />
       ))}
@@ -515,19 +519,26 @@ interface SectionProps {
   untasked?: string[];
   /** The action items behind the to-do lines (Action items only), and this meeting's tasks in Tasks. */
   items?: ActionItem_Serialize[];
+  /** Decisions and open questions with where each was said (D-105). */
+  timed?: Timed[];
   inTasks?: string[];
+}
+
+interface Timed {
+  text: string;
+  at: string;
 }
 
 // The minutes are rebuilt from these sections' bullets, so the format matters there (D-025).
 const FORMAT_HINT: Partial<Record<SectionKind, string>> = {
-  key_points: "“- **Topic**”, then “  - point” lines under it",
+  key_points: "One “- ” line per point",
   decisions: "One “- ” line per decision",
   action_items: "“- [ ] **Owner** — task — *due*”, one per line; “- [x] ” when done",
   next_steps: "“- [ ] ” one step per line; “- [x] ” when done",
   open_questions: "One “- ” line per question",
 };
 
-function SectionBlock({ meetingId, index, kind, edited, title, markdown, html, locked, untasked = [], items, inTasks = [] }: SectionProps) {
+function SectionBlock({ meetingId, index, kind, edited, title, markdown, html, locked, untasked = [], items, timed, inTasks = [] }: SectionProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const update = useUpdateSection(meetingId);
   const add = useAddActionItemToTasks(meetingId);
@@ -574,6 +585,7 @@ function SectionBlock({ meetingId, index, kind, edited, title, markdown, html, l
       ) : (kind === "next_steps" || kind === "action_items") && lines.length > 0 ? (
         <>
           <Checklist
+            meetingId={meetingId}
             markdown={markdown}
             locked={locked || update.isPending}
             onChange={(next) => update.mutate({ index, markdown: next })}
@@ -594,6 +606,16 @@ function SectionBlock({ meetingId, index, kind, edited, title, markdown, html, l
             </p>
           )}
         </>
+      ) : !edited && timed?.some((x) => x.at) ? (
+        // Written from the list, so line k is item k: each with where it was said.
+        <ul className={`${styles.prose} ${styles.timed}`}>
+          {timed.map((x, k) => (
+            <li key={k}>
+              {x.text}
+              {x.at && <TimeLink meetingId={meetingId} at={x.at} />}
+            </li>
+          ))}
+        </ul>
       ) : html.trim() ? (
         // Rendered in Rust by pulldown-cmark with raw HTML escaped and links/images reduced to
         // text (email::to_html, tested), so it carries no markup the model could inject.
@@ -630,21 +652,36 @@ function toLines(markdown: string): Line[] {
   });
 }
 
-/** "Owner — task — due": the owner in bold, the due date quieter. */
+/** Where an item was said, as a link to that line of the transcript (D-105). */
+function TimeLink({ meetingId, at }: { meetingId: string; at: string }) {
+  const ms = clockMs(at);
+  return (
+    <Link to="/meetings/$meetingId" params={{ meetingId }} search={{ tab: "transcript", t: ms }} className={styles.at} aria-label={`Said at ${formatClock(ms)}: open the transcript there`}>
+      {formatClock(ms)}
+    </Link>
+  );
+}
+
+const WAITING_ON = "Waiting on ";
+
+/** "Owner — task — due": the owner in bold ("Waiting on" before it plain), the due date quieter. */
 function LineText({ text }: { text: string }) {
   const parts = text.split(" — ");
   if (parts.length < 2) return <span>{text}</span>;
   const due = parts.length > 2 ? parts[parts.length - 1] : null;
   const task = parts.slice(1, due ? -1 : undefined).join(" — ");
+  const waiting = parts[0].startsWith(WAITING_ON);
   return (
     <span>
-      <strong>{parts[0]}</strong> — {task}
+      {waiting && WAITING_ON}
+      <strong>{waiting ? parts[0].slice(WAITING_ON.length) : parts[0]}</strong> — {task}
       {due && <span className={styles.taskDue}> · {due}</span>}
     </span>
   );
 }
 
 interface ChecklistProps {
+  meetingId: string;
   markdown: string;
   locked: boolean;
   onChange: (markdown: string) => void;
@@ -656,7 +693,7 @@ interface ChecklistProps {
 }
 
 /** The to-do list (Action items; Next steps in older summaries): ticking saves the section. */
-function Checklist({ markdown, locked, onChange, items, inTasks, adding, onAdd }: ChecklistProps) {
+function Checklist({ meetingId, markdown, locked, onChange, items, inTasks, adding, onAdd }: ChecklistProps) {
   const lines = toLines(markdown);
   const toggle = (line: Line) => {
     const rows = markdown.split("\n");
@@ -673,6 +710,7 @@ function Checklist({ markdown, locked, onChange, items, inTasks, adding, onAdd }
               <input type="checkbox" checked={t.done} disabled={locked} onChange={() => toggle(t)} />
               <LineText text={t.text} />
             </label>
+            {item?.at && <TimeLink meetingId={meetingId} at={item.at} />}
             {item &&
               (item.task_id && inTasks.includes(item.task_id) ? (
                 <Link
@@ -803,7 +841,7 @@ function NotesCard({ meeting, canRun, onRerun }: { meeting: Meeting; canRun: boo
           }
         }}
       />
-      <p className="fieldHint">{save.error ? save.error.message : save.isPending ? "Saving…" : "What you note here is highlighted in the summary."}</p>
+      <p className="fieldHint">{save.error ? save.error.message : save.isPending ? "Saving…" : "What you note here comes first in the summary."}</p>
       <button
         type="button"
         className="btn btnCompact btnAi"

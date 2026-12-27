@@ -41,8 +41,6 @@ pub struct Owner {
     pub title: String,
     /// The brand's organisation (else its name).
     pub organisation: String,
-    /// The meeting's entity ("" without one, or outside a meeting).
-    pub topic: String,
 }
 
 /// Text the owner typed: no control characters or angle brackets, trimmed, capped.
@@ -94,10 +92,9 @@ pub async fn owner(hub: &Hub, meeting_id: Option<&str>) -> Result<Option<Owner>>
     if name.is_empty() {
         return Ok(None);
     }
-    let found: Option<(String, String, String)> = sqlx::query_as(
+    let found: Option<(String, String)> = sqlx::query_as(
         "SELECT coalesce(json_extract(b.tokens_json, '$.signature_title'), ''), \
-         coalesce(nullif(b.organisation, ''), b.name), \
-         coalesce((SELECT e.name FROM meeting m JOIN entity e ON e.id = m.entity_id WHERE m.id = ?1), '') \
+         coalesce(nullif(b.organisation, ''), b.name) \
          FROM brand b WHERE b.id = coalesce( \
            (SELECT e.brand_id FROM meeting m JOIN entity e ON e.id = m.entity_id WHERE m.id = ?1), \
            (SELECT brand_id FROM entity WHERE is_default = 1))",
@@ -105,8 +102,8 @@ pub async fn owner(hub: &Hub, meeting_id: Option<&str>) -> Result<Option<Owner>>
     .bind(meeting_id)
     .fetch_optional(&hub.pool()?)
     .await?;
-    let (title, organisation, topic) = found.unwrap_or_default();
-    Ok(Some(Owner { name, title, organisation, topic }))
+    let (title, organisation) = found.unwrap_or_default();
+    Ok(Some(Owner { name, title, organisation }))
 }
 
 #[cfg(test)]
@@ -147,9 +144,9 @@ mod tests {
             entities::set_meeting(&pool, "m1", Some(&board.id)).await.unwrap();
 
             let o = super::owner(&hub, Some("m1")).await.unwrap().unwrap();
-            assert_eq!((o.name.as_str(), o.title.as_str(), o.organisation.as_str(), o.topic.as_str()), ("Tien", "Director", "Saigon IFC", "Board"));
+            assert_eq!((o.name.as_str(), o.title.as_str(), o.organisation.as_str()), ("Tien", "Director", "Saigon IFC"));
             let o = super::owner(&hub, None).await.unwrap().unwrap();
-            assert_eq!((o.title.as_str(), o.topic.as_str()), ("Director", ""), "the Default entity's, no meeting");
+            assert_eq!(o.title, "Director", "the Default entity's, no meeting");
             sqlx::query("UPDATE entity SET is_default = 0").execute(&pool).await.unwrap();
             let o = super::owner(&hub, None).await.unwrap().unwrap();
             assert_eq!((o.title.as_str(), o.organisation.as_str()), ("", ""), "no Default: no title");

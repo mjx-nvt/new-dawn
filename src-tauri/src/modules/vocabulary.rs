@@ -467,7 +467,6 @@ mod tests {
             name: "Nguyễn Văn Tiến".into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
-            topic: String::new(),
         };
         let with_me = people::with_owner(people.clone(), Some(&owner));
         assert_eq!(

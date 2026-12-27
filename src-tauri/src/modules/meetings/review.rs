@@ -25,6 +25,11 @@ struct Entry {
     children: Vec<String>,
 }
 
+/// Key points written as topics with points under them, the shape before the short summary.
+fn topics(items: &[Entry]) -> bool {
+    items.iter().any(|e| !e.children.is_empty())
+}
+
 fn entries(markdown: &str) -> Vec<Entry> {
     entries_at(markdown).into_iter().map(|(_, e)| e).collect()
 }
@@ -118,12 +123,17 @@ fn action_line(text: &str) -> ActionItem {
             parts = hyphens;
         }
     }
-    let make = |owner: &str, item: &str, due: &str| ActionItem {
-        owner: owner.to_owned(),
-        item: item.to_owned(),
-        due: due.to_owned(),
-        done: false,
-        task_id: None,
+    let make = |owner: &str, item: &str, due: &str| {
+        let waited = owner.strip_prefix(summarise::WAITING_ON);
+        ActionItem {
+            owner: waited.unwrap_or(owner).to_owned(),
+            item: item.to_owned(),
+            due: due.to_owned(),
+            done: false,
+            task_id: None,
+            waiting: waited.is_some(),
+            at: String::new(),
+        }
     };
     match parts.as_slice() {
         [owner, item] => make(owner, item, "Not set"),
@@ -151,7 +161,9 @@ pub fn apply_edit(doc: &mut SummaryDoc, index: usize, markdown: &str) -> Result<
     section.edited = true;
     let items = entries(markdown);
     match section.kind {
-        SectionKind::KeyPoints => {
+        // Topics with their points (before 0.13.3) are the minutes' discussion; the short
+        // summary's key points are sentences of their own, and its topics stay (D-105).
+        SectionKind::KeyPoints if topics(&items) => {
             doc.discussion = items
                 .into_iter()
                 .map(|e| Topic {
@@ -168,6 +180,7 @@ pub fn apply_edit(doc: &mut SummaryDoc, index: usize, markdown: &str) -> Result<
                     Decision {
                         decided_by: old.map(|d| d.decided_by.clone()).unwrap_or_default(),
                         condition: old.map(|d| d.condition.clone()).unwrap_or_default(),
+                        at: old.map(|d| d.at.clone()).unwrap_or_default(),
                         text: e.text,
                     }
                 })
@@ -175,6 +188,12 @@ pub fn apply_edit(doc: &mut SummaryDoc, index: usize, markdown: &str) -> Result<
         }
         SectionKind::ActionItems => {
             let mut tasks: Vec<ActionItem> = items.iter().map(|e| action(&e.text)).collect();
+            // The time in the transcript stays with the same item.
+            for task in &mut tasks {
+                if let Some(old) = doc.action_items.iter().find(|o| same_task(o, task)) {
+                    task.at = old.at.clone();
+                }
+            }
             let ticks_only = tasks.len() == doc.action_items.len()
                 && tasks
                     .iter()
@@ -195,6 +214,7 @@ pub fn apply_edit(doc: &mut SummaryDoc, index: usize, markdown: &str) -> Result<
                     OpenIssue {
                         who: old.map(|q| q.who.clone()).unwrap_or_default(),
                         by: old.map(|q| q.by.clone()).unwrap_or_default(),
+                        at: old.map(|q| q.at.clone()).unwrap_or_default(),
                         issue: e.text,
                     }
                 })
@@ -363,7 +383,7 @@ pub fn keep_edits(new: &mut SummaryDoc, old: &SummaryDoc) {
         };
         *section = kept.clone();
         match kept.kind {
-            SectionKind::KeyPoints => new.discussion = old.discussion.clone(),
+            SectionKind::KeyPoints if topics(&entries(&kept.markdown)) => new.discussion = old.discussion.clone(),
             SectionKind::Decisions => new.decisions = old.decisions.clone(),
             SectionKind::ActionItems => new.action_items = old.action_items.clone(),
             SectionKind::OpenQuestions => new.open_issues = old.open_issues.clone(),
@@ -698,12 +718,12 @@ mod tests {
             decisions: vec![Decision {
                 text: "Host at city hall".into(),
                 decided_by: "Chair".into(),
-                condition: "If free".into(),
+                condition: "If free".into(), at: String::new(),
             }],
             open_issues: vec![OpenIssue {
                 issue: "Invite the observer?".into(),
                 who: "Management".into(),
-                by: "Friday".into(),
+                by: "Friday".into(), at: String::new(),
             }],
             ..SummaryDoc::default()
         }
@@ -736,6 +756,9 @@ mod tests {
         assert_eq!(d.discussion[0].topic, "Pipeline");
         assert_eq!(d.discussion[0].points, vec!["Twelve deals"]);
         assert!(d.sections[1].edited);
+        // The short summary's key points are sentences: an edit leaves the topics alone.
+        apply_edit(&mut d, 1, "- Twelve deals are open.\n- The budget is due Friday.").unwrap();
+        assert_eq!((d.discussion.len(), d.discussion[0].topic.as_str()), (1, "Pipeline"));
 
         apply_edit(&mut d, 2, "- host at city hall\n- Sign by Friday").unwrap();
         assert_eq!(
@@ -795,7 +818,7 @@ mod tests {
                 item: "send agenda".into(),
                 due: "Friday".into(),
                 done: false,
-                task_id: None,
+                task_id: None, waiting: false, at: String::new(),
             }]
         };
         let mut t = doc();
@@ -811,6 +834,24 @@ mod tests {
         assert!(fresh.action_items[0].done && fresh.sections[3].markdown.starts_with("- [x]"));
 
         assert!(apply_edit(&mut d, 99, "x").is_err());
+
+        // Something waited for keeps its mark, and an item its time, through an edit (D-105).
+        let mut w = doc();
+        w.action_items = vec![ActionItem {
+            owner: "Mr. Grant".into(),
+            item: "Send the reply".into(),
+            due: "Not set".into(),
+            done: false,
+            task_id: None,
+            waiting: true,
+            at: "04:47".into(),
+        }];
+        let text = summarise::action_items_markdown(&w.action_items);
+        assert!(text.starts_with("- [ ] Waiting on **Mr. Grant** — Send the reply"), "{text}");
+        apply_edit(&mut w, 3, &format!("{text}\n- Minh — Call the bank")).unwrap();
+        let (a, b) = (&w.action_items[0], &w.action_items[1]);
+        assert!(a.waiting && a.owner == "Mr. Grant" && a.at == "04:47", "{a:?}");
+        assert!(!b.waiting && b.at.is_empty());
     }
 
     #[test]
@@ -820,7 +861,7 @@ mod tests {
             item: text.into(),
             due: "Friday".into(),
             done: false,
-            task_id: link.map(Into::into),
+            task_id: link.map(Into::into), waiting: false, at: String::new(),
         };
         let links = |d: &SummaryDoc| {
             d.action_items

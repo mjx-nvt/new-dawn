@@ -115,7 +115,8 @@ pub fn render(doc: &SummaryDoc, ctx: &EmailContext) -> (String, String) {
             "**Action items**\n\n"
         });
         for a in &doc.action_items {
-            body.push_str(&format!("- **{}** — {} — *{}*\n", a.owner, a.item, a.due));
+            let waiting = if a.waiting { super::summarise::WAITING_ON } else { "" };
+            body.push_str(&format!("- {waiting}**{}** — {} — *{}*\n", a.owner, a.item, a.due));
         }
         body.push('\n');
     }
@@ -306,7 +307,7 @@ mod tests {
                 item: "circulate the agenda".into(),
                 due: "Friday".into(),
                 done: false,
-                task_id: None,
+                task_id: None, waiting: false, at: String::new(),
             }],
             ..SummaryDoc::default()
         }
@@ -339,7 +340,6 @@ mod tests {
             name: "Nguyễn Văn Tiến".into(),
             title: "Head of Hub".into(),
             organisation: "VIFC".into(),
-            topic: String::new(),
         };
         let (_, vi) = render(
             &doc(),

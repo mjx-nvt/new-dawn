@@ -30,7 +30,7 @@ const PATIENT_SILENCE_LIMIT: Duration = Duration::from_secs(20 * 60);
 /// Ollama's port: what reaches the model goes through the gateway, never around it (rule 2).
 pub const PORT: u16 = 11434;
 /// The text model until the user picks another in Settings → Models (D-027).
-pub const DEFAULT_MODEL: &str = "qwen3.5:9b";
+pub const DEFAULT_MODEL: &str = "qwen3.5:4b";
 /// App setting holding the picked model.
 pub const MODEL_SETTING: &str = "ollama_model";
 /// The picked model ("" = default); loaded at launch, changed by `select`.
@@ -688,11 +688,6 @@ impl TextSession<'_> {
     /// The model this session talks to.
     pub fn model(&self) -> &str {
         &self.model
-    }
-
-    /// The context the calls really get: the session's, or less when the model has less (D-050).
-    pub async fn context(&self) -> u32 {
-        self.num_ctx.min(caps(&self.model).await.context)
     }
 
     /// A higher lane waits for the AI: a long run should `make_way` at its next checkpoint.

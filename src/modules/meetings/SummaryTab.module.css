@@ -261,3 +261,18 @@
   margin-top: -2px; /* centred on the first line of text */
 }
 .untasked { margin-top: var(--space-3); }
+
+/* Where an item was said: a quiet link to that line of the transcript (D-105). */
+.at {
+  flex: none;
+  margin-left: var(--space-2);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+.taskRow > .at { margin-top: 2px; } /* on the first line of text */
+.at:hover,
+.at:focus-visible { color: var(--primary-text); text-decoration: underline; }
+.timed { margin: 0; padding-left: var(--space-5); }
+.timed li + li { margin-top: var(--space-1); }
