@@ -326,6 +326,9 @@ select.input:disabled { opacity: .5; }
 .chipNegative { background: var(--status-negative-tint); color: var(--status-negative); }
 /* An entity (D-097): a neutral chip with its colour as a dot (`--entity-1…8`). */
 .entityDot { flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+/* "New entity…" in a picker: the name, typed where the picker was. */
+.newEntityField { display: inline-flex; align-items: center; gap: var(--space-2); }
+.newEntityField .input { width: 180px; }
 
 /* Popover menu (the ⋯ button): the shape of a macOS menu — glass, 5 px inset, 13 px rows,
    the system accent as the hover fill (what native menus use), hairline separators. */

@@ -1,6 +1,6 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useSetProjectEntity, useEntities } from "../../kernel/bridge/entities";
-import { EntityChip } from "../../kernel/shell/EntityChip";
+import { EntityChip, NewEntityField } from "../../kernel/shell/EntityChip";
 import { useState } from "react";
 import { useArchivePmProject, usePmProjects, useUpdatePmProject, type PmProject } from "../../kernel/bridge/pm";
 import { usePeople } from "../../kernel/bridge/people";
@@ -107,6 +107,13 @@ function Actions({ project: p }: { project: PmProject }) {
   const entities = useEntities().data ?? [];
   const setEntity = useSetProjectEntity();
   const navigate = useNavigate();
+  const [naming, setNaming] = useState(false);
+  if (naming)
+    return (
+      <span className={styles.actions}>
+        <NewEntityField onCreated={(entity) => (setNaming(false), setEntity.mutate({ projectId: p.id, entityId: entity.id }))} onCancel={() => setNaming(false)} />
+      </span>
+    );
   return (
     <span className={styles.actions}>
       <button type="button" className="btn btnGhost btnCompact" aria-label={p.favorite ? `Remove ${p.name} from favorites` : `Add ${p.name} to favorites`} aria-pressed={p.favorite} disabled={update.isPending} onClick={() => update.mutate({ id: p.id, patch: { favorite: !p.favorite } })}>
@@ -118,6 +125,7 @@ function Actions({ project: p }: { project: PmProject }) {
           { label: "Settings", onSelect: () => void navigate({ to: "/projects/$projectId", params: { projectId: p.id }, search: { tab: "settings" } }) },
           ...entities.map((t, i) => ({ label: `Entity: ${t.name}${t.id === p.entity_id ? "  ✓" : ""}`, separator: i === 0, onSelect: () => setEntity.mutate({ projectId: p.id, entityId: t.id }) })),
           { label: "No entity", disabled: !p.entity_id, onSelect: () => setEntity.mutate({ projectId: p.id, entityId: null }) },
+          { label: "New entity…", onSelect: () => setNaming(true) },
           { label: p.archived_at ? "Restore" : "Archive", separator: true, onSelect: () => archive.mutate({ id: p.id, archived: !p.archived_at }) },
         ]}
       />

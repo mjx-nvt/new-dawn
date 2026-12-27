@@ -1,8 +1,10 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEntities, useSetProjectEntity } from "../../kernel/bridge/entities";
 import { useArchivePmProject, usePmProject } from "../../kernel/bridge/pm";
 import { useVisitPm } from "../../kernel/bridge/pmHome";
 import { useDeleteProject, useProject, useUpdateProject, type Project, type ProjectPatch, type ProjectUpdate } from "../../kernel/bridge/projects";
+import { EntityPicker } from "../../kernel/shell/EntityChip";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { usePageTitle } from "../../kernel/shell/pageTitle";
 import { formatWhen } from "../meetings/format";
@@ -36,6 +38,8 @@ export default function ProjectPage() {
   const plane = usePmProject(projectId);
   const pm = plane.data;
   const archive = useArchivePmProject();
+  const entities = useEntities().data ?? [];
+  const setEntity = useSetProjectEntity();
   const f = pm?.features;
   useVisitPm("project", projectId);
   // The project's parts are the rail's rows (D-089, D-090); `parts` says which this project has.
@@ -52,7 +56,7 @@ export default function ProjectPage() {
   const p = d?.project;
   usePageTitle(p?.name);
   const save = (patch: ProjectPatch) => p && update.mutate({ id: p.id, patch });
-  const error = dossier.error ?? plane.error ?? update.error ?? remove.error ?? archive.error;
+  const error = dossier.error ?? plane.error ?? update.error ?? remove.error ?? archive.error ?? setEntity.error;
 
   return (
     <div className="page">
@@ -67,6 +71,11 @@ export default function ProjectPage() {
             {p?.name ?? "…"}
           </h1>
           {p && <p className={styles.meta}>{[p.phase, milestoneText(p)].filter(Boolean).join(" · ") || "No phase or milestone yet"}</p>}
+          {pm && (
+            <div className={styles.entity}>
+              <EntityPicker entities={entities} value={pm.entity_id} disabled={setEntity.isPending} onChange={(entityId) => setEntity.mutate({ projectId, entityId })} />
+            </div>
+          )}
         </div>
         {p && (
           <div className={styles.headActions}>

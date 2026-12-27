@@ -9,7 +9,10 @@ import { useManualWorkflows, useRunWorkflow } from "../bridge/workflows";
 import { usePmProjects } from "../bridge/pm";
 import { useSearchPm } from "../bridge/pmHome";
 import { useSearchPmItems } from "../bridge/pmItems";
+import { useEntities, type Entity } from "../bridge/entities";
+import { useSearchMeetings } from "../bridge/meetings";
 import CreateItem from "../../modules/projects/items/CreateItem";
+import { EntityChip } from "./EntityChip";
 import styles from "./CommandMenu.module.css";
 import { SHORTCUTS } from "./useShortcuts";
 
@@ -18,6 +21,8 @@ interface Entry {
   section: string;
   label: string;
   hint?: string;
+  /** A meeting's entity, as a chip after the label. */
+  entity?: Entity;
   run: () => void;
 }
 
@@ -54,6 +59,9 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
   const pmProjects = (usePmProjects().data ?? []).filter((p) => !p.archived_at);
   const pmHits = useSearchPm(q);
   const itemHits = useSearchPmItems(q.trim(), "", modules.projects && open && q.trim().length > 1);
+  // Meetings by title, transcript and summary, with their entity; entities by name (D-103).
+  const meetingHits = useSearchMeetings(open && q.trim().length > 1 ? q : "");
+  const entities = useEntities().data ?? [];
   const createDef = useObject(creating ?? undefined);
   const create = useCreateRecord(creating ?? undefined);
   // Manual workflows (D-068): the global ones run from here; on a record's page, those that
@@ -103,6 +111,14 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
     }
     const quick = !!needle && recordObjects.some((o) => o.label_singular.toLowerCase().startsWith(needle) || o.label_plural.toLowerCase().startsWith(needle));
     if (quick) out.push(...creates);
+    if (needle.length > 1)
+      for (const h of (meetingHits.data ?? []).slice(0, 6)) {
+        const m = h.meeting;
+        out.push({ id: `meeting:${m.id}`, section: "Meetings", label: m.title, entity: entities.find((e) => e.id === m.entity_id), run: go(() => void navigate({ to: "/meetings/$meetingId", params: { meetingId: m.id }, search: { tab: "transcript" } })) });
+      }
+    if (needle)
+      for (const e of entities.filter((e) => fits(e.name)))
+        out.push({ id: `entity:${e.id}`, section: "Entities", label: e.name, hint: e.is_default ? "Default" : "Entity", run: go(() => void navigate({ to: "/entities", search: { id: e.id } })) });
     if (needle) for (const h of hits.data ?? []) out.push({ id: `hit:${h.record_id}`, section: "Records", label: h.label || "Unnamed", hint: h.object_plural, run: go(() => void navigate({ to: "/crm/$object/$recordId", params: { object: h.object_plural, recordId: h.record_id } })) });
     // Plane's Power K (D-082): work items by key or title, then projects, cycles, modules and
     // pages by name.
@@ -144,7 +160,8 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
       ["People: names and spellings", () => void openSettings("people")],
       ["Vocabulary", () => void openSettings("vocabulary")],
       ["Agents", () => void openSettings("agents")],
-      ["Entities", () => void openSettings("entities")],
+      ["Entities", () => void navigate({ to: "/entities" })],
+      ["Settings: entities", () => void openSettings("entities")],
     ];
     for (const [label, fn] of pages) if (fits(label)) out.push({ id: `page:${label}`, section: "Go to", label, run: go(fn) });
     if (modules.crm) {
@@ -285,6 +302,7 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
                     return (
                       <button key={e.id} type="button" role="option" aria-selected={i === selected} className={i === selected ? `${styles.row} ${styles.rowSelected}` : styles.row} onMouseEnter={() => setSelected(i)} onClick={e.run}>
                         <span className={styles.rowLabel}>{e.label}</span>
+                        {e.entity && <EntityChip entity={e.entity} />}
                         {e.hint && <span className={styles.rowHint}>{e.hint}</span>}
                       </button>
                     );

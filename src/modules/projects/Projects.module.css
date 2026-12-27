@@ -6,6 +6,8 @@
   gap: var(--space-4);
 }
 .titles { min-width: 0; }
+/* The project's entity (D-097): its chip opens the picker. */
+.entity { margin-top: var(--space-2); margin-left: calc(-1 * var(--space-2)); }
 .headActions { display: flex; align-items: center; gap: var(--space-3); }
 .list {
   display: flex;

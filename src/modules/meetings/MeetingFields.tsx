@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMeetingTypes, type Language } from "../../kernel/bridge/meetings";
 import { useEntities } from "../../kernel/bridge/entities";
+import { NewEntityField } from "../../kernel/shell/EntityChip";
 import { LANGUAGE_LABEL } from "./format";
 
 const LANGUAGES: Language[] = ["en", "vi", "auto"];
+/** The select's "New entity…" row. */
+const NEW = "new-entity";
 /** The entity a new meeting starts with on this Mac: the last one used (D-097). */
 const LAST_ENTITY = "newdawn.lastEntity";
 
@@ -40,6 +43,7 @@ export default function MeetingFields(props: Props) {
   const entities = useEntities();
   const types = useMeetingTypes();
   const { typeId, onTypeChange, onLanguageChange, entityId, onEntityChange } = props;
+  const [naming, setNaming] = useState(false);
 
   const pickType = (id: string) => {
     onTypeChange(id);
@@ -76,22 +80,34 @@ export default function MeetingFields(props: Props) {
         {props.withType !== false && (
           <label className="field">
             <span className="fieldLabel">Entity</span>
-            <select
-              className="input"
-              value={entityId}
-              onChange={(e) => {
-                onEntityChange(e.target.value);
-                const type = entities.data?.find((t) => t.id === e.target.value)?.meeting_type_id;
-                if (type) pickType(type);
-              }}
-            >
-              <option value="">No entity</option>
-              {entities.data?.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            {naming ? (
+              <NewEntityField
+                onCreated={(entity) => {
+                  setNaming(false);
+                  onEntityChange(entity.id);
+                }}
+                onCancel={() => setNaming(false)}
+              />
+            ) : (
+              <select
+                className="input"
+                value={entityId}
+                onChange={(e) => {
+                  if (e.target.value === NEW) return setNaming(true);
+                  onEntityChange(e.target.value);
+                  const type = entities.data?.find((t) => t.id === e.target.value)?.meeting_type_id;
+                  if (type) pickType(type);
+                }}
+              >
+                <option value="">No entity</option>
+                {entities.data?.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+                <option value={NEW}>New entity…</option>
+              </select>
+            )}
           </label>
         )}
         {props.withType !== false && (
