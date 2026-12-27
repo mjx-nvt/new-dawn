@@ -113,6 +113,7 @@ pub async fn insights(pool: &SqlitePool, project: Option<&str>, axis: &str) -> R
         "label" => format!("SELECT coalesce({}, 'none'), coalesce(min(l.name), 'No label'), count(*), {done} {FROM} LEFT JOIN pm_item_label il ON il.item_id = i.id LEFT JOIN pm_label l ON l.id = il.label_id WHERE {SCOPE} GROUP BY 1 ORDER BY 3 DESC", key("l.id", "l.name")),
         "cycle" => format!("SELECT coalesce({}, 'none'), coalesce(min(c.name), 'No cycle'), count(*), {done} {FROM} LEFT JOIN pm_cycle_item ci ON ci.item_id = i.id LEFT JOIN pm_cycle c ON c.id = ci.cycle_id WHERE {SCOPE} GROUP BY 1 ORDER BY 3 DESC", key("c.id", "c.name")),
         "module" => format!("SELECT coalesce({}, 'none'), coalesce(min(d.name), 'No module'), count(*), {done} {FROM} LEFT JOIN pm_module_item x ON x.item_id = i.id LEFT JOIN pm_module d ON d.id = x.module_id WHERE {SCOPE} GROUP BY 1 ORDER BY 3 DESC", key("d.id", "d.name")),
+        "entity" => format!("SELECT coalesce(e.id, 'none'), coalesce(min(e.name), 'No entity'), count(*), {done} {FROM} LEFT JOIN project pe ON pe.id = i.project_id LEFT JOIN entity e ON e.id = pe.entity_id WHERE {SCOPE} GROUP BY 1 ORDER BY 3 DESC"),
         _ => return Err(anyhow!(AppError::invalid("Work items can't be counted by that"))),
     };
     let rows: Vec<(String, String, u32, u32)> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(project).fetch_all(pool).await?;

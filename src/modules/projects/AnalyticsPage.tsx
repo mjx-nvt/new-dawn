@@ -30,6 +30,7 @@ const AXES = [
   { key: "label", label: "Label" },
   { key: "cycle", label: "Cycle" },
   { key: "module", label: "Module" },
+  { key: "entity", label: "Entity" },
 ] as const;
 
 const daysAgo = (n: number) => {

@@ -204,6 +204,17 @@ pub async fn merge(pool: &SqlitePool, from: &str, into: &str) -> Result<Entity> 
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM person_origin WHERE entity_id = ?").bind(from).execute(&mut *tx).await?;
+    // Saved views' Entity filters name the merged one: they name the kept one, once.
+    sqlx::query(
+        "UPDATE pm_view SET rules_json = (SELECT json_group_array(json(CASE WHEN json_extract(r.value, '$.field') = 'entity' \
+             THEN json_set(r.value, '$.values', json((SELECT json_group_array(DISTINCT CASE WHEN v.value = ?2 THEN ?1 ELSE v.value END) FROM json_each(r.value, '$.values') AS v))) \
+             ELSE r.value END)) FROM json_each(pm_view.rules_json) AS r) \
+         WHERE EXISTS (SELECT 1 FROM json_each(pm_view.rules_json) AS r, json_each(r.value, '$.values') AS v WHERE json_extract(r.value, '$.field') = 'entity' AND v.value = ?2)",
+    )
+    .bind(into)
+    .bind(from)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("UPDATE entity SET archived = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?")
         .bind(from)
         .execute(&mut *tx)
@@ -384,8 +395,14 @@ mod tests {
             let (brand,): (String,) = sqlx::query_as("SELECT name FROM brand WHERE id = ?").bind(&smifc.brand_id).fetch_one(&pool).await.unwrap();
             assert_eq!(brand, "SMIFC Hub");
 
-            // Merging the Default passes it on, and archives the merged one.
+            // Merging the Default passes it on, and archives the merged one; a saved view's Entity
+            // filter names the kept one, once.
+            use crate::modules::pm::{display::PmDisplay, filters::PmRule, views};
+            let rule = |values: &[&str]| vec![PmRule { field: "entity".into(), op: "in".into(), values: values.iter().map(|v| v.to_string()).collect() }];
+            let view = views::PmViewInput { project_id: None, name: "Theirs".into(), description: String::new(), rules: rule(&[&smifc.id, &vifc.id]), display: PmDisplay::default(), is_private: false };
+            let view = views::create(&pool, view).await.unwrap();
             let into = merge(&pool, &smifc.id, &vifc.id).await.unwrap();
+            assert_eq!(views::get(&pool, &view.id).await.unwrap().rules, rule(&[&vifc.id]));
             assert_eq!(into.meetings, 1, "the meeting moved");
             assert!(into.is_default, "the Default passed on");
             let gone = get(&pool, &smifc.id).await.unwrap();

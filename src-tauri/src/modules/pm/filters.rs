@@ -1,5 +1,6 @@
 //! Plane's filters for work items (D-077): a rule a field — the title, the state or its group, the
 //! priority, assignees, labels, who made it, who follows it, whom its comments mention, its cycle, its modules,
+//! its project's entity (0.13.1),
 //! the start, due, created and updated dates — with Plane's operators (any of, none of, contains; is,
 //! before, after, on or before, on or after, between, not, empty, not empty); the rules all hold,
 //! a rule's values any one. Dates are days (YYYY-MM-DD) or words for the owner's days — today,
@@ -21,7 +22,7 @@ pub struct PmRule {
     pub values: Vec<String>,
 }
 
-pub const FIELDS: [&str; 15] = ["title", "state", "state_group", "priority", "assignees", "labels", "created_by", "subscribers", "mentions", "cycle", "module", "start", "due", "created", "updated"];
+pub const FIELDS: [&str; 16] = ["title", "state", "state_group", "priority", "assignees", "labels", "created_by", "subscribers", "mentions", "cycle", "module", "start", "due", "created", "updated", "entity"];
 const LIST_OPS: [&str; 2] = ["in", "not_in"];
 const DATE_OPS: [&str; 9] = ["is", "before", "after", "on_or_before", "on_or_after", "between", "not", "empty", "not_empty"];
 
@@ -110,6 +111,21 @@ pub fn sql(rules: &[PmRule], today: NaiveDate, start: WeekStart) -> Result<(Stri
                 };
                 out.push_str(&format!(" AND {column} {}IN ({})", if r.op == "not_in" { "NOT " } else { "" }, marks(values.len())));
                 binds.extend(values);
+            }
+            "entity" => {
+                // The item's project's entity; "none": a project with none.
+                if !LIST_OPS.contains(&r.op.as_str()) {
+                    return Err(invalid(format!("\"{}\" isn't a way to filter entity", r.op)));
+                }
+                if values.is_empty() {
+                    continue;
+                }
+                out.push_str(&format!(
+                    " AND coalesce((SELECT p.entity_id FROM project p WHERE p.id = i.project_id), '') {}IN ({})",
+                    if r.op == "not_in" { "NOT " } else { "" },
+                    marks(values.len())
+                ));
+                binds.extend(values.into_iter().map(|v| if v == "none" { String::new() } else { v }));
             }
             "assignees" | "labels" | "subscribers" | "mentions" | "cycle" | "module" => {
                 if !LIST_OPS.contains(&r.op.as_str()) {

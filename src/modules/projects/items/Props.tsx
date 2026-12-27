@@ -1,9 +1,11 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { usePmEstimates, usePmLabels, usePmStates, type PmLabel, type StateGroup } from "../../../kernel/bridge/pm";
+import { usePmEstimates, usePmLabels, usePmProjects, usePmStates, type PmLabel, type StateGroup } from "../../../kernel/bridge/pm";
 import { usePmCycles } from "../../../kernel/bridge/pmCycles";
 import { usePmModules } from "../../../kernel/bridge/pmModules";
 import { useCreatePmItem, usePmItems, type PmItem, type Priority } from "../../../kernel/bridge/pmItems";
 import { usePeople } from "../../../kernel/bridge/people";
+import { useEntities, type Entity } from "../../../kernel/bridge/entities";
+import { EntityChip } from "../../../kernel/shell/EntityChip";
 import { colorOf } from "../../../kernel/charts/Charts";
 import { whoName } from "../pm";
 import { formatDateTime, formatDay } from "../../../kernel/format/format";
@@ -155,10 +157,22 @@ export function ParentPick({ projectId, value, self, disabled, onChange }: { pro
   );
 }
 
+/** A work item's entity: its project's (0.13.1), not the item's own. */
+export function useEntityOf(): (i: Pick<PmItem, "project_id">) => Entity | undefined {
+  const projects = usePmProjects().data;
+  const entities = useEntities(true).data;
+  return (i) => {
+    const id = projects?.find((p) => p.id === i.project_id)?.entity_id;
+    return id ? entities?.find((e) => e.id === id) : undefined;
+  };
+}
+
 /** The properties a row, a card or a timeline label shows, as the display says. */
 export function ItemProps({ item: i, has, labels, who }: { item: PmItem; has: (p: Property) => boolean; labels: PmLabel[]; who: (w: string) => string }) {
+  const entity = useEntityOf()(i);
   return (
     <span className={styles.rowProps}>
+      {has("entity") && entity && <EntityChip entity={entity} />}
       {has("state") && (
         <span className={styles.prop}>
           <Dot color={i.state_color} /> {i.state_name}

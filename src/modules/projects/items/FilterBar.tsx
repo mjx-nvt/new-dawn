@@ -2,6 +2,7 @@ import { usePmLabels, usePmStates } from "../../../kernel/bridge/pm";
 import { usePmCycles } from "../../../kernel/bridge/pmCycles";
 import { usePmModules } from "../../../kernel/bridge/pmModules";
 import { usePeople } from "../../../kernel/bridge/people";
+import { useEntities } from "../../../kernel/bridge/entities";
 import type { PmRule } from "../../../kernel/bridge/pmViews";
 import { useState } from "react";
 import { dayKeyIn, formatDay } from "../../../kernel/format/format";
@@ -30,6 +31,7 @@ const FIELDS: { field: string; label: string; kind: Kind; project?: boolean }[] 
   { field: "due", label: "Due date", kind: "date" },
   { field: "created", label: "Created on", kind: "date" },
   { field: "updated", label: "Updated on", kind: "date" },
+  { field: "entity", label: "Entity", kind: "list" },
 ];
 
 const DATE_OPS: { op: string; label: string }[] = [
@@ -102,6 +104,7 @@ export default function FilterBar({ projectId, cycles: cyclesOn = false, modules
   const cycles = usePmCycles(projectId ?? "").data ?? [];
   const modules = usePmModules(projectId ?? "").data ?? [];
   const people = usePeople().data ?? [];
+  const entities = useEntities(true).data ?? [];
   const fields = FIELDS.filter((f) => (projectId || !f.project) && (f.field !== "cycle" || cyclesOn) && (f.field !== "module" || modulesOn));
   const set = (at: number, rule: PmRule) => onChange(rules.map((r, n) => (n === at ? rule : r)));
 
@@ -117,6 +120,8 @@ export default function FilterBar({ projectId, cycles: cyclesOn = false, modules
         return [...labels.filter((l) => !labels.some((c) => c.parent_id === l.id)).map((l) => ({ value: l.id, label: l.name })), { value: "none", label: "No label" }];
       case "cycle":
         return [...cycles.map((c) => ({ value: c.id, label: c.name })), { value: "none", label: "No cycle" }];
+      case "entity":
+        return [...entities.map((e) => ({ value: e.id, label: e.name })), { value: "none", label: "No entity" }];
       case "module":
         return [...modules.map((m) => ({ value: m.id, label: m.name })), { value: "none", label: "No module" }];
       default:

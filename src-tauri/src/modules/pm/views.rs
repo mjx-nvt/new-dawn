@@ -331,6 +331,18 @@ mod tests {
             assert_eq!(items::query(&pool, None, &[rule("due", "between", &["2026-11-01", "2026-11-30"])], today, WeekStart::Monday).await.unwrap().len(), 4);
             assert_eq!(items::query(&pool, None, &[rule("assignees", "in", &["none"])], today, WeekStart::Monday).await.unwrap().len(), 1, "no assignee");
             assert_eq!(items::query(&pool, None, &[rule("title", "contains", &["the"])], today, WeekStart::Monday).await.unwrap().len(), 5);
+            // Entity: the project's (0.13.1). VIFC's four items are hers; Sandbox has none.
+            let input = crate::modules::entities::EntityInput { name: "VIFC".into(), color: String::new(), meeting_type_id: None };
+            let e = crate::modules::entities::create(&pool, input).await.unwrap();
+            crate::modules::entities::set_project(&pool, &p.id, Some(&e.id)).await.unwrap();
+            let by = |op: &str, v: &[&str]| {
+                let (pool, rules) = (pool.clone(), [rule("entity", op, v)]);
+                async move { items::query(&pool, None, &rules, today, WeekStart::Monday).await.unwrap().len() }
+            };
+            assert_eq!((by("in", &[&e.id]).await, by("not_in", &[&e.id]).await, by("in", &["none"]).await), (4, 1, 1));
+            assert_eq!(by("in", &[&e.id, "none"]).await, 5);
+            let counts = crate::modules::pm::analytics::insights(&pool, None, "entity").await.unwrap();
+            assert_eq!(counts.iter().map(|c| (c.label.as_str(), c.total)).collect::<Vec<_>>(), [("VIFC", 4), ("No entity", 1)]);
             assert!(items::query(&pool, None, &[rule("colour", "in", &["red"])], today, WeekStart::Monday).await.is_err());
             assert!(items::query(&pool, None, &[rule("due", "between", &["this_week"])], today, WeekStart::Monday).await.is_err(), "between needs two days");
 

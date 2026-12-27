@@ -29,7 +29,7 @@ export const MODULE_STATUS: { key: ModuleStatus; label: string; color: string }[
   { key: "cancelled", label: "Cancelled", color: "red" },
 ];
 
-export type GroupBy = "state" | "group" | "priority" | "labels" | "assignees" | "cycle" | "module" | "created_by" | "none";
+export type GroupBy = "state" | "group" | "priority" | "labels" | "assignees" | "cycle" | "module" | "created_by" | "entity" | "none";
 export type OrderBy = "manual" | "created" | "updated" | "start" | "due" | "priority";
 
 export const GROUP_BY: { key: GroupBy; label: string }[] = [
@@ -41,6 +41,7 @@ export const GROUP_BY: { key: GroupBy; label: string }[] = [
   { key: "cycle", label: "Cycle" },
   { key: "module", label: "Module" },
   { key: "created_by", label: "Created by" },
+  { key: "entity", label: "Entity" },
   { key: "none", label: "None" },
 ];
 
@@ -54,11 +55,12 @@ export const ORDER_BY: { key: OrderBy; label: string }[] = [
 ];
 
 /** What a row, a card or a table shows besides the title (Plane's display properties; the
- *  table's created and updated columns too). */
-export const PROPERTIES = ["id", "state", "priority", "assignees", "labels", "start", "due", "estimate", "cycle", "modules", "sub_items", "attachments", "links", "created", "created_by", "updated"] as const;
+ *  table's created and updated columns too; the item's project's entity). */
+export const PROPERTIES = ["id", "entity", "state", "priority", "assignees", "labels", "start", "due", "estimate", "cycle", "modules", "sub_items", "attachments", "links", "created", "created_by", "updated"] as const;
 export type Property = (typeof PROPERTIES)[number];
 export const PROPERTY_LABEL: Record<Property, string> = {
   id: "ID",
+  entity: "Entity",
   state: "State",
   priority: "Priority",
   assignees: "Assignees",
@@ -186,6 +188,7 @@ export function grouped(
   who: (w: string) => string,
   cycles: { id: string; name: string; status: string }[] = [],
   modules: { id: string; name: string; archived_at: string | null }[] = [],
+  entityOf: (i: PmItem) => { id: string; name: string } | undefined = () => undefined,
 ): Group[] {
   const visible = states.filter((s) => s.group !== "triage");
   switch (by) {
@@ -231,6 +234,19 @@ export function grouped(
         ...known.map((m) => ({ key: m.id, label: m.name, value: { modules: [m.id] }, closed: !!m.archived_at, items: items.filter((i) => has(i, m.id)) })),
         ...unread.map(([id, name]) => ({ key: id, label: name, value: { modules: [id] }, items: items.filter((i) => has(i, id)) })),
         { key: "none", label: "No module", value: {}, items: items.filter((i) => !i.modules.length) },
+      ];
+    }
+    case "entity": {
+      // The project's entity: not the item's to change, so no quick add value and no drop.
+      const all = new Map<string, string>();
+      for (const i of items) {
+        const e = entityOf(i);
+        if (e) all.set(e.id, e.name);
+      }
+      return [
+        ...[...all].map(([id, name]) => ({ key: id, label: name, value: {}, items: items.filter((i) => entityOf(i)?.id === id) })),
+        // An item made here would take its project's entity, not none.
+        { key: "none", label: "No entity", value: {}, closed: all.size > 0, items: items.filter((i) => !entityOf(i)) },
       ];
     }
     case "created_by": {

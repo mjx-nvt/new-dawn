@@ -3,10 +3,11 @@ import { useUpdatePmItem, type ItemPatch, type PmItem } from "../../../kernel/br
 import { formatDateTime } from "../../../kernel/format/format";
 import type { LayoutProps } from "./Board";
 import { PROPERTY_LABEL, type Group, type Property } from "./items";
-import { CyclePick, DateField, EstimatePick, LabelPick, ModulePick, PeoplePick, PriorityPick, StatePick } from "./Props";
+import { EntityChip } from "../../../kernel/shell/EntityChip";
+import { CyclePick, DateField, EstimatePick, LabelPick, ModulePick, PeoplePick, PriorityPick, StatePick, useEntityOf } from "./Props";
 import styles from "./Items.module.css";
 
-const COLUMNS: Property[] = ["state", "priority", "assignees", "labels", "start", "due", "estimate", "cycle", "modules", "sub_items", "attachments", "links", "created", "created_by", "updated"];
+const COLUMNS: Property[] = ["entity", "state", "priority", "assignees", "labels", "start", "due", "estimate", "cycle", "modules", "sub_items", "attachments", "links", "created", "created_by", "updated"];
 const composing = (e: ReactKeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229;
 
 /** Plane's spreadsheet (D-076): a row an item, a column a property the display shows (Created on
@@ -19,6 +20,7 @@ export default function Table({ project, has, who, onPeek, groups, selected, onP
   const ro = !!project?.archived_at;
   const picking = !!onPick && !!selected;
   const cols = COLUMNS.filter(has);
+  const entityOf = useEntityOf();
   // The table lists the items in the groups' order (the grouping orders, the table doesn't head).
   const rows: PmItem[] = groups.flatMap((g) => g.items).filter((i, n, all) => all.findIndex((x) => x.id === i.id) === n);
   const save = (i: PmItem, patch: ItemPatch) => update.mutate({ id: i.id, patch });
@@ -50,6 +52,10 @@ export default function Table({ project, has, who, onPeek, groups, selected, onP
 
   const cell = (i: PmItem, p: Property) => {
     switch (p) {
+      case "entity": {
+        const entity = entityOf(i);
+        return entity ? <EntityChip entity={entity} /> : "";
+      }
       case "state":
         return <StatePick projectId={i.project_id} value={i.state_id} disabled={ro} onChange={(state_id) => save(i, { state_id })} />;
       case "priority":

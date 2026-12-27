@@ -7,6 +7,8 @@ import { useArchivePmItem } from "../../kernel/bridge/pmItems";
 import { useModuleMutations } from "../../kernel/bridge/pmModules";
 import { usePageMutations } from "../../kernel/bridge/pmPages";
 import { formatDateTime } from "../../kernel/format/format";
+import { EntityChip } from "../../kernel/shell/EntityChip";
+import { useEntityOf } from "./items/Props";
 import styles from "./items/Items.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
 
@@ -24,6 +26,7 @@ type Kind = (typeof TABS)[number]["key"];
  *  projects' work items, cycles, modules and pages — each restored from here or opened where it
  *  lives. */
 export default function ArchivesPage() {
+  const entityOf = useEntityOf();
   const search = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -69,6 +72,7 @@ export default function ArchivesPage() {
               {a.label}
             </Link>
             <span className={styles.rowProps}>
+              {entityOf(a) && <EntityChip entity={entityOf(a)!} />}
               {tab !== "projects" && <span className="fieldHint">{a.project_name}</span>}
               <span className="fieldHint">Archived {formatDateTime(a.archived_at)}</span>
               <button type="button" className="btn btnSecondary btnCompact" disabled={busy} onClick={() => restore(a)}>

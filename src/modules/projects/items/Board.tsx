@@ -4,7 +4,7 @@ import type { PmCycle } from "../../../kernel/bridge/pmCycles";
 import type { PmModule } from "../../../kernel/bridge/pmModules";
 import { useUpdatePmItem, type ItemInput, type PmDisplay, type PmItem } from "../../../kernel/bridge/pmItems";
 import { grouped, moveTo, type Group, type GroupBy, type Property } from "./items";
-import { Dot, ItemProps, QuickAdd } from "./Props";
+import { Dot, ItemProps, QuickAdd, useEntityOf } from "./Props";
 import styles from "./Items.module.css";
 
 export interface LayoutProps {
@@ -33,7 +33,8 @@ function both(a: Group["value"], b: Group["value"]): Group["value"] {
 export default function Board({ project, items, labels, states, cycles = [], modules = [], display, has, who, onPeek, onCreate, groups, group, sub, onCollapse }: LayoutProps & { groups: Group[]; group: GroupBy; sub: GroupBy; onCollapse: (collapsed: string[]) => void }) {
   const update = useUpdatePmItem();
   const [drag, setDrag] = useState<{ id: string; column: string; lane: string } | null>(null);
-  const lanes: Group[] = sub === "none" ? [{ key: "all", label: "", value: {}, items }] : grouped(items, sub, states, labels, who, cycles, modules).filter((l) => display.empty_groups || l.items.length);
+  const entityOf = useEntityOf();
+  const lanes: Group[] = sub === "none" ? [{ key: "all", label: "", value: {}, items }] : grouped(items, sub, states, labels, who, cycles, modules, entityOf).filter((l) => display.empty_groups || l.items.length);
   const folded = display.collapsed;
   const fold = (key: string) => onCollapse(folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key]);
   const ro = !!project.archived_at;

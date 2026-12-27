@@ -40,7 +40,8 @@ export default function AllViews() {
   // Not before a saved view is read: its filters, not every item.
   const items = usePmQuery(null, rules, !search.view || BUILT_IN.some((b) => b.key === search.view) || views.isFetched);
   const gone = !!search.view && !BUILT_IN.some((b) => b.key === search.view) && views.isFetched && !saved;
-  const display = saved?.display ?? DEFAULT_DISPLAY;
+  // Across projects, which entity an item belongs to leads.
+  const display = saved?.display ?? { ...DEFAULT_DISPLAY, properties: ["entity", ...DEFAULT_DISPLAY.properties] };
   const has = (p: Property) => display.properties.includes(p);
   const who = (w: string) => (w === "automation" ? "Automation" : whoName(w, people) || w);
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: "/projects/views", search: { ...search, ...patch }, replace: true });

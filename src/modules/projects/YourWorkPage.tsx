@@ -5,7 +5,8 @@ import { usePmQuery, type PmRule } from "../../kernel/bridge/pmViews";
 import { PieChart } from "../../kernel/charts/Charts";
 import { formatDateTime } from "../../kernel/format/format";
 import ItemPeek, { type PeekMode } from "./items/ItemPeek";
-import { Dot, PriorityMark } from "./items/Props";
+import { EntityChip } from "../../kernel/shell/EntityChip";
+import { Dot, PriorityMark, useEntityOf } from "./items/Props";
 import { PRIORITIES, sentence, useWho } from "./items/items";
 import styles from "./items/Items.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
@@ -49,6 +50,7 @@ function Bars({ title, rows }: { title: string; rows: { key: string; label: stri
  *  how many of each, the chosen tab's work by state group and by priority with its pie, your
  *  recent activity, and the items themselves (each opens in the peek). */
 export default function YourWorkPage() {
+  const entityOf = useEntityOf();
   const search = route.useSearch();
   const navigate = useNavigate();
   const who = useWho();
@@ -85,6 +87,7 @@ export default function YourWorkPage() {
           {items.map((i) => (
             <button key={i.id} type="button" className={styles.subRow} onClick={() => set({ peek: i.id })}>
               <span className={styles.key}>{i.key}</span> {i.name}
+              {entityOf(i) && <EntityChip entity={entityOf(i)!} />}
               <span className={styles.prop}>
                 <Dot color={i.state_color} /> {i.state_name}
               </span>

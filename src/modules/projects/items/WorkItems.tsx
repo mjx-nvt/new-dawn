@@ -18,7 +18,7 @@ import MenuButton from "../../../kernel/shell/MenuButton";
 import FilterBar from "./FilterBar";
 import ItemPeek, { type PeekMode } from "./ItemPeek";
 import { DEFAULT_DISPLAY, GROUP_BY, LAYOUTS, ORDER_BY, PROPERTIES, PROPERTY_LABEL, grouped, moveTo, ordered, type Group, type GroupBy, type Layout, type OrderBy, type Property } from "./items";
-import { Dot, ItemProps, QuickAdd } from "./Props";
+import { Dot, ItemProps, QuickAdd, useEntityOf } from "./Props";
 import Table from "./Table";
 import Timeline from "./Timeline";
 import ViewSheet from "./ViewSheet";
@@ -94,7 +94,8 @@ export default function WorkItems({ project }: { project: PmProject }) {
   const who = (w: string) => (w === "automation" ? "Automation" : whoName(w, people) || w);
   const all = items.data ?? [];
   const visible = ordered(display.sub_items ? all : all.filter((i) => !i.parent_id), order);
-  const groups = grouped(visible, group, states, labels, who, cycles, modules).filter((g) => display.empty_groups || g.items.length);
+  const entityOf = useEntityOf();
+  const groups = grouped(visible, group, states, labels, who, cycles, modules, entityOf).filter((g) => display.empty_groups || g.items.length);
   const has = (p: Property) => on(p) && display.properties.includes(p);
   const chosen = selected.filter((id) => all.some((i) => i.id === id)); // the selected still here
   const peek = (id: string) => set({ peek: id, activity: undefined });
