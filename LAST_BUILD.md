@@ -1,17 +1,17 @@
-# Last Build — One library: tags, brands, minutes on A4 → PDF · release 0.13.0
+# Last Build — One library: entities, brands, minutes on A4 → PDF · release 0.13.0
 _2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v6-releases.md`) — its three releases built as one (§0.5)_
 
 ## What changed
 - **No more workspaces (D-100).** At first launch on a Mac that has them, New Dawn opens on **Upgrade to one library**:
-  - It shows what becomes the library (your SMIFC workspace and its tag) and what stays as it was.
+  - It shows what becomes the library (your SMIFC workspace and its entity) and what stays as it was.
   - **Upgrade now** shows each step's progress, then a report: the counts, every table checked, people in meetings, files not on disk, and the safety copy with Show in Finder.
   - If it fails, your data is unchanged and you can Try again.
   - Your old databases and files are never changed or moved. A safety copy also goes into your backup folder.
-- **Tags (D-097).** Each meeting has one tag (what it's about), and each tag has a brand and a default meeting type.
-  - New recording and Import audio ask for a **Tag** (the last one is preselected; it brings its meeting type).
-  - The tag shows on the meeting page (click to change), in the meetings list (filter by tag), on Today, on Tasks (a task shows its meeting's tag, or one of your own) and on Projects (each project's menu sets it; filter by tag).
-  - **CRM → People and Companies have a Tags column** that New Dawn keeps itself: a person's tags are those of their meetings, a company's those of its people.
-  - **Settings → Tags:** add, name, colour, brand, default meeting type, merge, archive.
+- **Entities (D-097, D-102).** Each meeting has one entity — what it's about, usually a company — and each entity has a brand and a default meeting type. (Built as "tags"; renamed Entity at your request before release.)
+  - New recording and Import audio ask for an **Entity** (the last one is preselected; it brings its meeting type).
+  - The entity shows on the meeting page (click to change), in the meetings list (filter by entity), on Today, on Tasks (a task shows its meeting's entity, or one of your own) and on Projects (each project's menu sets it; filter by entity).
+  - **CRM → People and Companies have an Entities column** that New Dawn keeps itself: a person's entities are those of their meetings, a company's those of its people.
+  - **Settings → Entities:** add, name, colour, brand, default meeting type, merge, archive.
 - **Brands like email signatures (D-098).** **Settings → Brands** lists them; **Edit** opens the brand editor beside a live first page. A brand holds:
   - the logo (the white version is made for you), its position and size;
   - the colours;
@@ -21,16 +21,16 @@ _2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v
   - the labels (EN · VI, EN or VI), the classification and the reference prefix.
   - Your title and organisation in summaries and emails come from the meeting's brand.
   - Your old brand pack became the first brand.
-- **Minutes are a document on A4 sheets (D-099).** The Minutes tab shows them page by page in the tag's brand.
+- **Minutes are a document on A4 sheets (D-099).** The Minutes tab shows them page by page in the entity's brand.
   - Edit in place: tables split across pages with their header repeated, and headings stay with what follows.
   - Zoom, brand, labels, versions (Regenerate, a labels change and Restore keep the last 10).
   - If the summary changes after you edited, a banner says so and nothing is overwritten.
   - **Export PDF** prints exactly what you see: A4, fonts embedded, text selectable, about half a second for 10 pages.
-  - **Email…** attaches the newest PDF, with the subject "[Tag] Title — date".
+  - **Email…** attaches the newest PDF, with the subject "[Entity] Title — date".
   - **DOCX is gone**: Word templates, the Word/LibreOffice/Pages converters and the template wizard. Earlier DOCX and PDF exports stay listed under Files on the Minutes tab.
 - **Settings in one place.**
   - The workspace switcher, the Workspace menu and the Workspace page are gone.
-  - Settings has Tags, Brands, and a Meetings group (Meeting types, People, Vocabulary, Agents). General has Modules (Projects, CRM on/off).
+  - Settings has Entities, Brands, and a Meetings group (Meeting types, People, Vocabulary, Agents). General has Modules (Projects, CRM on/off).
   - CRM settings and Projects settings stay in their modules.
   - ⌘1–7 open the sidebar's modules.
   - Welcome's first step is **Your brand**.
@@ -40,8 +40,9 @@ _2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v
   - Every run is logged.
 - **Local API:** old `/api/v1/workspaces/<slug>/…` paths and keys keep working (the name is an alias for the library).
 - **For the code:**
-  - migrations 0045–0048 (tags and brands, meeting_person, minutes, tags on lists), each reviewed by `migration-safety`;
-  - 348 commands no longer take a workspace slug (D-101);
+  - migrations 0045–0048 (tags and brands, meeting_person, minutes, tags on lists) and 0049 (tags renamed entities: table, columns, indexes, colours, the CRM field), each reviewed by `migration-safety`;
+  - **workspaces leave the code (D-101, N1b):** no command, module, event or AI job takes a slug; the hub is `Hub` with one `pool()`; the workspace commands, the old brand-pack module, the workspace bridge and `useCurrentWorkspace` are gone; `migrations/workspace` is `migrations/library`; the Workspace page is `/module-settings`, Settings' folder `modules/settings`; Today reads one library; Storage shows "Your library" (old `workspaces/` folders still counted);
+  - the tag code became entity code (`modules/entities.rs`, `EntityChip`, `bridge/entities.ts`, `--entity-1…8`, `?entity=` in the URLs; D-102);
   - removed: the DOCX engine, rebrand, the templates and the bundled VIFC template;
   - new bundled `newdawn-pdf` helper (`helpers/pdf.swift`) and fonts in `resources/fonts` (OFL, about 1 MB);
   - version 0.13.0.
@@ -49,45 +50,50 @@ _2026-12-26 → 2026-12-27 · plan v6 (`docs/plan.md`, release plan `docs/plan-v
 ## Checked
 - Automated (2026-12-27):
   - `cargo clippy --all-targets -D warnings` clean;
-  - `cargo test --lib` all passed, including the upgrade, failed upgrade, backup, tags, owner-from-brand and task-tag tests;
+  - `cargo test --lib` all passed, including the upgrade, failed upgrade, backup, entities, owner-from-brand and task-entity tests;
   - `pnpm tsc --noEmit` clean;
   - localhost check passed;
   - `check-paginate` ok.
 - **Upgrade rehearsed on a copy of your production backup:** SMIFC, every table's rows equal (125), 49 meeting links, 14 people with an origin, under 0.2 s. The old database stayed at migration 44.
 - **The dev app on the upgraded dev data:**
   - the upgrade screen ran: VIFC became the library and Majoris was left as it was;
-  - tags in the new-recording sheet, meeting page, list, Today, Tasks and Projects;
-  - Settings → Tags and Brands, and the brand editor's live page;
+  - entities (then tags) in the new-recording sheet, meeting page, list, Today, Tasks and Projects;
+  - Settings → Tags (now Entities) and Brands, and the brand editor's live page;
   - the minutes canvas paginating, with every block inside its sheet;
   - a 7-page PDF: A4, fonts embedded, the table header repeated across the break, the work folder cleaned;
-  - the CRM Tags column;
+  - the CRM Tags (now Entities) column;
   - the old Workspace links opening Settings.
 
 - **Architecture review (2026-12-27)**, its three must-fix items fixed:
   - the upgrade can't stop the app from opening when every workspace is archived or a workspace's database is gone (it falls back to an archived one, or makes a new library when there's nothing to import);
   - backups now include each brand's logos and fonts (`library/brands/`);
-  - merging tags asks first, in the row.
+  - merging entities asks first, in the row.
 - **Also taken from the review:**
   - deleting a brand asks first;
   - the upgrade notes its time and your title only after the library is kept, and an interrupted try's brand copy is completed;
-  - tasks of your own get the workspace's tag;
+  - tasks of your own get the workspace's entity;
   - the minutes editor ignores the echo of its own saves (two saves in flight could reset the text);
-  - a brand edit refreshes open minutes, and a tag change refreshes Tasks, Projects, CRM and Today;
+  - a brand edit refreshes open minutes, and an entity change refreshes Tasks, Projects, CRM and Today;
   - the PDF helper opens only its own page and keeps no website data;
   - file names with `#` or `?` load in the PDF;
   - two colours in the brand page became tokens.
-- **Left as noted:** a lock against two upgrades at once (the button is disabled while one runs); a tag merge doesn't rewrite CRM saved filters that name the merged tag; a person added to People after their meetings gets those meetings' tags once the meeting's people are matched again (a new summary or a named voice).
+- **After the Entity rename and N1b (2026-12-27):**
+  - clippy, all 225 tests, tsc, localhost and paginate checks clean;
+  - the upgrade rehearsed again on the production copy: SMIFC becomes the entity "SMIFC" and the brand "SMIFC", every table equal, the old database still at migration 44;
+  - migration 0049 reviewed by `migration-safety` (safe), then applied to the dev library: the VIFC entity, its colour, and the CRM field all renamed;
+  - the dev app walked through 19 screens (Today, Meetings with and without `?entity=none`, a meeting's Summary and Minutes, Live, Tasks, Projects, CRM People and Companies, Brands, CRM and Projects settings, and Settings → Entities, Brands, Storage and General): no errors and no "Tag" left on screen; entity dots on meetings, tasks, projects and the CRM columns; Storage shows "Your library";
+  - the architecture review's must-fix items are fixed: a word in the summary prompt that the rename had changed ("<notes> tags") is restored, and **the entity editor gets the Brand select it never had** (until now every entity kept the default brand). Also from the review: the old workspace patch type and unused fields removed, empty props left by the slug removal cleaned up, and the upgrade's comments put right.
+- **Left as noted:** a lock against two upgrades at once (the button is disabled while one runs); an entity merge doesn't rewrite CRM saved filters that name the merged entity; a person added to People after their meetings gets those meetings' entities once the meeting's people are matched again (a new summary or a named voice).
 
 ## Not yet checked — for you before release
-- Light, dark and Reduce Transparency on the new screens: the screen captures came out blank at night, so these were checked by reading the CSS (tokens only).
+- Light, dark and Reduce Transparency on the new screens: the screen captures came out blank at night, and the window grab failed again after the rename (ScreenCaptureKit -3811), so these were checked by reading the CSS (tokens only) and the page structure.
 - **Email…** with the PDF attached: not clicked, to keep Mail closed on your screen. The attachment rule was checked by reading the code.
 - The upgrade on your real data happens when you open 0.13.0. The rehearsal used the same code on a copy.
-- The notetaker recording into a tag; two different brands side by side on real meetings; the brand editor with an uploaded font.
+- The notetaker recording into an entity; two different brands side by side on real meetings; the brand editor with an uploaded font.
 
 ## Not built (deferred)
-- **N1b:** the slug inside the modules, the hub's shim, `useCurrentWorkspace`, and `workspace_slug` in events and the AI queue. Nothing changes for you; CLAUDE.md rule 1 describes the shim.
-- **N3 Tidy storage / N4 Remove old workspace data:** both optional and acting on your files, so they're left for you to ask for. Your old `workspaces/` folders stay where they are and New Dawn reads files from them.
-- The Possible duplicates review (one workspace was upgraded, so there are none across workspaces). Work items inheriting their project's tag inside PM views.
+- **N3 Tidy storage / N4 Remove old workspace data:** you chose to leave the old files (2026-12-27). Your old `workspaces/` folders stay where they are and New Dawn reads recordings and files from them.
+- The Possible duplicates review (one workspace was upgraded, so there are none across workspaces). Work items inheriting their project's entity inside PM views.
 
 ## Manual steps
 - None to install. On first launch of 0.13.0: read the upgrade screen, click **Upgrade now**, and read the report. The safety copy is under `backup-before-library/` and in your backup folder.

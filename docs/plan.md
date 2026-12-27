@@ -2,6 +2,8 @@
 
 _2026-12-26 · **decisions taken the same day (§11)** · the schema sketch in §7 is superseded by the reviewed migrations `0045_tags_brands.sql`, `0046_meeting_person.sql` · detailed per-release plans: `docs/plan-v6-releases.md` · replaces the workspace model (D-001's tenants, D-028/D-040's DOCX templates) · new decisions D-097–D-101 · supersedes `docs/plan-calendar.md`'s "account → workspace" (it becomes "account → tag")_
 
+> **Renamed before release (D-102, 2026-12-27):** what this plan calls a *tag* shipped as an **entity** (table `entity`, Settings → Entities), and N1b removed every workspace slug from the code. The plan keeps its original words.
+
 **The ask (2026-12-26):** New Dawn is one person's work app; splitting companies and projects into workspaces restricts how it's used and makes everything complicated. Remove workspaces entirely — nothing maps to a workspace any more. Replace per-workspace DOCX templates with **Brands** managed like email signatures (several brands: logo, colours, footer, fonts…). The **minutes** become an **editable HTML document, page by page on A4**, with a **brand chosen per minutes**, and that brand follows a **tag on the meeting** that says what company/project it's about. PDF comes from the HTML. **The upgrade migrates the production data — no fresh start.**
 
 ---

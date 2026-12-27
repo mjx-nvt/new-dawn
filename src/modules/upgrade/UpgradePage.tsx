@@ -15,7 +15,7 @@ import styles from "./UpgradePage.module.css";
 const STEPS = [
   { id: "safety", label: "A safety copy of your data" },
   { id: "library", label: "Your workspace copied into the library" },
-  { id: "tags", label: "Its tag and brand" },
+  { id: "entities", label: "Its entity and brand" },
   { id: "people", label: "Who is in which meeting" },
   { id: "checks", label: "Every table checked" },
 ] as const;
@@ -42,7 +42,7 @@ export default function UpgradePage() {
             <p className="eyebrow">New Dawn 0.13</p>
             <h1 className="pageTitle">New Dawn now keeps everything in one library</h1>
             <p className={welcome.lead}>
-              No more workspaces: what you were working on becomes a <strong>tag</strong>, and its brand becomes a{" "}
+              No more workspaces: what you were working on becomes an <strong>entity</strong>, and its brand becomes a{" "}
               <strong>brand</strong>. Search, Today and Tasks see everything at once. Nothing is deleted — your old data stays
               exactly where it is, and a safety copy is made first.
             </p>
@@ -113,7 +113,7 @@ function Before({ status }: { status?: UpgradeStatus }) {
             </div>
             <div className="rowControl">
               <span className={w.base ? "chip chipPrimary" : "chip"}>
-                {w.base ? `Becomes the library · tag “${w.name}”` : "Stays as it is (not imported)"}
+                {w.base ? `Becomes the library · entity “${w.name}”` : "Stays as it is (not imported)"}
               </span>
             </div>
           </div>
@@ -181,10 +181,10 @@ function Done({ report }: { report: UpgradeReport }) {
         </div>
         <div className="groupRow">
           <div className="rowText">
-            <p className="rowLabel">Your tag and brand</p>
+            <p className="rowLabel">Your entity and brand</p>
             <p className="rowHint">
-              {report.workspace}’s meetings and projects carry the tag “{report.tag}”, styled by the brand “{report.brand}”.{" "}
-              {report.meeting_people} people found in meetings; their Tags column shows it.
+              {report.workspace}’s meetings and projects carry the entity “{report.entity}”, styled by the brand “{report.brand}”.{" "}
+              {report.meeting_people} people found in meetings; their Entities column shows it.
             </p>
           </div>
         </div>

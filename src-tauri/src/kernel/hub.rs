@@ -250,7 +250,7 @@ mod tests {
             let pool = hub.pool().unwrap();
             let (tables,): (i64,) = sqlx::query_as(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN \
-                 ('meeting', 'transcript_segment', 'summary', 'transcript_fts', 'tag', 'brand', 'meeting_person')",
+                 ('meeting', 'transcript_segment', 'summary', 'transcript_fts', 'entity', 'brand', 'meeting_person')",
             )
             .fetch_one(&pool)
             .await

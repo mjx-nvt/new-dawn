@@ -19,7 +19,7 @@ const RECENT_TABS: { key: RecentKind | "all"; label: string }[] = [
 const STICKY_COLORS = ["yellow", "green", "blue", "purple", "red", "gray"] as const;
 const route = getRouteApi("/shell/projects/home");
 
-function QuickLinks({  }: { }) {
+function QuickLinks() {
   const links = usePmQuickLinks();
   const m = useQuickLinkMutations();
   const [draft, setDraft] = useState({ title: "", url: "" });
@@ -64,7 +64,7 @@ function QuickLinks({  }: { }) {
   );
 }
 
-function Recents({  }: { }) {
+function Recents() {
   const navigate = useNavigate();
   // The tab in the address (URL state).
   const search = route.useSearch();
@@ -110,7 +110,7 @@ function Recents({  }: { }) {
   );
 }
 
-function Stickies({  }: { }) {
+function Stickies() {
   const stickies = usePmStickies();
   const m = useStickyMutations();
   const list = stickies.data ?? [];

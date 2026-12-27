@@ -104,15 +104,15 @@
   --status-warning-tint: #FEF9C3;          /* yellow-100, the Majoris badge pair: 12 % of yellow-800 reads grey */
   --status-negative-tint: rgba(220, 38, 38, 0.12);
 
-  /* Tags (D-097): eight hues, only ever an 8 px dot in a neutral chip — never a fill or a wash. */
-  --tag-1: #2563EB;                        /* blue-600 */
-  --tag-2: #0891B2;                        /* cyan-600 */
-  --tag-3: #059669;                        /* green-600 */
-  --tag-4: #CA8A04;                        /* yellow-600 */
-  --tag-5: #7C3AED;                        /* violet-600 */
-  --tag-6: #DB2777;                        /* pink-600 */
-  --tag-7: #EA580C;                        /* orange-600 */
-  --tag-8: #475569;                        /* slate-600 */
+  /* Entities (D-097): eight hues, only ever an 8 px dot in a neutral chip — never a fill or a wash. */
+  --entity-1: #2563EB;                        /* blue-600 */
+  --entity-2: #0891B2;                        /* cyan-600 */
+  --entity-3: #059669;                        /* green-600 */
+  --entity-4: #CA8A04;                        /* yellow-600 */
+  --entity-5: #7C3AED;                        /* violet-600 */
+  --entity-6: #DB2777;                        /* pink-600 */
+  --entity-7: #EA580C;                        /* orange-600 */
+  --entity-8: #475569;                        /* slate-600 */
 }
 
 /* Screen only: a printed page (a page's PDF, D-080) is in the light palette. */
@@ -150,13 +150,13 @@
     --status-positive-tint: rgba(52, 211, 153, 0.14);
     --status-warning-tint: rgba(250, 204, 21, 0.14);
     --status-negative-tint: rgba(248, 113, 113, 0.14);
-    --tag-1: #60A5FA;
-    --tag-2: #22D3EE;
-    --tag-3: #34D399;
-    --tag-4: #FACC15;
-    --tag-5: #A78BFA;
-    --tag-6: #F472B6;
-    --tag-7: #FB923C;
-    --tag-8: #94A3B8;
+    --entity-1: #60A5FA;
+    --entity-2: #22D3EE;
+    --entity-3: #34D399;
+    --entity-4: #FACC15;
+    --entity-5: #A78BFA;
+    --entity-6: #F472B6;
+    --entity-7: #FB923C;
+    --entity-8: #94A3B8;
   }
 }

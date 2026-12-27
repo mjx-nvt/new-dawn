@@ -7,7 +7,7 @@ import AccountsPanel from "./AccountsPanel";
 import BackupPanel from "./BackupPanel";
 import GeneralTab from "./GeneralTab";
 import StoragePanel from "./StoragePanel";
-import TagsPanel from "./TagsPanel";
+import EntitiesPanel from "./EntitiesPanel";
 import BrandsPanel from "./BrandsPanel";
 import MeetingTypesPanel from "./MeetingTypesPanel";
 import PeoplePanel from "./PeoplePanel";
@@ -22,7 +22,7 @@ const route = getRouteApi("/settings");
 export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] = [
   { id: "general", label: "General", group: "App" },
   { id: "accounts", label: "Accounts", group: "App" },
-  { id: "tags", label: "Tags", group: "App" },
+  { id: "entities", label: "Entities", group: "App" },
   { id: "brands", label: "Brands", group: "App" },
   { id: "types", label: "Meeting types", group: "Meetings" },
   { id: "people", label: "People", group: "Meetings" },
@@ -40,8 +40,8 @@ function Pane({ tab }: { tab: SettingsTab }) {
       return <GeneralTab />;
     case "accounts":
       return <AccountsPanel />;
-    case "tags":
-      return <TagsPanel />;
+    case "entities":
+      return <EntitiesPanel />;
     case "brands":
       return <BrandsPanel />;
     case "types":

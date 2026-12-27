@@ -134,7 +134,7 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
             disabled={!m || busy}
             onChange={(e) => setBrand.mutate(e.target.value || null)}
           >
-            <option value="">The tag's brand{m && !m.brand_id ? ` (${m.brand.name})` : ""}</option>
+            <option value="">The entity's brand{m && !m.brand_id ? ` (${m.brand.name})` : ""}</option>
             {brands.data?.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}

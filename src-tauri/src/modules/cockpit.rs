@@ -57,8 +57,8 @@ pub struct WeekMeeting {
     pub title: String,
     pub held_on: String,
     pub status: MeetingStatus,
-    /// Its tag (D-097).
-    pub tag_id: Option<String>,
+    /// Its entity (D-097).
+    pub entity_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, sqlx::FromRow)]
@@ -115,7 +115,7 @@ async fn read(pool: &SqlitePool, day: NaiveDate, start: WeekStart, muted: &[crat
     commitments.truncate(COMMITMENTS);
     let (from, to) = week(day, start);
     let meetings = sqlx::query_as(
-        "SELECT id, title, held_on, status, tag_id FROM meeting WHERE held_on >= ? AND held_on < ? \
+        "SELECT id, title, held_on, status, entity_id FROM meeting WHERE held_on >= ? AND held_on < ? \
          ORDER BY held_on",
     )
     .bind(from)

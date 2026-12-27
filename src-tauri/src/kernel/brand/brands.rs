@@ -1,7 +1,7 @@
 //! Brands (plan v6, D-098): a document's identity, made once and reused like an email signature —
 //! name and organisation, logo (and the white one made from it), colours, fonts, the header's two
 //! lines, the footer, the minute-taker's signature, the labels' language, classification and
-//! reference prefix. Several brands, one default; a tag picks a meeting's. The row's `tokens_json`
+//! reference prefix. Several brands, one default; an entity picks a meeting's. The row's `tokens_json`
 //! is the source; its files (logos, uploaded fonts) are in `library/brands/<id>/`.
 
 use std::path::{Path, PathBuf};
@@ -139,8 +139,8 @@ pub struct Brand {
     pub palette: Palette,
     /// Its folder (logos and fonts are read from here by the window and the PDF maker).
     pub folder: String,
-    /// Tags that use it.
-    pub tags: u32,
+    /// Entities that use it.
+    pub entities: u32,
 }
 
 #[derive(Debug, Deserialize, Type)]
@@ -179,11 +179,11 @@ struct Row {
     organisation: String,
     is_default: bool,
     tokens_json: String,
-    tags: i64,
+    entities: i64,
 }
 
 const SELECT: &str = "SELECT b.id, b.name, b.organisation, b.is_default, b.tokens_json, \
-     (SELECT COUNT(*) FROM tag t WHERE t.brand_id = b.id) AS tags FROM brand b";
+     (SELECT COUNT(*) FROM entity t WHERE t.brand_id = b.id) AS entities FROM brand b";
 
 fn from_row(library: &Path, row: Row) -> Brand {
     let tokens: BrandTokens = serde_json::from_str(&row.tokens_json).unwrap_or_default();
@@ -195,7 +195,7 @@ fn from_row(library: &Path, row: Row) -> Brand {
         organisation: row.organisation,
         is_default: row.is_default,
         tokens,
-        tags: row.tags as u32,
+        entities: row.entities as u32,
     }
 }
 
@@ -215,10 +215,10 @@ pub async fn get(pool: &SqlitePool, library: &Path, id: &str) -> Result<Brand> {
     row.map(|r| from_row(library, r)).ok_or_else(|| anyhow::anyhow!(AppError::not_found("No such brand")))
 }
 
-/// The brand of a meeting: its tag's, else the default.
+/// The brand of a meeting: its entity's, else the default.
 pub async fn of_meeting(pool: &SqlitePool, library: &Path, meeting_id: &str) -> Result<Brand> {
     let id: Option<(String,)> = sqlx::query_as(
-        "SELECT coalesce((SELECT t.brand_id FROM meeting m JOIN tag t ON t.id = m.tag_id WHERE m.id = ?), \
+        "SELECT coalesce((SELECT t.brand_id FROM meeting m JOIN entity t ON t.id = m.entity_id WHERE m.id = ?), \
          (SELECT id FROM brand ORDER BY is_default DESC, name LIMIT 1))",
     )
     .bind(meeting_id)
@@ -321,16 +321,16 @@ pub async fn set_default(pool: &SqlitePool, library: &Path, id: &str) -> Result<
     get(pool, library, id).await
 }
 
-/// A brand no tag uses (archived ones count) goes, its files to the Trash; never the last one.
+/// A brand no entity uses (archived ones count) goes, its files to the Trash; never the last one.
 pub async fn delete(pool: &SqlitePool, library: &Path, id: &str) -> Result<()> {
     let brand = get(pool, library, id).await?;
-    let (tags,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tag WHERE brand_id = ?").bind(id).fetch_one(pool).await?;
-    if tags > 0 {
+    let (entities,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM entity WHERE brand_id = ?").bind(id).fetch_one(pool).await?;
+    if entities > 0 {
         bail!(invalid(format!(
-            "{} {} use this brand — give {} another brand first",
-            tags,
-            if tags == 1 { "tag" } else { "tags" },
-            if tags == 1 { "it" } else { "them" }
+            "{} {} this brand — give {} another brand first",
+            entities,
+            if entities == 1 { "entity uses" } else { "entities use" },
+            if entities == 1 { "it" } else { "them" }
         )));
     }
     let (all,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM brand").fetch_one(pool).await?;
@@ -569,19 +569,19 @@ mod tests {
             adopt_pack(&pool, &library, "x").await.unwrap();
             assert_eq!(get(&pool, &library, &brand.id).await.unwrap().tokens.signature_title, "Growth Manager", "once");
 
-            // A second brand, the default moves, a brand a tag uses stays.
+            // A second brand, the default moves, a brand an entity uses stays.
             let vifc = create(&pool, &library, "VIFC").await.unwrap();
             assert!(!vifc.is_default);
             assert!(set_default(&pool, &library, &vifc.id).await.unwrap().is_default);
             assert!(!get(&pool, &library, &brand.id).await.unwrap().is_default);
-            let tag = crate::modules::tags::create(
+            let entity = crate::modules::entities::create(
                 &pool,
-                crate::modules::tags::TagInput { name: "SMIFC".into(), color: String::new(), brand_id: Some(brand.id.clone()), meeting_type_id: None },
+                crate::modules::entities::EntityInput { name: "SMIFC".into(), color: String::new(), brand_id: Some(brand.id.clone()), meeting_type_id: None },
             )
             .await
             .unwrap();
-            assert!(delete(&pool, &library, &brand.id).await.is_err(), "a tag uses it");
-            assert_eq!(tag.brand_name, brand.name);
+            assert!(delete(&pool, &library, &brand.id).await.is_err(), "an entity uses it");
+            assert_eq!(entity.brand_name, brand.name);
             let bad = BrandTokens { primary: "red".into(), ..BrandTokens::default() };
             assert!(update(&pool, &library, &vifc.id, BrandEdit { name: None, organisation: None, tokens: Some(bad) }).await.is_err());
             let copy = duplicate(&pool, &library, &brand.id).await.unwrap();

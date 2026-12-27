@@ -324,8 +324,8 @@ select.input:disabled { opacity: .5; }
 .chipPositive { background: var(--status-positive-tint); color: var(--status-positive); }
 .chipWarning { background: var(--status-warning-tint); color: var(--status-warning); }
 .chipNegative { background: var(--status-negative-tint); color: var(--status-negative); }
-/* A tag (D-097): a neutral chip with its colour as a dot (`--tag-1…8`). */
-.tagDot { flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+/* An entity (D-097): a neutral chip with its colour as a dot (`--entity-1…8`). */
+.entityDot { flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 
 /* Popover menu (the ⋯ button): the shape of a macOS menu — glass, 5 px inset, 13 px rows,
    the system accent as the hover fill (what native menus use), hairline separators. */

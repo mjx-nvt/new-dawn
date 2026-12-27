@@ -2,10 +2,3 @@
   max-width: 820px;
   margin-top: var(--space-6);
 }
-
-.name { width: 280px; }
-
-.slot {
-  min-height: 120px;
-  border-radius: var(--radius-card);
-}

@@ -94,7 +94,7 @@ pub struct PmProject {
     pub created_at: String,
     pub updated_at: String,
     /// What it is about (D-097); its work items carry it in views.
-    pub tag_id: Option<String>,
+    pub entity_id: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -126,7 +126,7 @@ struct Row {
     archived_at: Option<String>,
     created_at: String,
     updated_at: String,
-    tag_id: Option<String>,
+    entity_id: Option<String>,
 }
 
 impl From<Row> for PmProject {
@@ -152,7 +152,7 @@ impl From<Row> for PmProject {
             archived_at: r.archived_at,
             created_at: r.created_at,
             updated_at: r.updated_at,
-            tag_id: r.tag_id,
+            entity_id: r.entity_id,
         }
     }
 }
@@ -162,7 +162,7 @@ macro_rules! select {
         concat!(
             "SELECT p.id, p.name, p.status, m.identifier, m.description, m.emoji, m.cover, m.network, m.lead, m.default_assignee, \
              m.subscribers_json, m.time_zone, m.cycles, m.modules, m.views, m.pages, m.intake, m.archive_in, m.close_in, \
-             m.close_state_id, m.due_reminders, m.estimate_id, m.favorite, m.sort_order, m.archived_at, m.created_at, m.updated_at, p.tag_id \
+             m.close_state_id, m.due_reminders, m.estimate_id, m.favorite, m.sort_order, m.archived_at, m.created_at, m.updated_at, p.entity_id \
              FROM pm_project m JOIN project p ON p.id = m.project_id ",
             $rest
         )

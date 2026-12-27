@@ -1,6 +1,6 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useSetProjectTag, useTags } from "../../kernel/bridge/tags";
-import { TagChip } from "../../kernel/shell/TagChip";
+import { useSetProjectEntity, useEntities } from "../../kernel/bridge/entities";
+import { EntityChip } from "../../kernel/shell/EntityChip";
 import { useState } from "react";
 import { useArchivePmProject, usePmProjects, useUpdatePmProject, type PmProject } from "../../kernel/bridge/pm";
 import { usePeople } from "../../kernel/bridge/people";
@@ -24,14 +24,14 @@ export default function ProjectsPage() {
   const dossiers = useProjects();
   const people = usePeople().data ?? [];
   const [q, setQ] = useState("");
-  const tags = useTags().data ?? [];
+  const entities = useEntities().data ?? [];
   const set = (patch: Partial<typeof search>) => void navigate({ to: "/projects", search: { ...search, ...patch }, replace: true });
   const waiting = new Map((dossiers.data ?? []).map((d) => [d.id, d.waiting]));
   const needle = q.trim().toLowerCase();
   const list = (projects.data ?? [])
     .filter((p) => (search.archived ? !!p.archived_at : !p.archived_at))
     .filter((p) => !search.network || p.network === search.network)
-    .filter((p) => !search.tag || (search.tag === "none" ? !p.tag_id : p.tag_id === search.tag))
+    .filter((p) => !search.entity || (search.entity === "none" ? !p.entity_id : p.entity_id === search.entity))
     .filter((p) => !needle || [p.name, p.identifier, p.description].some((t) => t.toLowerCase().includes(needle)))
     .sort((a, b) =>
       search.sort === "name" ? a.name.localeCompare(b.name) : search.sort === "created" ? b.created_at.localeCompare(a.created_at) : search.sort === "identifier" ? a.identifier.localeCompare(b.identifier) : Number(b.favorite) - Number(a.favorite),
@@ -55,14 +55,14 @@ export default function ProjectsPage() {
           <option value="private">Private</option>
           <option value="public">Public</option>
         </select>
-        <select className="input" aria-label="Tag" value={search.tag ?? ""} onChange={(e) => set({ tag: e.target.value || undefined })}>
-          <option value="">All tags</option>
-          {tags.map((t) => (
+        <select className="input" aria-label="Entity" value={search.entity ?? ""} onChange={(e) => set({ entity: e.target.value || undefined })}>
+          <option value="">All entities</option>
+          {entities.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
             </option>
           ))}
-          <option value="none">No tag</option>
+          <option value="none">No entity</option>
         </select>
         <select className="input" aria-label="Order" value={search.sort ?? ""} onChange={(e) => set({ sort: e.target.value === "name" || e.target.value === "created" || e.target.value === "identifier" ? e.target.value : undefined })}>
           <option value="">Favorites first</option>
@@ -104,8 +104,8 @@ export default function ProjectsPage() {
 function Actions({ project: p }: { project: PmProject }) {
   const update = useUpdatePmProject();
   const archive = useArchivePmProject();
-  const tags = useTags().data ?? [];
-  const setTag = useSetProjectTag();
+  const entities = useEntities().data ?? [];
+  const setEntity = useSetProjectEntity();
   const navigate = useNavigate();
   return (
     <span className={styles.actions}>
@@ -116,8 +116,8 @@ function Actions({ project: p }: { project: PmProject }) {
         label={`More for ${p.name}`}
         items={[
           { label: "Settings", onSelect: () => void navigate({ to: "/projects/$projectId", params: { projectId: p.id }, search: { tab: "settings" } }) },
-          ...tags.map((t, i) => ({ label: `Tag: ${t.name}${t.id === p.tag_id ? "  ✓" : ""}`, separator: i === 0, onSelect: () => setTag.mutate({ projectId: p.id, tagId: t.id }) })),
-          { label: "No tag", disabled: !p.tag_id, onSelect: () => setTag.mutate({ projectId: p.id, tagId: null }) },
+          ...entities.map((t, i) => ({ label: `Entity: ${t.name}${t.id === p.entity_id ? "  ✓" : ""}`, separator: i === 0, onSelect: () => setEntity.mutate({ projectId: p.id, entityId: t.id }) })),
+          { label: "No entity", disabled: !p.entity_id, onSelect: () => setEntity.mutate({ projectId: p.id, entityId: null }) },
           { label: p.archived_at ? "Restore" : "Archive", separator: true, onSelect: () => archive.mutate({ id: p.id, archived: !p.archived_at }) },
         ]}
       />
@@ -126,11 +126,11 @@ function Actions({ project: p }: { project: PmProject }) {
 }
 
 function Chips({ project: p, waiting }: { project: PmProject; waiting: number }) {
-  const tag = useTags().data?.find((t) => t.id === p.tag_id);
+  const entity = useEntities().data?.find((t) => t.id === p.entity_id);
   return (
     <>
       <span className="chip">{p.identifier}</span>
-      {tag && <TagChip tag={tag} />}
+      {entity && <EntityChip entity={entity} />}
       {p.status !== "active" && <span className="chip">{STATUS_LABEL[p.status]}</span>}
       {waiting > 0 && <span className="chip chipPrimary">{waiting === 1 ? "1 update waiting" : `${waiting} updates waiting`}</span>}
     </>

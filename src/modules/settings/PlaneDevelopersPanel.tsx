@@ -33,7 +33,7 @@ function eventWords(events: string[]): string {
 
 /** Projects settings → Developers (D-084): Plane's API on this Mac — the local API's switch,
  *  API tokens (a title, a description, an expiry; shown once) and Plane's webhooks. */
-export default function PlaneDevelopersPanel({  }: { }) {
+export default function PlaneDevelopersPanel() {
   const keys = useApiKeys();
   const createKey = useCreateApiKey();
   const revoke = useRevokeApiKey();

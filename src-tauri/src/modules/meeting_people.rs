@@ -1,7 +1,7 @@
 //! Who is in which meeting, as rows (`meeting_person`, plan v6, D-097): the summary's attendees
 //! (in the minutes) and the others it names (involved), matched to People by name or another
-//! spelling the way the CRM's calendar does, and the voices named after someone. People's Tags
-//! column is the tags of these meetings. Rebuilt for a meeting from what it says now.
+//! spelling the way the CRM's calendar does, and the voices named after someone. People's Entities
+//! column is the entities of these meetings. Rebuilt for a meeting from what it says now.
 
 use anyhow::Result;
 use sqlx::SqlitePool;
@@ -13,7 +13,7 @@ use crate::modules::people::{self, Person};
 pub async fn refresh(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
     let known = people::list(pool).await?;
     refresh_with(pool, meeting_id, &known).await?;
-    people::refresh_tags(pool).await
+    people::refresh_entities(pool).await
 }
 
 /// Rebuilds every meeting's rows; the number of rows made.
@@ -23,7 +23,7 @@ pub async fn refresh_all(pool: &SqlitePool) -> Result<u32> {
     for (id,) in &ids {
         refresh_with(pool, id, &known).await?;
     }
-    people::refresh_tags(pool).await?;
+    people::refresh_entities(pool).await?;
     let (rows,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM meeting_person").fetch_one(pool).await?;
     Ok(rows as u32)
 }

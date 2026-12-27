@@ -7,7 +7,7 @@
   margin-top: var(--space-5);
 }
 
-/* The add field and the tag filter on one line. */
+/* The add field and the entity filter on one line. */
 .filters {
   display: flex;
   align-items: center;

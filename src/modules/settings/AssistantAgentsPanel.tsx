@@ -85,7 +85,7 @@ function Editor({ start, isDefault, onDone }: { start: AssistantAgentInput; isDe
 
 /** CRM settings → AI agents (D-070): the assistant's agents — the default and the owner's —
  *  each its instructions, its model and the tools it may use. Changes are only ever proposals. */
-export default function AssistantAgentsPanel({  }: { }) {
+export default function AssistantAgentsPanel() {
   const agents = useAssistantAgents();
   const [editing, setEditing] = useState<{ start: AssistantAgentInput; isDefault: boolean } | null>(null);
   const edit = (a: AssistantAgent) => setEditing({ start: { id: a.id, name: a.name, description: a.description, instructions: a.instructions, model: a.model, tools: a.tools }, isDefault: a.is_default });

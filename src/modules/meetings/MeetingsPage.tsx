@@ -4,8 +4,8 @@ import { useMeetings, useMeetingTypes, useSearchByMeaning, useSearchMeetings, us
 import { openSettings } from "../../kernel/bridge/settings";
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { SparkleIcon } from "../../kernel/shell/icons";
-import { useTags, type Tag } from "../../kernel/bridge/tags";
-import { TagChip } from "../../kernel/shell/TagChip";
+import { useEntities, type Entity } from "../../kernel/bridge/entities";
+import { EntityChip } from "../../kernel/shell/EntityChip";
 import { formatClock, formatWhen } from "./format";
 import ImportAudioSheet from "./ImportAudioSheet";
 import {
@@ -32,15 +32,15 @@ import PageHeader from "../../kernel/shell/PageHeader";
 
 const route = getRouteApi("/shell/meetings");
 
-export type MeetingsSearch = { import?: true; q?: string; status?: StatusFilter; type?: string; tag?: string; when?: WhenFilter; sort?: Sort };
+export type MeetingsSearch = { import?: true; q?: string; status?: StatusFilter; type?: string; entity?: string; when?: WhenFilter; sort?: Sort };
 
-/** Every meeting grouped by date, with filters (tag included, D-097), sort and search (text and
+/** Every meeting grouped by date, with filters (entity included, D-097), sort and search (text and
  *  dates) — all in the URL, so Back/Forward and the toolbar search keep working. */
 export default function MeetingsPage() {
   const search = route.useSearch();
   const { import: importOpen, q = "" } = search;
-  const filters: Filters = { status: search.status ?? "all", type: search.type ?? "", tag: search.tag ?? "", when: search.when ?? "all", sort: search.sort ?? "newest" };
-  const tags = useTags();
+  const filters: Filters = { status: search.status ?? "all", type: search.type ?? "", entity: search.entity ?? "", when: search.when ?? "all", sort: search.sort ?? "newest" };
+  const entities = useEntities();
   const navigate = useNavigate();
   const types = useMeetingTypes();
   const meetings = useMeetings();
@@ -65,7 +65,7 @@ export default function MeetingsPage() {
     if (merged.q) clean.q = merged.q;
     if (merged.status && merged.status !== "all") clean.status = merged.status;
     if (merged.type) clean.type = merged.type;
-    if (merged.tag) clean.tag = merged.tag;
+    if (merged.entity) clean.entity = merged.entity;
     if (merged.when && merged.when !== "all") clean.when = merged.when;
     if (merged.sort && merged.sort !== "newest") clean.sort = merged.sort;
     void navigate({ to: "/meetings", search: clean, replace });
@@ -84,7 +84,7 @@ export default function MeetingsPage() {
   const groups = grouped ? groupMeetings(shown) : [{ label: SORT_LABEL[filters.sort], items: shown }];
   const loading = searching ? textSearch.isPending : meetings.isPending;
   const error = searching ? textSearch.error : meetings.error;
-  const filtering = filters.status !== "all" || filters.type !== "" || filters.tag !== "" || filters.when !== "all" || !!range || searching;
+  const filtering = filters.status !== "all" || filters.type !== "" || filters.entity !== "" || filters.when !== "all" || !!range || searching;
   // By meaning: what the words didn't find, narrowed by the same filters.
   const meaningHits = meaning.data?.hits ?? [];
   const kept = new Set(applyFilters(meaningHits.map((h) => h.meeting), filters, range).map((m) => m.id));
@@ -110,14 +110,14 @@ export default function MeetingsPage() {
             </option>
           ))}
         </Select>
-        <Select label="Tag" value={filters.tag} onChange={(v) => set({ tag: v })}>
-          <option value="">All tags</option>
-          {tags.data?.map((t) => (
+        <Select label="Entity" value={filters.entity} onChange={(v) => set({ entity: v })}>
+          <option value="">All entities</option>
+          {entities.data?.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
             </option>
           ))}
-          <option value="none">No tag</option>
+          <option value="none">No entity</option>
         </Select>
         <Select label="Type" value={filters.type} onChange={(v) => set({ type: v })}>
           <option value="">All types</option>
@@ -154,7 +154,7 @@ export default function MeetingsPage() {
               : `${total} meeting${total === 1 ? "" : "s"}`}
         </span>
         {filtering && (
-          <button type="button" className={styles.clear} onClick={() => set({ q: undefined, status: "all", type: "", tag: "", when: "all" })}>
+          <button type="button" className={styles.clear} onClick={() => set({ q: undefined, status: "all", type: "", entity: "", when: "all" })}>
             Show all
           </button>
         )}
@@ -168,7 +168,7 @@ export default function MeetingsPage() {
             <div className={styles.list}>
               {group.items.map((meeting) => {
                 const hit = byId.get(meeting.id);
-                return <MeetingRow key={meeting.id} meeting={meeting} snippet={hit?.snippet} atMs={hit?.at_ms} tags={tags.data} />;
+                return <MeetingRow key={meeting.id} meeting={meeting} snippet={hit?.snippet} atMs={hit?.at_ms} entities={entities.data} />;
               })}
             </div>
           </section>
@@ -218,11 +218,11 @@ interface RowProps {
   meeting: Meeting;
   snippet?: string | null;
   atMs?: number | null;
-  tags?: Tag[];
+  entities?: Entity[];
 }
 
-function MeetingRow({ meeting, snippet, atMs, tags }: RowProps) {
-  const tag = tags?.find((t) => t.id === meeting.tag_id);
+function MeetingRow({ meeting, snippet, atMs, entities }: RowProps) {
+  const entity = entities?.find((t) => t.id === meeting.entity_id);
   const progress = useTranscriptionProgress(meeting.id);
   const summaryProgress = useSummaryProgress(meeting.id);
   return (
@@ -243,7 +243,7 @@ function MeetingRow({ meeting, snippet, atMs, tags }: RowProps) {
         {progress && <TranscriptionBar progress={progress} title={meeting.title} />}
         {!progress && summaryProgress && <SummaryBar progress={summaryProgress} title={meeting.title} />}
       </div>
-      {tag && <TagChip tag={tag} />}
+      {entity && <EntityChip entity={entity} />}
       <StatusChip status={meeting.status} />
     </Link>
   );

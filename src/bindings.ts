@@ -570,14 +570,14 @@ export const commands = {
 	 *  into asset URLs).
 	 */
 	brandFontCss: (id: string) => typedError<string, AppError>(__TAURI_INVOKE("brand_font_css", { id })),
-	/**  The tags (D-097); archived ones too when asked. */
-	listTags: (archived: boolean) => typedError<Tag_Serialize[], AppError>(__TAURI_INVOKE("list_tags", { archived })),
-	createTag: (input: TagInput_Deserialize) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("create_tag", { input })),
-	updateTag: (id: string, patch: TagPatch_Deserialize) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("update_tag", { id, patch })),
+	/**  The entities (D-097); archived ones too when asked. */
+	listEntities: (archived: boolean) => typedError<Entity_Serialize[], AppError>(__TAURI_INVOKE("list_entities", { archived })),
+	createEntity: (input: EntityInput_Deserialize) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("create_entity", { input })),
+	updateEntity: (id: string, patch: EntityPatch_Deserialize) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("update_entity", { id, patch })),
 	/**  `from`'s meetings and projects become `into`'s; `from` is archived. */
-	mergeTags: (from: string, into: string) => typedError<Tag_Serialize, AppError>(__TAURI_INVOKE("merge_tags", { from, into })),
-	setMeetingTag: (meetingId: string, tagId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_tag", { meetingId, tagId })),
-	setProjectTag: (projectId: string, tagId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_project_tag", { projectId, tagId })),
+	mergeEntities: (from: string, into: string) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("merge_entities", { from, into })),
+	setMeetingEntity: (meetingId: string, entityId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_entity", { meetingId, entityId })),
+	setProjectEntity: (projectId: string, entityId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_project_entity", { projectId, entityId })),
 	/**  Whether the library still has to be made from the workspaces (plan v6, D-100). */
 	upgradeStatus: () => typedError<UpgradeStatus, AppError>(__TAURI_INVOKE("upgrade_status")),
 	/**  Makes the library (`UpgradeProgress` tells each step), then opens it as a launch would. */
@@ -669,7 +669,7 @@ export const commands = {
 	/**  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary. */
 	setMeetingFormat: (meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { meetingId, format, presenter })),
 	/**  Copies the audio into the library, creates the meeting and starts transcription. */
-	importAudio: (path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, tagId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { path, title, language, meetingTypeId, presentation, presenter, tagId })),
+	importAudio: (path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, entityId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { path, title, language, meetingTypeId, presentation, presenter, entityId })),
 	/**  Re-runs transcription (after a failure or cancel, or to retry with another model). */
 	transcribeMeeting: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("transcribe_meeting", { meetingId })),
 	cancelTranscription: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_transcription", { meetingId })),
@@ -1180,8 +1180,8 @@ export type Brand_Deserialize = {
 	palette: Palette,
 	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
 	folder: string,
-	/**  Tags that use it. */
-	tags: number,
+	/**  Entities that use it. */
+	entities: number,
 };
 
 export type Brand_Serialize = {
@@ -1193,8 +1193,8 @@ export type Brand_Serialize = {
 	palette: Palette,
 	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
 	folder: string,
-	/**  Tags that use it. */
-	tags: number,
+	/**  Entities that use it. */
+	entities: number,
 };
 
 export type BurnDay = BurnDay_Serialize | BurnDay_Deserialize;
@@ -1790,6 +1790,72 @@ export type EndingCycle = {
 	items: number,
 	done: number,
 	cancelled: number,
+};
+
+export type Entity = Entity_Serialize | Entity_Deserialize;
+
+export type EntityInput = EntityInput_Serialize | EntityInput_Deserialize;
+
+export type EntityInput_Deserialize = {
+	name: string,
+	/**  A palette token; the next unused one when empty. */
+	color: string,
+	/**  The default brand when None. */
+	brand_id?: string | null,
+	meeting_type_id?: string | null,
+};
+
+export type EntityInput_Serialize = {
+	name: string,
+	/**  A palette token; the next unused one when empty. */
+	color: string,
+	/**  The default brand when None. */
+	brand_id: string | null,
+	meeting_type_id: string | null,
+};
+
+export type EntityPatch = EntityPatch_Serialize | EntityPatch_Deserialize;
+
+export type EntityPatch_Deserialize = {
+	name?: string | null,
+	color?: string | null,
+	brand_id?: string | null,
+	/**  Some("") clears it. */
+	meeting_type_id?: string | null,
+	archived?: boolean | null,
+};
+
+export type EntityPatch_Serialize = {
+	name: string | null,
+	color: string | null,
+	brand_id: string | null,
+	/**  Some("") clears it. */
+	meeting_type_id: string | null,
+	archived: boolean | null,
+};
+
+export type Entity_Deserialize = {
+	id: string,
+	name: string,
+	color: string,
+	brand_id: string,
+	brand_name: string,
+	meeting_type_id?: string | null,
+	archived: boolean,
+	/**  Meetings with this entity. */
+	meetings: number,
+};
+
+export type Entity_Serialize = {
+	id: string,
+	name: string,
+	color: string,
+	brand_id: string,
+	brand_name: string,
+	meeting_type_id: string | null,
+	archived: boolean,
+	/**  Meetings with this entity. */
+	meetings: number,
 };
 
 export type EstimateInput = {
@@ -2825,8 +2891,8 @@ export type Meeting_Deserialize = {
 	tasks_at?: string | null,
 	/**  A reference for the model check (D-050): its transcript and summary are the gold. */
 	reference: boolean,
-	/**  What it is about (plan v6, D-097): its tag's brand styles its minutes. */
-	tag_id?: string | null,
+	/**  What it is about (plan v6, D-097): its entity's brand styles its minutes. */
+	entity_id?: string | null,
 };
 
 export type Meeting_Serialize = {
@@ -2852,8 +2918,8 @@ export type Meeting_Serialize = {
 	tasks_at: string | null,
 	/**  A reference for the model check (D-050): its transcript and summary are the gold. */
 	reference: boolean,
-	/**  What it is about (plan v6, D-097): its tag's brand styles its minutes. */
-	tag_id: string | null,
+	/**  What it is about (plan v6, D-097): its entity's brand styles its minutes. */
+	entity_id: string | null,
 };
 
 /**  A native menu item that the UI has to act on. */
@@ -2913,9 +2979,9 @@ export type MinutesVersion = {
 
 export type Minutes_Deserialize = {
 	meeting_id: string,
-	/**  The brand chosen for these minutes (None: the meeting's tag's, else the default). */
+	/**  The brand chosen for these minutes (None: the meeting's entity's, else the default). */
 	brand_id?: string | null,
-	/**  The brand they're shown in (chosen, else the tag's, else the default). */
+	/**  The brand they're shown in (chosen, else the entity's, else the default). */
 	brand: Brand_Deserialize,
 	labels: Labels,
 	/**  The editor's document (JSON). */
@@ -2930,9 +2996,9 @@ export type Minutes_Deserialize = {
 
 export type Minutes_Serialize = {
 	meeting_id: string,
-	/**  The brand chosen for these minutes (None: the meeting's tag's, else the default). */
+	/**  The brand chosen for these minutes (None: the meeting's entity's, else the default). */
 	brand_id: string | null,
-	/**  The brand they're shown in (chosen, else the tag's, else the default). */
+	/**  The brand they're shown in (chosen, else the entity's, else the default). */
 	brand: Brand_Serialize,
 	labels: Labels,
 	/**  The editor's document (JSON). */
@@ -4301,7 +4367,7 @@ export type PmProject_Deserialize = {
 	created_at: string,
 	updated_at: string,
 	/**  What it is about (D-097); its work items carry it in views. */
-	tag_id?: string | null,
+	entity_id?: string | null,
 };
 
 export type PmProject_Serialize = {
@@ -4330,7 +4396,7 @@ export type PmProject_Serialize = {
 	created_at: string,
 	updated_at: string,
 	/**  What it is about (D-097); its work items carry it in views. */
-	tag_id: string | null,
+	entity_id: string | null,
 };
 
 export type PmQuickLink = {
@@ -5063,7 +5129,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "tags" | "brands" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "entities" | "brands" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "about";
 
 export type Share = {
 	key: string,
@@ -5156,7 +5222,7 @@ export type StartRequest_Deserialize = {
 	 */
 	notetaker?: string | null,
 	/**  What it is about (D-097). */
-	tag_id?: string | null,
+	entity_id?: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
 	/**  False (live only): a quick translation — no meeting, recording or summary. */
@@ -5177,7 +5243,7 @@ export type StartRequest_Serialize = {
 	 */
 	notetaker: string | null,
 	/**  What it is about (D-097). */
-	tag_id: string | null,
+	entity_id: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
 	/**  False (live only): a quick translation — no meeting, recording or summary. */
@@ -5400,72 +5466,6 @@ export type TableRows = {
 	rows: number,
 };
 
-export type Tag = Tag_Serialize | Tag_Deserialize;
-
-export type TagInput = TagInput_Serialize | TagInput_Deserialize;
-
-export type TagInput_Deserialize = {
-	name: string,
-	/**  A palette token; the next unused one when empty. */
-	color: string,
-	/**  The default brand when None. */
-	brand_id?: string | null,
-	meeting_type_id?: string | null,
-};
-
-export type TagInput_Serialize = {
-	name: string,
-	/**  A palette token; the next unused one when empty. */
-	color: string,
-	/**  The default brand when None. */
-	brand_id: string | null,
-	meeting_type_id: string | null,
-};
-
-export type TagPatch = TagPatch_Serialize | TagPatch_Deserialize;
-
-export type TagPatch_Deserialize = {
-	name?: string | null,
-	color?: string | null,
-	brand_id?: string | null,
-	/**  Some("") clears it. */
-	meeting_type_id?: string | null,
-	archived?: boolean | null,
-};
-
-export type TagPatch_Serialize = {
-	name: string | null,
-	color: string | null,
-	brand_id: string | null,
-	/**  Some("") clears it. */
-	meeting_type_id: string | null,
-	archived: boolean | null,
-};
-
-export type Tag_Deserialize = {
-	id: string,
-	name: string,
-	color: string,
-	brand_id: string,
-	brand_name: string,
-	meeting_type_id?: string | null,
-	archived: boolean,
-	/**  Meetings with this tag. */
-	meetings: number,
-};
-
-export type Tag_Serialize = {
-	id: string,
-	name: string,
-	color: string,
-	brand_id: string,
-	brand_name: string,
-	meeting_type_id: string | null,
-	archived: boolean,
-	/**  Meetings with this tag. */
-	meetings: number,
-};
-
 export type Tally = {
 	candidate: number,
 	baseline: number,
@@ -5530,8 +5530,8 @@ export type TaskPatch_Deserialize = {
 	done?: boolean | null,
 	/**  0 (none) to 3 (high). */
 	priority?: number | null,
-	/**  The task's own tag (a task from a meeting shows the meeting's); `null` removes it. */
-	tag_id?: string | null,
+	/**  The task's own entity (a task from a meeting shows the meeting's); `null` removes it. */
+	entity_id?: string | null,
 };
 
 /**  What `update` changes; a field left out stays as it is. */
@@ -5542,8 +5542,8 @@ export type TaskPatch_Serialize = {
 	done: boolean | null,
 	/**  0 (none) to 3 (high). */
 	priority: number | null,
-	/**  The task's own tag (a task from a meeting shows the meeting's); `null` removes it. */
-	tag_id: string | null,
+	/**  The task's own entity (a task from a meeting shows the meeting's); `null` removes it. */
+	entity_id: string | null,
 };
 
 export type TaskView = TaskView_Serialize | TaskView_Deserialize;
@@ -5564,8 +5564,8 @@ export type TaskView_Deserialize = {
 	reason: string,
 	/**  Reminders' levels: 0 none, 1 low (!), 2 medium (!!), 3 high (!!!). */
 	priority: number,
-	/**  Its meeting's tag, else its own (D-097). */
-	tag_id?: string | null,
+	/**  Its meeting's entity, else its own (D-097). */
+	entity_id?: string | null,
 };
 
 export type TaskView_Serialize = {
@@ -5584,8 +5584,8 @@ export type TaskView_Serialize = {
 	reason: string,
 	/**  Reminders' levels: 0 none, 1 low (!), 2 medium (!!), 3 high (!!!). */
 	priority: number,
-	/**  Its meeting's tag, else its own (D-097). */
-	tag_id: string | null,
+	/**  Its meeting's entity, else its own (D-097). */
+	entity_id: string | null,
 };
 
 /**  What holds or waits for a turn, for the AI activity list. */
@@ -5859,18 +5859,18 @@ export type UpdateField =
 
 export type UpdateStatus = "proposed" | "applied" | "dismissed";
 
-/**  The upgrade to one library reached a step: safety, library, tags, people, checks, done (D-100). */
+/**  The upgrade to one library reached a step: safety, library, entities, people, checks, done (D-100). */
 export type UpgradeProgress = {
 	step: string,
 };
 
 export type UpgradeReport = {
 	at: string,
-	/**  The workspace that became the library, and the tag and brand it became. */
+	/**  The workspace that became the library, and the entity and brand it became. */
 	workspace: string,
-	tag: string,
+	entity: string,
 	brand: string,
-	/**  Every table's rows, the same in the library as in the library. */
+	/**  Every table's rows, the same in the library as in the workspace. */
 	tables: TableRows[],
 	meeting_people: number,
 	people_with_origin: number,
@@ -6236,8 +6236,8 @@ export type WeekMeeting_Deserialize = {
 	title: string,
 	held_on: string,
 	status: MeetingStatus,
-	/**  Its tag (D-097). */
-	tag_id?: string | null,
+	/**  Its entity (D-097). */
+	entity_id?: string | null,
 };
 
 export type WeekMeeting_Serialize = {
@@ -6245,8 +6245,8 @@ export type WeekMeeting_Serialize = {
 	title: string,
 	held_on: string,
 	status: MeetingStatus,
-	/**  Its tag (D-097). */
-	tag_id: string | null,
+	/**  Its entity (D-097). */
+	entity_id: string | null,
 };
 
 export type WeekStart = "monday" | "sunday" | "saturday";

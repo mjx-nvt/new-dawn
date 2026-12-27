@@ -144,7 +144,7 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
       ["People: names and spellings", () => void openSettings("people")],
       ["Vocabulary", () => void openSettings("vocabulary")],
       ["Agents", () => void openSettings("agents")],
-      ["Tags", () => void openSettings("tags")],
+      ["Entities", () => void openSettings("entities")],
       ["Brands", () => void navigate({ to: "/brands" })],
     ];
     for (const [label, fn] of pages) if (fits(label)) out.push({ id: `page:${label}`, section: "Go to", label, run: go(fn) });

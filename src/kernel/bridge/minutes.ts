@@ -67,7 +67,7 @@ export function useRegenerateMinutes(meetingId: string) {
   return useMinutesMutation(meetingId, (labels: import("../../bindings").Labels | null) => unwrap(commands.regenerateMinutes(meetingId, labels)));
 }
 
-/** The brand for these minutes (null: the tag's). */
+/** The brand for these minutes (null: the entity's). */
 export function useSetMinutesBrand(meetingId: string) {
   return useMinutesMutation(meetingId, (brandId: string | null) => unwrap(commands.setMinutesBrand(meetingId, brandId)));
 }

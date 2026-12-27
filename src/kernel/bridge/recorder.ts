@@ -83,7 +83,7 @@ export interface StartRecordingInput {
   /** A Google Meet or Teams link: a notetaker joins that meeting and records it (D-096). */
   notetaker?: string | null;
   /** What it is about (D-097). */
-  tagId?: string | null;
+  entityId?: string | null;
 }
 
 /** Brings the notetaker's window forward (a sign-in, a stuck screen). */
@@ -104,7 +104,7 @@ export function useStartRecording() {
           save: input.save ?? true,
           direction: input.direction ?? "vi_en",
           notetaker: input.notetaker ?? null,
-          tag_id: input.tagId ?? null,
+          entity_id: input.entityId ?? null,
         }),
       ),
     // A recording clears the last quick translation and its lines as it starts.

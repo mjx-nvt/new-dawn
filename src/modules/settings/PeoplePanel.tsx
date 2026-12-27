@@ -17,7 +17,7 @@ function splitAliases(text: string): string[] {
 /** Settings → People: the people memory of the library — the right spelling, job title and
  *  organisation, and the other spellings that mean the same person. Summaries are corrected
  *  with it; saving a meeting's attendees adds to it. */
-export default function PeoplePanel({  }: { }) {
+export default function PeoplePanel() {
   const [filter, setFilter] = useState("");
   const people = usePeople();
   const memory = useVoiceMemory();
@@ -184,7 +184,7 @@ function PersonRow({ person, prints, others }: { person: Person; prints: number;
   );
 }
 
-function AddPerson({  }: { }) {
+function AddPerson() {
   const save = useSavePerson();
   const empty = { name: "", title: "", organisation: "", aliases: "" };
   const [draft, setDraft] = useState(empty);

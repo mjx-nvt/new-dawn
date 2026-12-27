@@ -2,7 +2,7 @@
 //! data is changed, moved or deleted: a safety copy is made first, then the library is a new file —
 //! a copy of the library the owner worked in (`VACUUM INTO` through a read-only connection, so the
 //! old database is never migrated and 0.12.x still opens it), migrated forward, given that
-//! workspace's tag and brand, and checked before it replaces nothing.
+//! workspace's entity and brand, and checked before it replaces nothing.
 //!
 //! Every path is built from the data folder it is given, never from the folders the registry
 //! stored: a rehearsal on a copy of someone's data must not reach their live files. Old files keep
@@ -84,11 +84,11 @@ pub struct TableRows {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct UpgradeReport {
     pub at: String,
-    /// The workspace that became the library, and the tag and brand it became.
+    /// The workspace that became the library, and the entity and brand it became.
     pub workspace: String,
-    pub tag: String,
+    pub entity: String,
     pub brand: String,
-    /// Every table's rows, the same in the library as in the library.
+    /// Every table's rows, the same in the library as in the workspace.
     pub tables: Vec<TableRows>,
     pub meeting_people: u32,
     pub people_with_origin: u32,
@@ -217,11 +217,11 @@ async fn build(
         Err(_) => Vec::new(),
     };
     hub::checkpoint_and_close(pool).await;
-    let ((tag, brand, meeting_people, people_with_origin), tables, warnings) = checked?;
+    let ((entity, brand, meeting_people, people_with_origin), tables, warnings) = checked?;
     Ok(UpgradeReport {
         at: String::new(),
         workspace: base.name.clone(),
-        tag,
+        entity,
         brand,
         tables,
         meeting_people,
@@ -234,18 +234,18 @@ async fn build(
     })
 }
 
-/// The workspace's tag and brand, its things tagged, who is in which meeting; the brand folder
-/// carried over. Returns (tag, brand, meeting people, people with an origin).
+/// The workspace's entity and brand, its meetings and projects marked with it, who is in which meeting; the brand folder
+/// carried over. Returns (entity, brand, meeting people, people with an origin).
 async fn fill(
     pool: &SqlitePool,
     root: &Path,
     base: &Workspace,
     progress: &impl Fn(&str),
 ) -> Result<(String, String, u32, u32)> {
-    progress("tags");
+    progress("entities");
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     let brand_id = uuid::Uuid::now_v7().to_string();
-    let tag_id = uuid::Uuid::now_v7().to_string();
+    let entity_id = uuid::Uuid::now_v7().to_string();
     let mut tx = pool.begin().await?;
     sqlx::query(
         "INSERT INTO brand (id, name, organisation, is_default, tokens_json, created_at, updated_at) \
@@ -259,9 +259,9 @@ async fn fill(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "INSERT INTO tag (id, name, color, brand_id, created_at, updated_at) VALUES (?, ?, 'tag-1', ?, ?, ?)",
+        "INSERT INTO entity (id, name, color, brand_id, created_at, updated_at) VALUES (?, ?, 'entity-1', ?, ?, ?)",
     )
-    .bind(&tag_id)
+    .bind(&entity_id)
     .bind(&base.name)
     .bind(&brand_id)
     .bind(&now)
@@ -269,15 +269,15 @@ async fn fill(
     .execute(&mut *tx)
     .await?;
     for table in ["meeting", "project", "task"] {
-        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET tag_id = ? WHERE tag_id IS NULL")))
-            .bind(&tag_id)
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET entity_id = ? WHERE entity_id IS NULL")))
+            .bind(&entity_id)
             .execute(&mut *tx)
             .await?;
     }
     let origins = sqlx::query(
-        "INSERT OR IGNORE INTO person_origin (person_id, tag_id, created_at) SELECT id, ?, ? FROM person",
+        "INSERT OR IGNORE INTO person_origin (person_id, entity_id, created_at) SELECT id, ?, ? FROM person",
     )
-    .bind(&tag_id)
+    .bind(&entity_id)
     .bind(&now)
     .execute(&mut *tx)
     .await?
@@ -299,7 +299,7 @@ async fn fill(
     Ok((base.name.clone(), base.name.clone(), meeting_people, origins))
 }
 
-/// Integrity, foreign keys no worse than before, and every table holding what the library held.
+/// Integrity, foreign keys no worse than before, and every table holding what the workspace held.
 async fn check(pool: &SqlitePool, before: &[TableRows], fk_before: u32) -> Result<(Vec<TableRows>, Vec<String>)> {
     let (integrity,): (String,) = sqlx::query_as("PRAGMA integrity_check").fetch_one(pool).await?;
     if integrity != "ok" {
@@ -312,7 +312,7 @@ async fn check(pool: &SqlitePool, before: &[TableRows], fk_before: u32) -> Resul
     }
     let after = table_rows(&mut conn).await?;
     // The upgrade's own tables (the library made by a newer build has them, empty).
-    const FILLED: [&str; 4] = ["brand", "tag", "meeting_person", "person_origin"];
+    const FILLED: [&str; 4] = ["brand", "entity", "meeting_person", "person_origin"];
     for old in before.iter().filter(|t| !FILLED.contains(&t.table.as_str())) {
         let rows = after.iter().find(|t| t.table == old.table).map(|t| t.rows);
         if rows != Some(old.rows) {
@@ -377,7 +377,7 @@ async fn pick_base(root: &Path, registry: &Registry, workspaces: &[Workspace]) -
     }
 }
 
-/// The copy first: the registry, the library's database and brand folder — in the data folder,
+/// The copy first: the registry, each workspace's database and brand folder — in the data folder,
 /// and in the backup folder too when one is set.
 async fn safety_copy(root: &Path, registry: &Registry, workspaces: &[Workspace]) -> Result<PathBuf> {
     let stamp = Local::now().format("%Y-%m-%d %H.%M.%S").to_string();
@@ -429,7 +429,7 @@ async fn copy_into(conn: &mut SqliteConnection, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// (meetings, people) in the library's database.
+/// (meetings, people) in a workspace's database.
 async fn counts(db: &Path) -> Result<(u32, u32)> {
     let mut conn = read_only(db).await?;
     let (meetings,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM meeting").fetch_one(&mut conn).await?;
@@ -541,9 +541,9 @@ mod tests {
             let report = run(&root, &registry, |s| steps.lock().unwrap().push(s.to_owned())).await.unwrap();
             assert_eq!(
                 *steps.lock().unwrap(),
-                ["safety", "library", "tags", "people", "checks", "done"]
+                ["safety", "library", "entities", "people", "checks", "done"]
             );
-            assert_eq!((report.tag.as_str(), report.brand.as_str()), ("SMIFC", "SMIFC"));
+            assert_eq!((report.entity.as_str(), report.brand.as_str()), ("SMIFC", "SMIFC"));
             assert_eq!(report.meeting_people, 2, "Lan attending, Minh involved");
             assert_eq!(report.people_with_origin, 3);
             assert_eq!(report.missing_files, ["/nowhere/audio.wav"]);
@@ -554,13 +554,13 @@ mod tests {
             assert!(registry.setting(UPGRADED_AT).await.unwrap().is_some());
 
             let pool = hub::open_pool(&library_db(&root), &LIBRARY_MIGRATOR).await.unwrap();
-            let (tag, brand_default): (String, i64) = sqlx::query_as(
-                "SELECT t.name, b.is_default FROM meeting m JOIN tag t ON t.id = m.tag_id JOIN brand b ON b.id = t.brand_id",
+            let (entity, brand_default): (String, i64) = sqlx::query_as(
+                "SELECT t.name, b.is_default FROM meeting m JOIN entity t ON t.id = m.entity_id JOIN brand b ON b.id = t.brand_id",
             )
             .fetch_one(&pool)
             .await
             .unwrap();
-            assert_eq!((tag.as_str(), brand_default), ("SMIFC", 1));
+            assert_eq!((entity.as_str(), brand_default), ("SMIFC", 1));
             let roles: Vec<(String, String)> = sqlx::query_as(
                 "SELECT p.name, mp.role FROM meeting_person mp JOIN person p ON p.id = mp.person_id ORDER BY p.name",
             )

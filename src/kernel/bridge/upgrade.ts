@@ -21,7 +21,7 @@ export function useRunUpgrade() {
   return useMutation({ mutationFn: () => unwrap(commands.runUpgrade()) });
 }
 
-/** The steps reached so far while the upgrade runs (safety, library, tags, people, checks, done). */
+/** The steps reached so far while the upgrade runs (safety, library, entities, people, checks, done). */
 export function useUpgradeSteps(): string[] {
   const [steps, setSteps] = useState<string[]>([]);
   useEffect(() => {

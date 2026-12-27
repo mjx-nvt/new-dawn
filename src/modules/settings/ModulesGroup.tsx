@@ -2,7 +2,7 @@ import { useModules, useSetModules, type Modules } from "../../kernel/bridge/mod
 import OnOff from "./OnOff";
 
 /** The modules that are on (D-059). Off hides the module and pauses its agents; its data stays. */
-export default function ModulesGroup({  }: { }) {
+export default function ModulesGroup() {
   const modules = useModules().data;
   const set = useSetModules();
   const row = (key: keyof Modules, label: string, hint: string) => (

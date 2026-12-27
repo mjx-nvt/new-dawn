@@ -14,7 +14,7 @@ use anyhow::Result;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 
 pub struct EmailContext<'a> {
-    /// What the meeting is about: its tag, else the default brand's organisation (D-097).
+    /// What the meeting is about: its entity, else the default brand's organisation (D-097).
     pub label: &'a str,
     pub title: &'a str,
     /// ISO-8601 UTC, e.g. "2026-10-24T07:46:46.000Z".
@@ -33,12 +33,12 @@ fn role(owner: &Owner, separator: &str) -> String {
         .join(separator)
 }
 
-/// `[Tag] Title — 24 Oct 2026`.
+/// `[Entity] Title — 24 Oct 2026`.
 pub fn subject(ctx: &EmailContext) -> String {
     subject_line(ctx.label, ctx.title, ctx.held_on)
 }
 
-/// `[Tag] Title — 24 Oct 2026` (no brackets without a label).
+/// `[Entity] Title — 24 Oct 2026` (no brackets without a label).
 pub fn subject_line(label: &str, title: &str, held_on: &str) -> String {
     let date = display_date(held_on);
     if label.trim().is_empty() {

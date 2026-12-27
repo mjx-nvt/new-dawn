@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { useTags } from "../../kernel/bridge/tags";
-import { TagChip } from "../../kernel/shell/TagChip";
+import { useEntities } from "../../kernel/bridge/entities";
+import { EntityChip } from "../../kernel/shell/EntityChip";
 import type { ReactNode } from "react";
 import { useToday, type Today } from "../../kernel/bridge/cockpit";
 import StatusChip from "../meetings/StatusChip";
@@ -18,8 +18,8 @@ type Meeting = Today["meetings"][number];
  *  page. */
 export default function TodayPage() {
   const today = useToday();
-  const tags = useTags();
-  const tagOf = (id: string | null) => tags.data?.find((t) => t.id === id);
+  const entities = useEntities();
+  const entityOf = (id: string | null) => entities.data?.find((t) => t.id === id);
   const d = today.data;
   const tasks = d?.tasks ?? [];
   const projects = d?.projects ?? [];
@@ -166,8 +166,8 @@ export default function TodayPage() {
             <Row title={m.title} meta={meetingWhen(m)}>
               <span className={styles.side}>
                 {(() => {
-                  const tag = tagOf(m.tag_id);
-                  return tag && <TagChip tag={tag} />;
+                  const entity = entityOf(m.entity_id);
+                  return entity && <EntityChip entity={entity} />;
                 })()}
                 {m.status !== "summarised" && <StatusChip status={m.status} />}
               </span>

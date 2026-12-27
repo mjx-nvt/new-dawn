@@ -24,9 +24,9 @@ const KEEP_VERSIONS: i64 = 10;
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct Minutes {
     pub meeting_id: String,
-    /// The brand chosen for these minutes (None: the meeting's tag's, else the default).
+    /// The brand chosen for these minutes (None: the meeting's entity's, else the default).
     pub brand_id: Option<String>,
-    /// The brand they're shown in (chosen, else the tag's, else the default).
+    /// The brand they're shown in (chosen, else the entity's, else the default).
     pub brand: Brand,
     pub labels: Labels,
     /// The editor's document (JSON).
@@ -317,7 +317,7 @@ async fn summary_at(pool: &SqlitePool, meeting_id: &str) -> Result<Option<String
     Ok(at.map(|(a,)| a))
 }
 
-/// The brand the minutes are in: chosen for them, else the meeting tag's, else the default.
+/// The brand the minutes are in: chosen for them, else the meeting entity's, else the default.
 async fn brand_for(pool: &SqlitePool, library: &Path, meeting_id: &str, chosen: Option<&str>) -> Result<Brand> {
     if let Some(id) = chosen {
         if let Ok(brand) = brands::get(pool, library, id).await {
@@ -453,7 +453,7 @@ pub async fn regenerate(pool: &SqlitePool, library: &Path, meeting_id: &str, own
     read(pool, library, meeting_id, at.as_deref()).await
 }
 
-/// The brand for these minutes (None: back to the tag's). Minutes made from the summary are made
+/// The brand for these minutes (None: back to the entity's). Minutes made from the summary are made
 /// again in it (its reference prefix, classification and signature); edited ones keep their words.
 pub async fn set_brand(pool: &SqlitePool, library: &Path, meeting_id: &str, owner: &str, brand_id: Option<&str>) -> Result<Minutes> {
     if let Some(id) = brand_id {
@@ -520,7 +520,7 @@ mod tests {
             tokens: brands::BrandTokens { reference_prefix: "SM".into(), signature_title: "Growth Manager".into(), ..Default::default() },
             palette: brands::Palette { accent: String::new(), deep: String::new(), tint97: String::new(), tint93: String::new(), tint88: String::new(), tint78: String::new() },
             folder: String::new(),
-            tags: 0,
+            entities: 0,
         }
     }
 
@@ -551,7 +551,7 @@ mod tests {
             presenter: None,
             tasks_at: None,
             reference: false,
-            tag_id: None,
+            entity_id: None,
         };
         let doc = SummaryDoc {
             attendees: vec![Attendee { name: "Lan Tran".into(), title: "CFO".into(), organisation: "VIFC".into(), attending: true, ..Default::default() }],

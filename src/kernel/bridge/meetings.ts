@@ -162,14 +162,14 @@ export interface ImportAudioInput {
   presentation: boolean;
   presenter: string | null;
   /** What it is about (D-097). */
-  tagId: string | null;
+  entityId: string | null;
 }
 
 export function useImportAudio() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ImportAudioInput) =>
-      unwrap(commands.importAudio(input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.tagId)),
+      unwrap(commands.importAudio(input.path, input.title, input.language, input.meetingTypeId, input.presentation, input.presenter, input.entityId)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.meetings() }),
   });
 }

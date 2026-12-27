@@ -1,4 +1,4 @@
-/* Settings → Tags (D-097). */
+/* Settings → Entities (D-097). */
 .ghost {
   border: 0.5px dashed var(--hair);
 }
@@ -14,7 +14,7 @@
   gap: var(--space-2);
 }
 
-/* A tag colour to pick: the colour as a 20 px dot, the chosen one ringed in the system accent. */
+/* An entity colour to pick: the colour as a 20 px dot, the chosen one ringed in the system accent. */
 .swatch {
   width: 20px;
   height: 20px;
@@ -32,12 +32,12 @@
   gap: var(--space-3);
 }
 
-/* The new tag's name and its button on one line. */
-.newTag {
+/* The new entity's name and its button on one line. */
+.newEntity {
   flex-wrap: nowrap;
   gap: var(--space-3);
 }
-.newTag input {
+.newEntity input {
   flex: 1;
   min-width: 0;
 }

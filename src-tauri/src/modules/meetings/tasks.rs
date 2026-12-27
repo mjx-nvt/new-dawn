@@ -961,7 +961,7 @@ mod tests {
                     due_on: None,
                     done: Some(true),
                     priority: None,
-                    tag_id: None,
+                    entity_id: None,
                 },
             )
             .await

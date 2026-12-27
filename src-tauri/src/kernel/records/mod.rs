@@ -174,20 +174,20 @@ pub async fn prepare(pool: &SqlitePool, owner_name: &str) -> Result<()> {
         }
         search::sync(pool, &obj).await?;
     }
-    // People's and Companies' Tags (D-097): brought up to date, and shown once in their main views.
-    crate::modules::people::refresh_tags(pool).await?;
-    let shown: Option<(String,)> = sqlx::query_as("SELECT value FROM setting WHERE key = 'tags_column_shown'").fetch_optional(pool).await?;
+    // People's and Companies' Entities (D-097): brought up to date, and shown once in their main views.
+    crate::modules::people::refresh_entities(pool).await?;
+    let shown: Option<(String,)> = sqlx::query_as("SELECT value FROM setting WHERE key = 'entities_column_shown'").fetch_optional(pool).await?;
     if shown.is_none() {
         sqlx::query(
             "UPDATE view_field SET is_visible = 1, position = 0.5 \
              WHERE view_id IN (SELECT v.id FROM view v JOIN object_meta o ON o.id = v.object_id \
                                WHERE v.key = 'INDEX' AND o.name_singular IN ('person', 'company')) \
              AND field_id IN (SELECT f.id FROM field_meta f JOIN object_meta o ON o.id = f.object_id \
-                              WHERE f.name = 'tags' AND f.is_custom = 0 AND o.name_singular IN ('person', 'company'))",
+                              WHERE f.name = 'entities' AND f.is_custom = 0 AND o.name_singular IN ('person', 'company'))",
         )
         .execute(pool)
         .await?;
-        sqlx::query("INSERT INTO setting (key, value) VALUES ('tags_column_shown', '1') ON CONFLICT (key) DO NOTHING").execute(pool).await?;
+        sqlx::query("INSERT INTO setting (key, value) VALUES ('entities_column_shown', '1') ON CONFLICT (key) DO NOTHING").execute(pool).await?;
     }
     Ok(())
 }

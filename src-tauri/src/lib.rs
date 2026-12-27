@@ -74,7 +74,7 @@ mod modules {
     pub mod people;
     pub mod pm;
     pub mod projects;
-    pub mod tags;
+    pub mod entities;
     pub mod switches;
     pub mod tasks;
     pub mod vocabulary;
@@ -91,7 +91,7 @@ mod recorder {
 
 mod commands {
     pub mod agents;
-    pub mod tags;
+    pub mod entities;
     pub mod upgrade;
     pub mod backup;
     pub mod brands;
@@ -519,12 +519,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::brands::pick_brand_font,
             commands::brands::open_brands,
             commands::brands::brand_font_css,
-            commands::tags::list_tags,
-            commands::tags::create_tag,
-            commands::tags::update_tag,
-            commands::tags::merge_tags,
-            commands::tags::set_meeting_tag,
-            commands::tags::set_project_tag,
+            commands::entities::list_entities,
+            commands::entities::create_entity,
+            commands::entities::update_entity,
+            commands::entities::merge_entities,
+            commands::entities::set_meeting_entity,
+            commands::entities::set_project_entity,
             commands::upgrade::upgrade_status,
             commands::upgrade::run_upgrade,
             commands::upgrade::upgrade_report,

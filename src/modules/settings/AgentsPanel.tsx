@@ -46,7 +46,7 @@ const FAST_MODEL = "qwen3.5:4b";
 
 /** Settings → Agents: each AI task's guide (the human-tunable part of its prompt), editable
  *  in place, with its last run. The code keeps the data fence and the JSON shape (D-035). */
-export default function AgentsPanel({  }: { }) {
+export default function AgentsPanel() {
   const agents = useAgents();
   const save = useSetAgentGuide();
   const reset = useResetAgentGuide();

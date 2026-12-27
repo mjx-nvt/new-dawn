@@ -77,7 +77,7 @@ export default function BrandsPage() {
         }
       />
       <p className="sectionSubtitle">
-        A brand is how a meeting's minutes look: logo, colours, fonts, header and footer, and how you sign them. Each tag has a brand.
+        A brand is how a meeting's minutes look: logo, colours, fonts, header and footer, and how you sign them. Each entity has a brand.
       </p>
       <div className={styles.switcher}>
         <select className="input" aria-label="Brand" value={brand?.id ?? ""} onChange={(e) => {
@@ -97,10 +97,10 @@ export default function BrandsPage() {
               { label: "Duplicate", onSelect: () => duplicate.mutate(brand.id, { onSuccess: (b) => show((b as Brand).id) }) },
               { label: "Make the default", disabled: brand.is_default, onSelect: () => setDefault.mutate(brand.id) },
               {
-                label: brand.tags > 0 ? `Delete (used by ${brand.tags} tag${brand.tags === 1 ? "" : "s"})` : "Delete",
+                label: brand.entities > 0 ? `Delete (used by ${brand.entities} ${brand.entities === 1 ? "entity" : "entities"})` : "Delete",
                 danger: true,
                 separator: true,
-                disabled: brand.tags > 0 || (brands.data?.length ?? 0) < 2,
+                disabled: brand.entities > 0 || (brands.data?.length ?? 0) < 2,
                 onSelect: () => setDeleting(true),
               },
             ]}
@@ -127,7 +127,7 @@ export default function BrandsPage() {
             </button>
           </>
         ) : (
-          brand && <span className="fieldHint">{brand.tags === 1 ? "Used by 1 tag" : `Used by ${brand.tags} tags`}</span>
+          brand && <span className="fieldHint">{brand.entities === 1 ? "Used by 1 entity" : `Used by ${brand.entities} entities`}</span>
         )}
       </div>
       {error && (

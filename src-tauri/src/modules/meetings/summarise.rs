@@ -1793,7 +1793,7 @@ async fn run(
             });
         }
         let meeting = super::get(&pool, &meeting.id).await?; // renamed while writing?
-        let label = crate::modules::tags::label(&pool, &meeting.id).await?;
+        let label = crate::modules::entities::label(&pool, &meeting.id).await?;
         let ctx = EmailContext {
             label: &label,
             title: &meeting.title,
@@ -2582,10 +2582,10 @@ pub async fn view(pool: &SqlitePool, meeting_id: &str) -> Result<Option<SummaryV
             .map(|s| email::to_html(&s.markdown))
             .collect(),
         doc,
-        // The subject follows the meeting's tag and title (stored ones may predate a change).
+        // The subject follows the meeting's entity and title (stored ones may predate a change).
         email_subject: {
             let meeting = super::get(pool, meeting_id).await?;
-            email::subject_line(&crate::modules::tags::label(pool, meeting_id).await?, &meeting.title, &meeting.held_on)
+            email::subject_line(&crate::modules::entities::label(pool, meeting_id).await?, &meeting.title, &meeting.held_on)
         },
         email_md: row.email_md.unwrap_or_default(),
         model: row.model,
@@ -2681,7 +2681,7 @@ pub async fn rewrite_email(app: &AppHandle, meeting_id: &str) -> Result<SummaryV
         .await?
         .ok_or_else(|| AppError::not_found("This meeting has no summary yet"))?;
     let owner = profile::owner(&hub, Some(meeting_id)).await?;
-    let label = crate::modules::tags::label(&pool, &meeting.id).await?;
+    let label = crate::modules::entities::label(&pool, &meeting.id).await?;
     let ctx = EmailContext {
         label: &label,
         title: &meeting.title,
@@ -2881,7 +2881,7 @@ mod eval_tests {
                     }
                 }
             };
-            let label = crate::modules::tags::label(pool, "m1").await.unwrap();
+            let label = crate::modules::entities::label(pool, "m1").await.unwrap();
             let ctx = EmailContext {
                 label: &label,
                 title: &meeting.title,

@@ -68,7 +68,7 @@ const meetingsRoute = createRoute({
     ...(typeof search.q === "string" && search.q ? { q: search.q } : {}),
     ...(STATUS_FILTERS.includes(search.status as never) && search.status !== "all" ? { status: search.status as MeetingsSearch["status"] } : {}),
     ...(typeof search.type === "string" && search.type ? { type: search.type } : {}),
-    ...(typeof search.tag === "string" && search.tag ? { tag: search.tag } : {}),
+    ...(typeof search.entity === "string" && search.entity ? { entity: search.entity } : {}),
     ...(WHEN_FILTERS.includes(search.when as never) && search.when !== "all" ? { when: search.when as MeetingsSearch["when"] } : {}),
     ...(SORTS.includes(search.sort as never) && search.sort !== "newest" ? { sort: search.sort as MeetingsSearch["sort"] } : {}),
   }),
@@ -114,8 +114,8 @@ const brandsRoute = createRoute({
 const tasksRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/tasks",
-  // The tag filter (D-097): a tag's id, or "none".
-  validateSearch: (search: Record<string, unknown>): { tag?: string } => (typeof search.tag === "string" && search.tag ? { tag: search.tag } : {}),
+  // The entity filter (D-097): an entity's id, or "none".
+  validateSearch: (search: Record<string, unknown>): { entity?: string } => (typeof search.entity === "string" && search.entity ? { entity: search.entity } : {}),
   component: TasksPage,
   staticData: { title: "Tasks" },
 });
@@ -125,8 +125,8 @@ const projectsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/projects",
   // Plane's list (D-073): the layout, the order and the filters are URL state.
-  validateSearch: (search: Record<string, unknown>): { new?: true; layout?: "list"; sort?: "name" | "created" | "identifier"; network?: "private" | "public"; archived?: true; tag?: string } => ({
-    ...(typeof search.tag === "string" && search.tag ? { tag: search.tag } : {}),
+  validateSearch: (search: Record<string, unknown>): { new?: true; layout?: "list"; sort?: "name" | "created" | "identifier"; network?: "private" | "public"; archived?: true; entity?: string } => ({
+    ...(typeof search.entity === "string" && search.entity ? { entity: search.entity } : {}),
     ...(search.new === true ? { new: true as const } : {}),
     ...(search.layout === "list" ? { layout: "list" as const } : {}),
     ...(search.sort === "name" || search.sort === "created" || search.sort === "identifier" ? { sort: search.sort } : {}),

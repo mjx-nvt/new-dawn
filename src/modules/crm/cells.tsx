@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { asRecord, selectOptions, useRecords, type FieldMeta, type RecordJson } from "../../kernel/bridge/records";
 import { richExcerpt } from "../../kernel/editor/plain";
 import { formatDateTime, formatNumber as formatNumeral } from "../../kernel/format/format";
-import { TagChip } from "../../kernel/shell/TagChip";
+import { EntityChip } from "../../kernel/shell/EntityChip";
 import { formatDay } from "../projects/format";
 import styles from "./Crm.module.css";
 
@@ -62,7 +62,7 @@ export function CellView({ field, record }: { field: FieldMeta; record: RecordJs
         <span className={styles.chips}>
           {chosen.map((v) => {
             const option = selectOptions(field).find((o) => o.value === v);
-            if (option?.color.startsWith("tag-")) return <TagChip key={v} tag={{ name: option.label, color: option.color }} />;
+            if (option?.color.startsWith("entity-")) return <EntityChip key={v} entity={{ name: option.label, color: option.color }} />;
             return (
               <span key={v} className={`${styles.chip} ${chipClass(option?.color ?? "")}`}>
                 {option?.label ?? v}
@@ -147,14 +147,14 @@ export function editsInPlace(field: FieldMeta): boolean {
 }
 
 /** Never edited in a table: the engine's own fields, a rich text (its editor is on the page), and
- *  People's and Companies' Tags (New Dawn keeps them from their meetings, D-097). */
+ *  People's and Companies' Entities (New Dawn keeps them from their meetings, D-097). */
 export function readOnly(field: FieldMeta): boolean {
   return (
     field.type === "ACTOR" ||
     field.type === "UUID" ||
     field.type === "POSITION" ||
     field.type === "RICH_TEXT" ||
-    (field.name === "tags" && !field.is_custom && field.type === "MULTI_SELECT")
+    (field.name === "entities" && !field.is_custom && field.type === "MULTI_SELECT")
   );
 }
 

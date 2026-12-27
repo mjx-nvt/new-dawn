@@ -13,7 +13,7 @@ const split = (text: string) =>
 
 /** Settings → Vocabulary (D-036): terms and how Whisper mishears them. Learned from your
  *  transcript corrections or added here; guides Whisper and corrects each new transcript. */
-export default function VocabularyPanel({  }: { }) {
+export default function VocabularyPanel() {
   const terms = useVocabulary();
   const prompt = useWhisperPrompt();
   const save = useSaveTerm();

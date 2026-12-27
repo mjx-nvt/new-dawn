@@ -99,7 +99,7 @@ pub async fn import_audio(
     meeting_type_id: Option<String>,
     presentation: bool,
     presenter: Option<String>,
-    tag_id: Option<String>,
+    entity_id: Option<String>,
 ) -> Result<Meeting, AppError> {
     let request = ImportRequest {
         source: PathBuf::from(path),
@@ -108,7 +108,7 @@ pub async fn import_audio(
         meeting_type_id,
         presenter,
         presentation,
-        tag_id,
+        entity_id,
     };
     Ok(transcribe::import(&app, request).await?)
 }

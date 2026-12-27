@@ -118,7 +118,7 @@ export function SecretCard({ made, onDone }: { made: NewApiKey; onDone: () => vo
 
 /** CRM settings → Developers (D-071): the local API — Twenty's REST API on this Mac, off
  *  until turned on — its keys (shown once), and webhooks to addresses on this Mac. */
-export default function DevelopersPanel({  }: { }) {
+export default function DevelopersPanel() {
   const keys = useApiKeys();
   const createKey = useCreateApiKey();
   const revoke = useRevokeApiKey();

@@ -16,8 +16,8 @@ import settings from "./Settings.module.css";
 const LANGUAGES: Language[] = ["en", "vi", "auto"];
 
 /** Meeting types (D-028): weekly meeting, partner call… — a name, the language spoken, and the
- *  one new meetings start with. A tag can pick one for its meetings. */
-export default function MeetingTypesPanel({  }: { }) {
+ *  one new meetings start with. An entity can pick one for its meetings. */
+export default function MeetingTypesPanel() {
   const types = useMeetingTypeTemplates();
 
   return (
@@ -97,7 +97,7 @@ function TypeRow({ type, only }: { type: MeetingTypeView; only: boolean }) {
   );
 }
 
-function AddType({  }: { }) {
+function AddType() {
   const create = useCreateMeetingType();
   const [name, setName] = useState("");
   const [language, setLanguage] = useState<Language>("auto");

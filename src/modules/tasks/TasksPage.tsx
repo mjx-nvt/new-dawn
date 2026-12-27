@@ -2,8 +2,8 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useProfile } from "../../kernel/bridge/profile";
 import { useAddTask, useDeleteTask, useTasks, useUpdateTask, type TaskPatch, type TaskView } from "../../kernel/bridge/tasks";
-import { useTags, type Tag } from "../../kernel/bridge/tags";
-import { TagChip, TagPicker } from "../../kernel/shell/TagChip";
+import { useEntities, type Entity } from "../../kernel/bridge/entities";
+import { EntityChip, EntityPicker } from "../../kernel/shell/EntityChip";
 import DangerButton from "../../kernel/shell/DangerButton";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
@@ -34,11 +34,11 @@ const focusBack = (back: RefObject<boolean>) => (el: HTMLElement | null) => {
 export default function TasksPage() {
   const all = useTasks();
   const profile = useProfile();
-  // The tag filter (D-097), in the URL: a tag's id, or "none".
-  const { tag } = route.useSearch();
+  // The entity filter (D-097), in the URL: an entity's id, or "none".
+  const { entity } = route.useSearch();
   const navigate = useNavigate();
-  const tags = useTags().data ?? [];
-  const keep = (list: TaskView[]) => (tag ? list.filter((t) => (tag === "none" ? !t.tag_id : t.tag_id === tag)) : list);
+  const entities = useEntities().data ?? [];
+  const keep = (list: TaskView[]) => (entity ? list.filter((t) => (entity === "none" ? !t.entity_id : t.entity_id === entity)) : list);
   const tasks = { ...all, data: all.data && { today: keep(all.data.today), upcoming: keep(all.data.upcoming), no_date: keep(all.data.no_date), completed: keep(all.data.completed) } };
   const [showDone, setShowDone] = useState(false);
   const addField = useRef<HTMLInputElement>(null);
@@ -70,14 +70,14 @@ export default function TasksPage() {
       <div className={styles.board}>
         <div className={styles.filters}>
           <AddField inputRef={addField} />
-          <select className="input" aria-label="Tag" value={tag ?? ""} onChange={(e) => void navigate({ to: "/tasks", search: e.target.value ? { tag: e.target.value } : {}, replace: true })}>
-            <option value="">All tags</option>
-            {tags.map((t) => (
+          <select className="input" aria-label="Entity" value={entity ?? ""} onChange={(e) => void navigate({ to: "/tasks", search: e.target.value ? { entity: e.target.value } : {}, replace: true })}>
+            <option value="">All entities</option>
+            {entities.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
             ))}
-            <option value="none">No tag</option>
+            <option value="none">No entity</option>
           </select>
         </div>
         {noName && !empty && <p className="fieldHint">{NO_NAME}</p>}
@@ -161,11 +161,11 @@ function Section({ title, tasks, children }: { title: string; tasks: TaskView[] 
 }
 
 function Rows({ tasks }: { tasks: TaskView[] }) {
-  const tags = useTags().data ?? [];
+  const entities = useEntities().data ?? [];
   return (
     <ul className={styles.list}>
       {tasks.map((task) => (
-        <Row key={task.id} task={task} tags={tags} />
+        <Row key={task.id} task={task} entities={entities} />
       ))}
     </ul>
   );
@@ -173,7 +173,7 @@ function Rows({ tasks }: { tasks: TaskView[] }) {
 
 /** One task: the circle, the title (click to rename), where it came from, Delete, the priority
  *  and due chips. */
-function Row({ task, tags }: { task: TaskView; tags: Tag[] }) {
+function Row({ task, entities }: { task: TaskView; entities: Entity[] }) {
   const update = useUpdateTask();
   const remove = useDeleteTask();
   // A tick shows at once; the task moves to Completed a moment later (useUpdateTask), so a
@@ -186,9 +186,9 @@ function Row({ task, tags }: { task: TaskView; tags: Tag[] }) {
   const why = task.reason || "Found in the meeting's action items";
   const fromEmail = task.origin === "button" && !task.meeting && !!task.reason; // added from an email (D-056)
   const error = update.error ?? remove.error;
-  // A task from a meeting shows the meeting's tag; one of your own can have its own (D-097).
-  const tag = tags.find((t) => t.id === task.tag_id);
-  const picker = !task.meeting && <TagPicker tags={tags} value={task.tag_id} onChange={(tag_id) => set({ tag_id })} disabled={update.isPending} />;
+  // A task from a meeting shows the meeting's entity; one of your own can have its own (D-097).
+  const entity = entities.find((t) => t.id === task.entity_id);
+  const picker = !task.meeting && <EntityPicker entities={entities} value={task.entity_id} onChange={(entity_id) => set({ entity_id })} disabled={update.isPending} />;
 
   return (
     <li className={done ? `${styles.row} ${styles.done}` : styles.row}>
@@ -208,9 +208,9 @@ function Row({ task, tags }: { task: TaskView; tags: Tag[] }) {
           {task.owner && <span className={styles.owner}>{task.owner}:</span>}
           <TitleField title={task.title} onSave={(title) => set({ title })} />
         </div>
-        {(task.meeting || fromEmail || said || task.origin === "auto" || tag) && (
+        {(task.meeting || fromEmail || said || task.origin === "auto" || entity) && (
           <p className={styles.meta}>
-            {tag && (task.meeting ? <TagChip tag={tag} /> : picker)}
+            {entity && (task.meeting ? <EntityChip entity={entity} /> : picker)}
             {task.meeting && (
               <Link to="/meetings/$meetingId" params={{ meetingId: task.meeting.id }} search={{ tab: "summary" }} className={styles.meeting}>
                 {task.meeting.title} · {shortDate(task.meeting.held_on)}
@@ -237,7 +237,7 @@ function Row({ task, tags }: { task: TaskView; tags: Tag[] }) {
         )}
       </div>
       <div className={styles.reveal}>
-        {!tag && picker}
+        {!entity && picker}
         <DangerButton confirm="Delete task" label={`Delete “${name}”`} onConfirm={() => remove.mutate(task.id)}>
           Delete
         </DangerButton>

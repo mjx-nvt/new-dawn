@@ -485,9 +485,9 @@ pub async fn create_object(pool: &SqlitePool, input: ObjectInput) -> Result<Obje
             return Err(invalid(format!("An object named “{taken}” exists")));
         }
     }
-    // Projects' own favorite columns (D-077, D-079, D-080) and the library's tag and brand columns
+    // Projects' own favorite columns (D-077, D-079, D-080) and the library's entity and brand columns
     // (D-097) are no custom object's link column.
-    if ["pm_view_id", "pm_cycle_id", "pm_module_id", "pm_page_id", "tag_id", "brand_id"]
+    if ["pm_view_id", "pm_cycle_id", "pm_module_id", "pm_page_id", "entity_id", "brand_id"]
         .contains(&format!("{}_id", snake(&name)).as_str())
     {
         return Err(invalid(format!("“{label_singular}” is a name New Dawn uses")));

@@ -8,7 +8,7 @@ import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { brandFile, useBrands, usePickBrandLogo, useSaveBrand } from "../../kernel/bridge/brands";
 import { SpeechModels } from "../models/ModelsPanel";
 import OwnerVoice from "../settings/OwnerVoice";
-import TagsPanel from "../settings/TagsPanel";
+import EntitiesPanel from "../settings/EntitiesPanel";
 import styles from "./WelcomePage.module.css";
 
 export const WELCOME_STEPS = [
@@ -259,7 +259,7 @@ function OllamaStep() {
 }
 
 /** Optional: the default brand's organisation, logo and colour (the rest in Settings → Brands),
- *  and a tag for the meetings it covers. */
+ *  and an entity for the meetings it covers. */
 function BrandStep() {
   const brand = useBrands().data?.find((b) => b.is_default);
   const save = useSaveBrand();
@@ -303,8 +303,8 @@ function BrandStep() {
         </>
       )}
       {(save.error ?? pick.error) && <p className="formError">{(save.error ?? pick.error)?.message}</p>}
-      <p className="groupTitle">Add a tag for it</p>
-      <TagsPanel />
+      <p className="groupTitle">Add an entity for it</p>
+      <EntitiesPanel />
     </>
   );
 }

@@ -92,7 +92,7 @@ pub struct StartRequest {
     pub notetaker: Option<String>,
     /// What it is about (D-097).
     #[serde(default)]
-    pub tag_id: Option<String>,
+    pub entity_id: Option<String>,
     /// Transcribe and translate as people speak (D-041), the way `direction` says.
     pub live: bool,
     /// False (live only): a quick translation — no meeting, recording or summary.
@@ -342,8 +342,8 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
             },
         )
         .await?;
-        if let Some(tag) = request.tag_id.as_deref().filter(|t| !t.is_empty()) {
-            crate::modules::tags::set_meeting(&pool, id, Some(tag)).await?;
+        if let Some(entity) = request.entity_id.as_deref().filter(|t| !t.is_empty()) {
+            crate::modules::entities::set_meeting(&pool, id, Some(entity)).await?;
             meeting = meetings::get(&pool, id).await?;
         }
         if request.presentation {

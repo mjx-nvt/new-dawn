@@ -91,6 +91,18 @@ _2026-11-02_
 
 ---
 
+## D-102 — Entity, not tag; and no workspace left in the code
+_2026-12-27 (0.13.0, before release)_
+
+**Context**: the owner, before publishing 0.13.0: "clean everything related to Workspace", and the name Tag "is not suitable … something like Project". Project was taken (the Projects module), so the owner chose **Entity** — what a meeting is about, usually a company.
+
+**Decision**:
+- **Entity everywhere:** the table `entity`, `entity_id` on meeting / project / task / person_origin, `entities` on person / company and the CRM field, `modules/entities.rs`, `EntityChip` / `EntityPicker`, `--entity-1…8`, `?entity=` in the URLs, Settings → Entities. Done by migration 0049 (renames only; 0045–0048 reached no released library, but dev libraries applied them, so they stay as written).
+- **No workspace in the code:** `Hub` (was `WorkspaceHub`) holds the registry and one pool, `hub.pool()`. No slug anywhere: commands, modules, events, the AI queue, the recorder, Live. The workspace commands, the old brand-pack module (`modules/brand.rs`, D-040's packs), the workspace bridge and the Workspace page are gone; `migrations/workspace` is `migrations/library`; module settings live at `/module-settings`.
+- **What still says workspace, on purpose:** the upgrade and the registry (they read the old workspaces); the old `workspaces/<slug>/` folders on disk, read for old recordings and files and counted by Storage (the owner chose to leave them, so no N3/N4 move); the Plane API's `/workspaces/{slug}/` paths and `workspace` fields (an outside contract, now the constant `library`); Twenty's `workspaceMember` names.
+
+**Rejected**: Project (clashes with the Projects module); Client, Company (an entity can be a programme or "Personal"); editing 0045–0048 in place (dev libraries would refuse to open on the changed checksums).
+
 ## D-101 — The slug shim: one library behind the workspace API, the boundary cleared first
 _2026-12-27 (0.13.0)_
 
@@ -101,13 +113,7 @@ _2026-12-27 (0.13.0)_
 - **The boundary (N1, 0.13.0):** 348 commands lost their slug (all but the workspace ones the upgrade still needs). Their bindings and the bridge changed with them, done by codemod and checked by the compiler on both sides.
 - **The local API (K):** it accepts any workspace name in its paths as an alias, so scripts written for a workspace's slug keep working. Webhook payloads carry the library's id.
 
-**Not closed — N1b:**
-- the modules' own slug parameters;
-- the shim itself;
-- `useCurrentWorkspace`;
-- `workspace_slug` in events and the AI queue.
-
-Until N1b lands, CLAUDE.md rule 1 describes the shim. New code takes no slug.
+**Closed — N1b (0.13.0, before release):** the modules' slug parameters, the shim, `useCurrentWorkspace` and `workspace_slug` in events and the AI queue are gone; see D-102.
 
 ## D-100 — The library upgrade: one workspace becomes the library, losslessly, when the owner says so
 _2026-12-27 (0.13.0)_

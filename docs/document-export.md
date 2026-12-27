@@ -4,7 +4,7 @@ _Rewritten 2026-12-27 for 0.13.0 (D-099). The DOCX design this file used to desc
 
 ## 1. What it does
 
-A summarised meeting has **minutes**: a document made from the summary, shown on real A4 sheets in the brand of the meeting's tag. You can edit it in place, and **Export PDF** prints exactly what you see. **Email…** attaches the newest PDF.
+A summarised meeting has **minutes**: a document made from the summary, shown on real A4 sheets in the brand of the meeting's entity. You can edit it in place, and **Export PDF** prints exactly what you see. **Email…** attaches the newest PDF.
 
 ## 2. The document
 
@@ -59,7 +59,7 @@ The route was chosen in the M1 spike: exact A4, vector text that can be selected
 **Email…** on the Summary tab:
 - opens a Mail draft with the executive summary;
 - attaches the newest PDF made since the minutes last changed (an older one isn't attached);
-- uses the subject "[Tag] Title — date".
+- uses the subject "[Entity] Title — date".
 
 ## 6. Not built
 

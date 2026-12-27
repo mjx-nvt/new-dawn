@@ -75,10 +75,10 @@ fn multi_select(name: &'static str, label: &'static str, column: &'static str, i
     d
 }
 
-/// People's and Companies' Tags (D-097): kept by `people::refresh_tags`, its options the tags.
-fn tags() -> FieldDecl {
-    let mut d = multi_select("tags", "Tags", "tags", "IconTag", &[]);
-    d.description = "The tags of their meetings — kept by New Dawn";
+/// People's and Companies' Entities (D-097): kept by `people::refresh_entities`, its options the entities.
+fn entities() -> FieldDecl {
+    let mut d = multi_select("entities", "Entities", "entities", "IconBriefcase", &[]);
+    d.description = "The entities of their meetings — kept by New Dawn";
     d
 }
 
@@ -116,7 +116,7 @@ pub fn standard_objects() -> Vec<ObjectDecl> {
         f("notes", "Notes", FieldType::LongText, "notes", "IconNotes"),
         to_one("company", "Company", "company", "company", "people", "IconBuildingSkyscraper"),
         to_many("pointOfContactForOpportunities", "Linked opportunities", "opportunity", "pointOfContact", "IconTargetArrow"),
-        tags(),
+        entities(),
     ];
     person.extend(common());
     person.extend(targets("person"));
@@ -148,7 +148,7 @@ pub fn standard_objects() -> Vec<ObjectDecl> {
         to_one("accountOwner", "Account owner", "account_owner", "workspaceMember", "accountOwnerForCompanies", "IconUserCircle"),
         to_many("people", "People", "person", "company", "IconUsers"),
         to_many("opportunities", "Opportunities", "opportunity", "company", "IconTargetArrow"),
-        tags(),
+        entities(),
     ];
     company.extend(common());
     company.extend(targets("company"));

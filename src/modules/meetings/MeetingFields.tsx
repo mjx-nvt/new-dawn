@@ -1,45 +1,45 @@
 import { useEffect, useId, useRef } from "react";
 import { useMeetingTypes, type Language } from "../../kernel/bridge/meetings";
-import { useTags } from "../../kernel/bridge/tags";
+import { useEntities } from "../../kernel/bridge/entities";
 import { LANGUAGE_LABEL } from "./format";
 
 const LANGUAGES: Language[] = ["en", "vi", "auto"];
-/** The tag a new meeting starts with on this Mac: the last one used (D-097). */
-const LAST_TAG = "newdawn.lastTag";
+/** The entity a new meeting starts with on this Mac: the last one used (D-097). */
+const LAST_ENTITY = "newdawn.lastEntity";
 
-export function rememberTag(tagId: string) {
+export function rememberEntity(entityId: string) {
   try {
-    localStorage.setItem(LAST_TAG, tagId);
+    localStorage.setItem(LAST_ENTITY, entityId);
   } catch {
-    // Storage may be unavailable; the next meeting just starts with no tag.
+    // Storage may be unavailable; the next meeting just starts with no entity.
   }
 }
 
-function lastTag(): string {
+function lastEntity(): string {
   try {
-    return localStorage.getItem(LAST_TAG) ?? "";
+    return localStorage.getItem(LAST_ENTITY) ?? "";
   } catch {
     return "";
   }
 }
 
 interface Props {
-  tagId: string;
-  onTagChange: (tagId: string) => void;
+  entityId: string;
+  onEntityChange: (entityId: string) => void;
   typeId: string;
   onTypeChange: (typeId: string) => void;
   language: Language;
   onLanguageChange: (language: Language) => void;
-  /** False hides the tag and the meeting type: a quick translation makes no meeting. */
+  /** False hides the entity and the meeting type: a quick translation makes no meeting. */
   withType?: boolean;
 }
 
-/** Tag · meeting type · language, shared by Import audio and New recording (D-097). The last tag is
- *  preselected; a tag brings its meeting type, and a meeting type its language. */
+/** Entity · meeting type · language, shared by Import audio and New recording (D-097). The last entity is
+ *  preselected; an entity brings its meeting type, and a meeting type its language. */
 export default function MeetingFields(props: Props) {
-  const tags = useTags();
+  const entities = useEntities();
   const types = useMeetingTypes();
-  const { typeId, onTypeChange, onLanguageChange, tagId, onTagChange } = props;
+  const { typeId, onTypeChange, onLanguageChange, entityId, onEntityChange } = props;
 
   const pickType = (id: string) => {
     onTypeChange(id);
@@ -47,20 +47,20 @@ export default function MeetingFields(props: Props) {
     if (type) onLanguageChange(type.language);
   };
 
-  // Once: the last tag used on this Mac (if it still exists), else nothing.
-  const presetTag = useRef(false);
+  // Once: the last entity used on this Mac (if it still exists), else nothing.
+  const presetEntity = useRef(false);
   useEffect(() => {
-    if (presetTag.current || !tags.data) return;
-    presetTag.current = true;
-    const last = lastTag();
-    if (!tagId && tags.data.some((t) => t.id === last)) onTagChange(last);
-  }, [tags.data, tagId, onTagChange]);
+    if (presetEntity.current || !entities.data) return;
+    presetEntity.current = true;
+    const last = lastEntity();
+    if (!entityId && entities.data.some((t) => t.id === last)) onEntityChange(last);
+  }, [entities.data, entityId, onEntityChange]);
 
-  // Once: the tag's meeting type, else the default type.
+  // Once: the entity's meeting type, else the default type.
   const presetType = useRef(false);
   useEffect(() => {
-    if (presetType.current || !types.data || !tags.data || typeId) return;
-    const wanted = tags.data.find((t) => t.id === tagId)?.meeting_type_id ?? types.data.find((t) => t.is_default)?.id;
+    if (presetType.current || !types.data || !entities.data || typeId) return;
+    const wanted = entities.data.find((t) => t.id === entityId)?.meeting_type_id ?? types.data.find((t) => t.is_default)?.id;
     if (!wanted) return;
     presetType.current = true;
     const type = types.data.find((t) => t.id === wanted);
@@ -68,25 +68,25 @@ export default function MeetingFields(props: Props) {
       onTypeChange(type.id);
       onLanguageChange(type.language);
     }
-  }, [types.data, tags.data, tagId, typeId, onTypeChange, onLanguageChange]);
+  }, [types.data, entities.data, entityId, typeId, onTypeChange, onLanguageChange]);
 
   return (
     <>
       <div className="fields">
         {props.withType !== false && (
           <label className="field">
-            <span className="fieldLabel">Tag</span>
+            <span className="fieldLabel">Entity</span>
             <select
               className="input"
-              value={tagId}
+              value={entityId}
               onChange={(e) => {
-                onTagChange(e.target.value);
-                const type = tags.data?.find((t) => t.id === e.target.value)?.meeting_type_id;
+                onEntityChange(e.target.value);
+                const type = entities.data?.find((t) => t.id === e.target.value)?.meeting_type_id;
                 if (type) pickType(type);
               }}
             >
-              <option value="">No tag</option>
-              {tags.data?.map((t) => (
+              <option value="">No entity</option>
+              {entities.data?.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>

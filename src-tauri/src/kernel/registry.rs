@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use specta::Type;
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 
@@ -10,35 +8,21 @@ use crate::kernel::hub::{checkpoint_and_close, open_pool, vacuum_into};
 
 static REGISTRY_MIGRATOR: Migrator = sqlx::migrate!("./migrations/registry");
 
-/// Sub-folders the library got next to its workspace.db (0.12.x; tests make old data with it).
+/// Sub-folders an old workspace had next to its workspace.db (0.12.x; tests make old data with it).
 #[cfg(test)]
 const WORKSPACE_DIRS: [&str; 4] = ["brand", "recordings", "exports", "files"];
 
-#[derive(Debug, Clone, Serialize, Type, sqlx::FromRow)]
+/// An old workspace's row (read by the upgrade and the storage report).
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Workspace {
-    pub id: String,
     pub slug: String,
     pub name: String,
-    pub folder_path: String,
     pub archived: bool,
-    pub last_opened_at: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    /// The owner's job title in the library ("" = not set); the name is app-wide (D-039).
+    /// The owner's job title in that workspace ("" = not set); the name is app-wide (D-039).
     pub owner_title: String,
 }
 
-#[derive(Debug, Deserialize, Type)]
-// ponytail: `name` and `archived` are sent by the Workspaces pane that 0.13.0's J removes.
-#[allow(dead_code)]
-pub struct WorkspacePatch {
-    pub name: Option<String>,
-    pub archived: Option<bool>,
-    /// "" clears it.
-    pub owner_title: Option<String>,
-}
-
-/// `registry.db`: the library list and app-wide settings.
+/// `registry.db`: app-wide settings, and the old workspaces' rows the upgrade reads.
 pub struct Registry {
     pool: SqlitePool,
     #[cfg_attr(not(test), allow(dead_code))] // old workspaces are only made by tests now

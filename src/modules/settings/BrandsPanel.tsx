@@ -17,7 +17,7 @@ export default function BrandsPanel() {
                 {b.is_default && <span className="chip" style={{ marginLeft: 8 }}>Default</span>}
               </p>
               <p className="rowHint">
-                {b.organisation || b.name} · {b.tags === 1 ? "1 tag" : `${b.tags} tags`}
+                {b.organisation || b.name} · {b.entities === 1 ? "1 entity" : `${b.entities} entities`}
               </p>
             </div>
             <div className="rowControl">
