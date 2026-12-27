@@ -70,7 +70,7 @@ _2026-12-27 · plan `docs/plan-0.13.1.md` (your "go" to D1–D6), packages P1–
 - **Architecture review** on the release diff: its must-fix item (the footer link) is fixed, and the other points listed above are taken.
 
 ## Not yet checked — for you after release
-- **Light mode and Reduce Transparency** on the new screens. The window captures this time were in dark mode (the minutes paper stays white in dark). Light mode was read from the CSS (tokens only).
+- **Reduce Transparency** on the new screens (it can't be switched from the dev harness). Dark and light were both captured: the entity page, the minutes canvas and Welcome's "Your entity" in light mode after the release build; in dark mode, the minutes paper stays white.
 - **Email…** with the PDF, the notetaker recording into an entity, and two entities' brands on real meetings (as planned).
 - An uploaded Latin-only font's warning was checked in the code and the font tool, not by clicking through the file picker.
 - The free-space check counts only the space macOS reports as available now. It doesn't count purgeable space, so it may refuse when Finder shows more free.
