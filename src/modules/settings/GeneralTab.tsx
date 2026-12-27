@@ -37,7 +37,7 @@ export default function GeneralTab() {
         <div className="groupRow">
           <div className="rowText">
             <p className="rowLabel">Your name</p>
-            <p className="rowHint">The minute-taker in your minutes and the name in your email sign-off. Your title is each brand’s signature (Settings → Brands).</p>
+            <p className="rowHint">The minute-taker in your minutes and the name in your email sign-off. Your title is each entity’s signature (Settings → Entities).</p>
           </div>
           <div className="rowControl">
             <input

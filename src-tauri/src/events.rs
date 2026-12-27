@@ -26,8 +26,12 @@ pub enum MenuAction {
     GoForward,
     /// File → New Live Translation… (⇧⌘R): the Live page's start sheet (D-041).
     NewLive,
-    /// Settings → Brands → Edit…: the brand editor in the main window (D-098).
-    OpenBrands,
+}
+
+/// Settings → Entities → Edit: the entity's page, with its brand, in the main window (D-103).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct OpenEntity {
+    pub id: String,
 }
 
 /// Ask an already-open Settings window to show a tab.

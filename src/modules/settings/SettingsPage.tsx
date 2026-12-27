@@ -8,7 +8,6 @@ import BackupPanel from "./BackupPanel";
 import GeneralTab from "./GeneralTab";
 import StoragePanel from "./StoragePanel";
 import EntitiesPanel from "./EntitiesPanel";
-import BrandsPanel from "./BrandsPanel";
 import MeetingTypesPanel from "./MeetingTypesPanel";
 import PeoplePanel from "./PeoplePanel";
 import VocabularyPanel from "./VocabularyPanel";
@@ -23,7 +22,6 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] 
   { id: "general", label: "General", group: "App" },
   { id: "accounts", label: "Accounts", group: "App" },
   { id: "entities", label: "Entities", group: "App" },
-  { id: "brands", label: "Brands", group: "App" },
   { id: "types", label: "Meeting types", group: "Meetings" },
   { id: "people", label: "People", group: "Meetings" },
   { id: "vocabulary", label: "Vocabulary", group: "Meetings" },
@@ -42,8 +40,6 @@ function Pane({ tab }: { tab: SettingsTab }) {
       return <AccountsPanel />;
     case "entities":
       return <EntitiesPanel />;
-    case "brands":
-      return <BrandsPanel />;
     case "types":
       return <MeetingTypesPanel />;
     case "people":

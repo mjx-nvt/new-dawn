@@ -21,7 +21,7 @@ export type { Labels, LogoPosition };
 
 const KEY = ["brands"] as const;
 
-/** The brands (D-098), the default first. */
+/** The brands (D-098): one per entity, each its entity's (D-103), by name. */
 export function useBrands() {
   return useQuery({ queryKey: KEY, queryFn: () => unwrap(commands.listBrands()) as Promise<Brand[]> });
 }
@@ -34,11 +34,7 @@ function useBrandMutation<T>(run: (input: T) => Promise<unknown>) {
   });
 }
 
-export const useCreateBrand = () => useBrandMutation((name: string) => unwrap(commands.createBrand(name)));
-export const useDuplicateBrand = () => useBrandMutation((id: string) => unwrap(commands.duplicateBrand(id)));
 export const useSaveBrand = () => useBrandMutation(({ id, edit }: { id: string; edit: BrandEdit }) => unwrap(commands.saveBrand(id, edit)));
-export const useDeleteBrand = () => useBrandMutation((id: string) => unwrap(commands.deleteBrand(id)));
-export const useSetDefaultBrand = () => useBrandMutation((id: string) => unwrap(commands.setDefaultBrand(id)));
 
 /** Picks an SVG/PNG for the brand's logo (`white`: the white logo itself); nothing when cancelled. */
 export const usePickBrandLogo = () =>
@@ -54,11 +50,6 @@ export const usePickBrandFont = () =>
     const path = await open({ multiple: false, directory: false, filters: [{ name: "Font", extensions: ["ttf", "otf", "woff2", "woff"] }] });
     return path ? unwrap(commands.pickBrandFont(id, path, heading)) : null;
   });
-
-/** The brand editor in the main window (from Settings). */
-export function openBrands(): Promise<null> {
-  return unwrap(commands.openBrands());
-}
 
 /** The `@font-face` rules a document in this brand needs, with the window's asset URLs. */
 export function useBrandFontCss(id: string | undefined) {

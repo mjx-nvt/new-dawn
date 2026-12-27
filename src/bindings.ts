@@ -552,19 +552,13 @@ export const commands = {
 	/**  `None` turns daily backups off. */
 	setBackupFolder: (folder: string | null) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("set_backup_folder", { folder })),
 	backupNow: () => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("backup_now")),
-	/**  The brands (D-098), the default first. */
+	/**  The brands (D-098, D-103: one per entity), by name. */
 	listBrands: () => typedError<Brand_Serialize[], AppError>(__TAURI_INVOKE("list_brands")),
-	createBrand: (name: string) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("create_brand", { name })),
-	duplicateBrand: (id: string) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("duplicate_brand", { id })),
 	saveBrand: (id: string, patch: BrandEdit_Deserialize) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("save_brand", { id, patch })),
-	deleteBrand: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_brand", { id })),
-	setDefaultBrand: (id: string) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("set_default_brand", { id })),
 	/**  A logo file for the brand (None removes it); `white`: the white logo itself. */
 	pickBrandLogo: (id: string, path: string | null, white: boolean) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("pick_brand_logo", { id, path, white })),
 	/**  A font file kept with the brand for its headings or its body. */
 	pickBrandFont: (id: string, path: string, heading: boolean) => typedError<Brand_Serialize, AppError>(__TAURI_INVOKE("pick_brand_font", { id, path, heading })),
-	/**  The brand editor in the main window (from Settings → Brands). */
-	openBrands: () => typedError<null, AppError>(__TAURI_INVOKE("open_brands")),
 	/**
 	 *  The `@font-face` rules a document in this brand needs (absolute paths; the window turns them
 	 *  into asset URLs).
@@ -576,6 +570,10 @@ export const commands = {
 	updateEntity: (id: string, patch: EntityPatch_Deserialize) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("update_entity", { id, patch })),
 	/**  `from`'s meetings and projects become `into`'s; `from` is archived. */
 	mergeEntities: (from: string, into: string) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("merge_entities", { from, into })),
+	/**  `to`'s brand takes `from`'s look and files ("Copy brand from…", D-103). */
+	copyEntityBrand: (from: string, to: string) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("copy_entity_brand", { from, to })),
+	/**  Settings → Entities → Edit: the entity's page in the main window. */
+	openEntity: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("open_entity", { id })),
 	setMeetingEntity: (meetingId: string, entityId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_meeting_entity", { meetingId, entityId })),
 	setProjectEntity: (projectId: string, entityId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_project_entity", { projectId, entityId })),
 	/**  Whether the library still has to be made from the workspaces (plan v6, D-100). */
@@ -683,6 +681,7 @@ export const events = {
 	modelDownloadProgress: makeEvent<ModelDownloadProgress, ModelDownloadProgress>("model-download-progress"),
 	ollamaPullFinished: makeEvent<OllamaPullFinished_Serialize, OllamaPullFinished_Deserialize>("ollama-pull-finished"),
 	ollamaPullProgress: makeEvent<OllamaPullProgress, OllamaPullProgress>("ollama-pull-progress"),
+	openEntity: makeEvent<OpenEntity, OpenEntity>("open-entity"),
 	openSettingsTab: makeEvent<OpenSettingsTab, OpenSettingsTab>("open-settings-tab"),
 	profileChanged: makeEvent<ProfileChanged, ProfileChanged>("profile-changed"),
 	recorderLevel: makeEvent<RecorderLevel, RecorderLevel>("recorder-level"),
@@ -1110,13 +1109,11 @@ export type Brand = Brand_Serialize | Brand_Deserialize;
 export type BrandEdit = BrandEdit_Serialize | BrandEdit_Deserialize;
 
 export type BrandEdit_Deserialize = {
-	name?: string | null,
 	organisation?: string | null,
 	tokens?: BrandTokens_Deserialize | null,
 };
 
 export type BrandEdit_Serialize = {
-	name: string | null,
 	organisation: string | null,
 	tokens: BrandTokens_Serialize | null,
 };
@@ -1172,29 +1169,29 @@ export type BrandTokens_Serialize = {
 };
 
 export type Brand_Deserialize = {
+	/**  "" for the plain look (no entity to take a brand from). */
 	id: string,
+	/**  Its entity's name. */
 	name: string,
+	/**  As printed ("" = the name). */
 	organisation: string,
-	is_default: boolean,
 	tokens: BrandTokens_Deserialize,
 	palette: Palette,
 	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
 	folder: string,
-	/**  Entities that use it. */
-	entities: number,
 };
 
 export type Brand_Serialize = {
+	/**  "" for the plain look (no entity to take a brand from). */
 	id: string,
+	/**  Its entity's name. */
 	name: string,
+	/**  As printed ("" = the name). */
 	organisation: string,
-	is_default: boolean,
 	tokens: BrandTokens_Serialize,
 	palette: Palette,
 	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
 	folder: string,
-	/**  Entities that use it. */
-	entities: number,
 };
 
 export type BurnDay = BurnDay_Serialize | BurnDay_Deserialize;
@@ -1800,8 +1797,6 @@ export type EntityInput_Deserialize = {
 	name: string,
 	/**  A palette token; the next unused one when empty. */
 	color: string,
-	/**  The default brand when None. */
-	brand_id?: string | null,
 	meeting_type_id?: string | null,
 };
 
@@ -1809,8 +1804,6 @@ export type EntityInput_Serialize = {
 	name: string,
 	/**  A palette token; the next unused one when empty. */
 	color: string,
-	/**  The default brand when None. */
-	brand_id: string | null,
 	meeting_type_id: string | null,
 };
 
@@ -1819,29 +1812,35 @@ export type EntityPatch = EntityPatch_Serialize | EntityPatch_Deserialize;
 export type EntityPatch_Deserialize = {
 	name?: string | null,
 	color?: string | null,
-	brand_id?: string | null,
 	/**  Some("") clears it. */
 	meeting_type_id?: string | null,
+	/**  Archiving the Default leaves no Default. */
 	archived?: boolean | null,
+	/**  Some(true) makes it the Default (the old one stops being it). */
+	is_default?: boolean | null,
 };
 
 export type EntityPatch_Serialize = {
 	name: string | null,
 	color: string | null,
-	brand_id: string | null,
 	/**  Some("") clears it. */
 	meeting_type_id: string | null,
+	/**  Archiving the Default leaves no Default. */
 	archived: boolean | null,
+	/**  Some(true) makes it the Default (the old one stops being it). */
+	is_default: boolean | null,
 };
 
 export type Entity_Deserialize = {
 	id: string,
 	name: string,
 	color: string,
+	/**  Its own brand. */
 	brand_id: string,
-	brand_name: string,
 	meeting_type_id?: string | null,
 	archived: boolean,
+	/**  Styles meetings with no entity and gives the owner's title outside a meeting; one at most. */
+	is_default: boolean,
 	/**  Meetings with this entity. */
 	meetings: number,
 };
@@ -1850,10 +1849,12 @@ export type Entity_Serialize = {
 	id: string,
 	name: string,
 	color: string,
+	/**  Its own brand. */
 	brand_id: string,
-	brand_name: string,
 	meeting_type_id: string | null,
 	archived: boolean,
+	/**  Styles meetings with no entity and gives the owner's title outside a meeting; one at most. */
+	is_default: boolean,
 	/**  Meetings with this entity. */
 	meetings: number,
 };
@@ -2933,9 +2934,7 @@ export type MenuAction = "toggle_sidebar" | "import_audio" |
 /**  View → Back / Forward (⌘[ / ⌘]): in-app history. */
 "go_back" | "go_forward" | 
 /**  File → New Live Translation… (⇧⌘R): the Live page's start sheet (D-041). */
-"new_live" | 
-/**  Settings → Brands → Edit…: the brand editor in the main window (D-098). */
-"open_brands";
+"new_live";
 
 export type MetIn = {
 	id: string,
@@ -3514,6 +3513,11 @@ export type OllamaStatus = {
 	installed: InstalledModel[],
 	/**  The embedding model for search by meaning is pulled (D-053). */
 	embed_installed: boolean,
+};
+
+/**  Settings → Entities → Edit: the entity's page, with its brand, in the main window (D-103). */
+export type OpenEntity = {
+	id: string,
 };
 
 export type OpenIssue = OpenIssue_Serialize | OpenIssue_Deserialize;
@@ -5129,7 +5133,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "entities" | "brands" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "entities" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "about";
 
 export type Share = {
 	key: string,

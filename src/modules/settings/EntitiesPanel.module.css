@@ -1,35 +1,25 @@
-/* Settings → Entities (D-097). */
+/* Settings → Entities (D-097, D-103). */
 .ghost {
   border: 0.5px dashed var(--hair);
 }
 
-.editor {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-3);
-}
-
-.swatches {
+/* The entity's chip and, for your Default, its chip. */
+.label {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
 }
 
-/* An entity colour to pick: the colour as a 20 px dot, the chosen one ringed in the system accent. */
-.swatch {
-  width: 20px;
+/* The entity's logo beside its Edit button. */
+.logo {
   height: 20px;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-}
-.swatch[aria-checked="true"] {
-  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--focus);
+  max-width: 72px;
+  object-fit: contain;
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-3);
+/* The archived ones, folded under their count. */
+.archived > summary {
+  cursor: pointer;
 }
 
 /* The new entity's name and its button on one line. */

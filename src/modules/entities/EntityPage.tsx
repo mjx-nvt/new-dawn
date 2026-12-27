@@ -4,26 +4,24 @@ import {
   brandFile,
   useBrandFontCss,
   useBrands,
-  useCreateBrand,
-  useDeleteBrand,
-  useDuplicateBrand,
   usePickBrandFont,
   usePickBrandLogo,
   useSaveBrand,
-  useSetDefaultBrand,
   type Brand,
   type BrandTokens,
   type FontChoice,
   type Labels,
   type LogoPosition,
 } from "../../kernel/bridge/brands";
+import { ENTITY_COLORS, entityPatch, useCopyEntityBrand, useCreateEntity, useEntities, useMergeEntities, useUpdateEntity, type Entity } from "../../kernel/bridge/entities";
+import { useMeetingTypes } from "../../kernel/bridge/meetings";
 import MenuButton from "../../kernel/shell/MenuButton";
 import PageHeader from "../../kernel/shell/PageHeader";
 import { DOC_CSS, brandVars } from "../minutes/docStyle";
 import Sheet from "../minutes/Sheet";
-import styles from "./BrandsPage.module.css";
+import styles from "./EntityPage.module.css";
 
-const route = getRouteApi("/shell/brands");
+const route = getRouteApi("/shell/entities");
 
 /** Fonts every brand can use: New Dawn's own (OFL, with Vietnamese) and this Mac's. */
 const BUNDLED: [string, string][] = [
@@ -44,90 +42,91 @@ const POSITIONS: [LogoPosition, string][] = [
   ["right", "Right"],
 ];
 
-/** Brands (D-098), like email signatures: the look of every document a meeting makes — edited here
- *  beside a live first page of sample minutes. */
-export default function BrandsPage() {
+/** An entity's page (D-103): what its meetings are about — its name, colour and Default — and its
+ *  brand, the look of the documents they make, beside a live first page of sample minutes. */
+export default function EntityPage() {
   const { id } = route.useSearch();
   const navigate = useNavigate();
-  const brands = useBrands();
-  const brand = brands.data?.find((b) => b.id === id) ?? brands.data?.[0];
-  const create = useCreateBrand();
-  const duplicate = useDuplicateBrand();
-  const remove = useDeleteBrand();
-  // Deleting loses the brand's settings (its files go to the Trash): it asks first, beside the menu.
-  const [deleting, setDeleting] = useState(false);
-  const setDefault = useSetDefaultBrand();
-  const show = (next: string) => void navigate({ to: "/brands", search: { id: next }, replace: true });
-  const error = create.error ?? duplicate.error ?? remove.error ?? setDefault.error;
+  const entities = useEntities(true);
+  const all = entities.data ?? [];
+  const active = all.filter((e) => !e.archived);
+  const entity = all.find((e) => e.id === id) ?? active.find((e) => e.is_default) ?? active[0];
+  const brand = useBrands().data?.find((b) => b.id === entity?.brand_id);
+  const create = useCreateEntity();
+  const update = useUpdateEntity();
+  const merge = useMergeEntities();
+  // A merge can't be undone (the merged entity is archived, empty): it asks first, beside the menu.
+  const [merging, setMerging] = useState<Entity | null>(null);
+  // Copying another entity's brand replaces the draft: the editor starts again from the saved one.
+  const [copies, setCopies] = useState(0);
+  const show = (next: string) => void navigate({ to: "/entities", search: { id: next }, replace: true });
+  const error = create.error ?? update.error ?? merge.error;
+  const newName = () => {
+    const names = new Set(active.map((e) => e.name.toLowerCase()));
+    let n = active.length + 1;
+    while (names.has(`entity ${n}`)) n++;
+    return `Entity ${n}`;
+  };
 
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Documents"
-        title="Brands"
+        eyebrow="Entities"
+        title={entity?.name ?? "Entities"}
         actions={
-          <button
-            type="button"
-            className="btn btnPrimary"
-            disabled={create.isPending}
-            onClick={() => create.mutate(`Brand ${(brands.data?.length ?? 0) + 1}`, { onSuccess: (b) => show((b as Brand).id) })}
-          >
-            New brand
+          <button type="button" className="btn btnPrimary" disabled={create.isPending} onClick={() => create.mutate({ name: newName(), color: "", meeting_type_id: null }, { onSuccess: (e) => show(e.id) })}>
+            New entity
           </button>
         }
       />
-      <p className="sectionSubtitle">
-        A brand is how a meeting's minutes look: logo, colours, fonts, header and footer, and how you sign them. Each entity has a brand.
-      </p>
+      <p className="sectionSubtitle">What a meeting or project is about — usually a company. Its brand is how its minutes look.</p>
       <div className={styles.switcher}>
-        <select className="input" aria-label="Brand" value={brand?.id ?? ""} onChange={(e) => {
-            setDeleting(false);
-            show(e.target.value);
-          }}>
-          {brands.data?.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-              {b.is_default ? " — default" : ""}
+        <select className="input" aria-label="Entity" value={entity?.id ?? ""} onChange={(e) => (setMerging(null), show(e.target.value))}>
+          {entity?.archived && <option value={entity.id}>{entity.name} — archived</option>}
+          {active.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+              {e.is_default ? " — Default" : ""}
             </option>
           ))}
         </select>
-        {brand && (
+        {entity && (
           <MenuButton
+            label={`More for ${entity.name}`}
             items={[
-              { label: "Duplicate", onSelect: () => duplicate.mutate(brand.id, { onSuccess: (b) => show((b as Brand).id) }) },
-              { label: "Make the default", disabled: brand.is_default, onSelect: () => setDefault.mutate(brand.id) },
-              {
-                label: brand.entities > 0 ? `Delete (used by ${brand.entities} ${brand.entities === 1 ? "entity" : "entities"})` : "Delete",
-                danger: true,
-                separator: true,
-                disabled: brand.entities > 0 || (brands.data?.length ?? 0) < 2,
-                onSelect: () => setDeleting(true),
-              },
+              ...active
+                .filter((other) => other.id !== entity.id && !entity.archived)
+                .map((other) => ({ label: `Merge into ${other.name}`, onSelect: () => setMerging(other) })),
+              entity.archived
+                ? { label: "Unarchive", onSelect: () => update.mutate({ id: entity.id, patch: entityPatch({ archived: false }) }) }
+                : { label: "Archive", separator: active.length > 1, onSelect: () => update.mutate({ id: entity.id, patch: entityPatch({ archived: true }) }) },
             ]}
           />
         )}
-        {brand && deleting ? (
+        {entity && merging ? (
           <>
-            <span className="fieldHint">Delete “{brand.name}”? Its logo and fonts go to the Trash.</span>
-            <button type="button" className="btn btnGhost btnCompact" onClick={() => setDeleting(false)}>
+            <span className="fieldHint">
+              Move {entity.meetings === 1 ? "its meeting" : `its ${entity.meetings} meetings`}, projects and tasks into {merging.name}? {entity.name} is archived, and this can't be undone.
+            </span>
+            <button type="button" className="btn btnGhost btnCompact" onClick={() => setMerging(null)}>
               Cancel
             </button>
             <button
               type="button"
               className="btn btnCompact btnDangerFilled"
-              disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate(brand.id, {
-                  onSuccess: () => show(brands.data?.find((b) => b.id !== brand.id)?.id ?? ""),
-                  onSettled: () => setDeleting(false),
-                })
-              }
+              disabled={merge.isPending}
+              onClick={() => merge.mutate({ from: entity.id, into: merging.id }, { onSuccess: () => show(merging.id), onSettled: () => setMerging(null) })}
             >
-              Delete
+              Merge into {merging.name}
             </button>
           </>
         ) : (
-          brand && <span className="fieldHint">{brand.entities === 1 ? "Used by 1 entity" : `Used by ${brand.entities} entities`}</span>
+          entity && (
+            <span className="fieldHint">
+              {entity.archived ? "Archived · " : ""}
+              {entity.meetings === 1 ? "1 meeting" : `${entity.meetings} meetings`}
+            </span>
+          )
         )}
       </div>
       {error && (
@@ -135,16 +134,89 @@ export default function BrandsPage() {
           {error.message}
         </p>
       )}
-      {brand ? <Editor key={brand.id} brand={brand} /> : <p className="ghostText">No brand yet — make one.</p>}
+      {entity && brand ? (
+        <Editor key={`${entity.id}:${copies}`} entity={entity} brand={brand} others={active.filter((e) => e.id !== entity.id)} onCopied={() => setCopies((n) => n + 1)} />
+      ) : entities.isSuccess ? (
+        <div className="group">
+          {[0, 1].map((i) => (
+            <div key={i} className={`groupRow ${styles.ghost}`}>
+              <p className="rowHint ghostText">{i === 0 ? "No entities yet — add one for each company you work with" : "\u00a0"}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function Editor({ brand }: { brand: Brand }) {
+/** The entity's own settings, saved as they change (the name when you leave it). */
+function EntityGroup({ entity }: { entity: Entity }) {
+  const types = useMeetingTypes();
+  const update = useUpdateEntity();
+  const [name, setName] = useState(entity.name);
+  useEffect(() => setName(entity.name), [entity.name]);
+  const change = (patch: Parameters<typeof entityPatch>[0]) => update.mutate({ id: entity.id, patch: entityPatch(patch) });
+  return (
+    <>
+      <p className="groupTitle">Entity</p>
+      <div className="group">
+        <Field label="Name" hint="On its meetings, projects and tasks">
+          <input
+            className="input"
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() && name.trim() !== entity.name && change({ name: name.trim() })}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </Field>
+        <div className="groupRow">
+          <div className="rowText">
+            <p className="rowLabel">Colour</p>
+          </div>
+          <div className={`rowControl ${styles.swatches}`} role="radiogroup" aria-label="Colour">
+            {ENTITY_COLORS.map((c) => (
+              <button key={c} type="button" role="radio" aria-checked={entity.color === c} aria-label={c} className={styles.swatch} style={{ background: `var(--${c})` }} onClick={() => change({ color: c })} />
+            ))}
+          </div>
+        </div>
+        <Field label="New meetings start as">
+          <select className="input" value={entity.meeting_type_id ?? ""} onChange={(e) => change({ meeting_type_id: e.target.value })}>
+            <option value="">The default meeting type</option>
+            {types.data?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="groupRow">
+          <div className="rowText">
+            <p className="rowLabel">Your Default</p>
+            <p className="rowHint">Styles meetings with no entity, and gives your title outside a meeting</p>
+          </div>
+          <div className="rowControl">
+            {entity.is_default ? (
+              <span className="chip chipPrimary">Default</span>
+            ) : (
+              <button type="button" className="btn btnSecondary btnCompact" disabled={entity.archived || update.isPending} onClick={() => change({ is_default: true })}>
+                Make the default
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      {update.error && <p className="formError">{update.error.message}</p>}
+    </>
+  );
+}
+
+function Editor({ entity, brand, others, onCopied }: { entity: Entity; brand: Brand; others: Entity[]; onCopied: () => void }) {
   const save = useSaveBrand();
   const pickLogo = usePickBrandLogo();
   const pickFont = usePickBrandFont();
-  const [name, setName] = useState(brand.name);
+  const copy = useCopyEntityBrand();
+  const [from, setFrom] = useState("");
   const [organisation, setOrganisation] = useState(brand.organisation);
   const [tokens, setTokens] = useState<BrandTokens>(brand.tokens);
   // Files and fonts come back from the backend; the rest is the draft.
@@ -154,35 +226,49 @@ function Editor({ brand }: { brand: Brand }) {
 
   // Saved a moment after the last change.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const queue = (next: { name?: string; organisation?: string; tokens?: BrandTokens }) => {
+  const queue = (next: { organisation?: string; tokens?: BrandTokens }) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(
-      () => save.mutate({ id: brand.id, edit: { name: next.name ?? name, organisation: next.organisation ?? organisation, tokens: next.tokens ?? tokens } }),
-      600,
-    );
+    timer.current = setTimeout(() => save.mutate({ id: brand.id, edit: { organisation: next.organisation ?? organisation, tokens: next.tokens ?? tokens } }), 600);
   };
   const set = (patch: Partial<BrandTokens>) => {
     const next = { ...tokens, ...patch };
     setTokens(next);
     queue({ tokens: next });
   };
-  const preview: Brand = { ...brand, name, organisation, tokens };
+  const preview: Brand = { ...brand, organisation, tokens };
 
   return (
     <div className={styles.columns}>
       <div className={styles.form}>
-        <p className="groupTitle">Identity</p>
+        <EntityGroup entity={entity} />
+
+        <h2 className={`sectionTitle ${styles.brandTitle}`}>Brand</h2>
+        <p className="sectionSubtitle">Optional: how {entity.name}'s minutes look. Left empty, they print plainly under its name.</p>
+        <p className="groupTitle">Organisation</p>
         <div className="group">
-          <Field label="Name" hint="What you call it (the brand picker shows it)">
-            <input className="input" value={name} onChange={(e) => (setName(e.target.value), queue({ name: e.target.value }))} />
+          <Field label="As printed" hint="On the minutes when there's no logo, and in the footer's {organisation}">
+            <input className="input" value={organisation} placeholder={entity.name} onChange={(e) => (setOrganisation(e.target.value), queue({ organisation: e.target.value }))} />
           </Field>
-          <Field label="Organisation" hint="On the minutes when there's no logo, and in the footer's {organisation}">
-            <input className="input" value={organisation} onChange={(e) => (setOrganisation(e.target.value), queue({ organisation: e.target.value }))} />
-          </Field>
-          <Field label="Reference prefix" hint="The minutes' number: PREFIX-DDMMYYYY-01">
-            <input className="input" value={tokens.reference_prefix} maxLength={8} onChange={(e) => set({ reference_prefix: e.target.value })} />
+          <Field label="Copy brand from" hint="Its logo, colours, fonts, header, footer and signature replace these">
+            <select className="input" value={from} onChange={(e) => setFrom(e.target.value)} disabled={others.length === 0}>
+              <option value="">{others.length ? "Another entity…" : "No other entity"}</option>
+              {others.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btnSecondary btnCompact"
+              disabled={!from || copy.isPending}
+              onClick={() => (clearTimeout(timer.current), copy.mutate({ from, to: entity.id }, { onSuccess: onCopied }))}
+            >
+              Copy
+            </button>
           </Field>
         </div>
+        {copy.error && <p className="formError">{copy.error.message}</p>}
 
         <p className="groupTitle">Logo</p>
         <div className="group">
@@ -286,7 +372,7 @@ function Editor({ brand }: { brand: Brand }) {
           <Field label="Prepared by" hint="Empty: your name from Settings">
             <input className="input" value={tokens.signature_name} onChange={(e) => set({ signature_name: e.target.value })} />
           </Field>
-          <Field label="Your title" hint="As this brand's minutes sign it">
+          <Field label="Your title" hint="As this entity's minutes sign it, and in your emails about it">
             <input className="input" value={tokens.signature_title} onChange={(e) => set({ signature_title: e.target.value })} />
           </Field>
         </div>
@@ -304,6 +390,9 @@ function Editor({ brand }: { brand: Brand }) {
           </Field>
           <Field label="Classification">
             <input className="input" value={tokens.classification} onChange={(e) => set({ classification: e.target.value })} />
+          </Field>
+          <Field label="Reference prefix" hint="The minutes' number: PREFIX-DDMMYYYY-01">
+            <input className="input" value={tokens.reference_prefix} maxLength={8} onChange={(e) => set({ reference_prefix: e.target.value })} />
           </Field>
         </div>
         {save.error && (

@@ -2,7 +2,8 @@ import type { Editor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import MenuButton from "../../kernel/shell/MenuButton";
 import type { Meeting } from "../../kernel/bridge/meetings";
-import { brandFontCssRaw, useBrandFontCss, useBrands, type Labels } from "../../kernel/bridge/brands";
+import { brandFontCssRaw, useBrandFontCss, type Labels } from "../../kernel/bridge/brands";
+import { useEntities } from "../../kernel/bridge/entities";
 import {
   openMinutesFile,
   useDeleteExport,
@@ -52,7 +53,7 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
   const summary = useSummary(meeting.id);
   const hasSummary = !!summary.data;
   const minutes = useMinutes(meeting.id, hasSummary);
-  const brands = useBrands();
+  const entities = useEntities(true);
   const fonts = useBrandFontCss(minutes.data?.brand.id);
   const save = useSaveMinutes(meeting.id);
   const regenerate = useRegenerateMinutes(meeting.id);
@@ -127,19 +128,21 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
     <section className="section">
       <div className={styles.bar}>
         <label className={styles.pick}>
-          <span className="fieldLabel">Brand</span>
+          <span className="fieldLabel">Styled as</span>
           <select
             className="input"
             value={m?.brand_id ?? ""}
             disabled={!m || busy}
             onChange={(e) => setBrand.mutate(e.target.value || null)}
           >
-            <option value="">The entity's brand{m && !m.brand_id ? ` (${m.brand.name})` : ""}</option>
-            {brands.data?.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
+            <option value="">{m && !m.brand_id ? `The meeting's — ${m.brand.name || "plain"}` : "The meeting's"}</option>
+            {entities.data
+              ?.filter((e) => !e.archived || e.brand_id === m?.brand_id)
+              .map((e) => (
+                <option key={e.id} value={e.brand_id}>
+                  {e.name}
+                </option>
+              ))}
           </select>
         </label>
         <label className={styles.pick}>

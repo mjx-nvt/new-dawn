@@ -6,9 +6,9 @@ import { useProfile, useSetProfile } from "../../kernel/bridge/profile";
 import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone } from "../../kernel/bridge/recorder";
 import { openOllamaApp, useOllamaStatus } from "../../kernel/bridge/summary";
 import { brandFile, useBrands, usePickBrandLogo, useSaveBrand } from "../../kernel/bridge/brands";
+import { entityPatch, useCreateEntity, useEntities, useUpdateEntity } from "../../kernel/bridge/entities";
 import { SpeechModels } from "../models/ModelsPanel";
 import OwnerVoice from "../settings/OwnerVoice";
-import EntitiesPanel from "../settings/EntitiesPanel";
 import styles from "./WelcomePage.module.css";
 
 export const WELCOME_STEPS = [
@@ -17,7 +17,7 @@ export const WELCOME_STEPS = [
   { id: "voice", label: "Your voice" },
   { id: "ollama", label: "Text model" },
   { id: "whisper", label: "Speech model" },
-  { id: "brand", label: "Your brand" },
+  { id: "entity", label: "Your entity" },
   { id: "done", label: "Done" },
 ] as const;
 
@@ -108,8 +108,8 @@ function StepBody({ step }: { step: WelcomeStep }) {
           <SpeechModels />
         </>
       );
-    case "brand":
-      return <BrandStep />;
+    case "entity":
+      return <EntityStep />;
     case "done":
       return (
         <Intro title="You're set" eyebrow="Ready">
@@ -258,53 +258,59 @@ function OllamaStep() {
   );
 }
 
-/** Optional: the default brand's organisation, logo and colour (the rest in Settings → Brands),
- *  and an entity for the meetings it covers. */
-function BrandStep() {
-  const brand = useBrands().data?.find((b) => b.is_default);
+/** Optional: your Default entity (D-103) — usually your own company — with its logo and colour;
+ *  more entities, and the rest of each brand, in Settings → Entities. */
+function EntityStep() {
+  const entity = useEntities().data?.find((e) => e.is_default);
+  const brand = useBrands().data?.find((b) => b.id === entity?.brand_id);
+  const create = useCreateEntity();
+  const update = useUpdateEntity();
   const save = useSaveBrand();
   const pick = usePickBrandLogo();
-  const [organisation, setOrganisation] = useState("");
-  useEffect(() => setOrganisation(brand?.organisation ?? ""), [brand?.organisation]);
+  const [name, setName] = useState("");
+  useEffect(() => setName(entity?.name ?? ""), [entity?.name]);
+  const keep = () => {
+    const next = name.trim();
+    if (!next || next === entity?.name) return;
+    if (entity) update.mutate({ id: entity.id, patch: entityPatch({ name: next }) });
+    else create.mutate({ name: next, color: "", meeting_type_id: null });
+  };
   const logo = brand ? brandFile(brand, brand.tokens.logo) : null;
+  const error = create.error ?? update.error ?? save.error ?? pick.error;
   return (
     <>
-      <Intro title="Your brand" eyebrow="Optional">
-        Minutes are printed in a brand: its logo, colour and fonts, header and footer. Start with yours; add more — one per company
-        you work with — and edit fonts, header and signature any time in Settings → Brands.
+      <Intro title="Your entity" eyebrow="Optional">
+        An entity is what a meeting is about — usually a company — and its brand is how the meeting's minutes look. Start with yours: it becomes your Default,
+        for meetings with no entity. Add one for each company you work with, and edit fonts, header and signature any time, in Settings → Entities.
       </Intro>
-      {brand && (
-        <>
-          <Row title="Organisation" hint="On the minutes' first page and in email subjects.">
-            <input
-              className="input"
-              value={organisation}
-              maxLength={100}
-              placeholder="Not yet captured"
-              aria-label="Organisation"
-              onChange={(e) => setOrganisation(e.target.value)}
-              onBlur={() => organisation.trim() !== brand.organisation && save.mutate({ id: brand.id, edit: { name: null, organisation: organisation.trim(), tokens: null } })}
-            />
-          </Row>
-          <Row title="Logo" hint="SVG or PNG; the white version is made from it.">
-            {logo && <img src={logo} alt="" className={styles.logo} />}
-            <button type="button" className="btn btnSecondary btnCompact" disabled={pick.isPending} onClick={() => pick.mutate({ id: brand.id, white: false })}>
-              {logo ? "Change…" : "Choose…"}
-            </button>
-          </Row>
-          <Row title="Colour" hint="Headings, table heads and rules.">
-            <input
-              type="color"
-              value={brand.tokens.primary}
-              aria-label="Brand colour"
-              onChange={(e) => save.mutate({ id: brand.id, edit: { name: null, organisation: null, tokens: { ...brand.tokens, primary: e.target.value } } })}
-            />
-          </Row>
-        </>
-      )}
-      {(save.error ?? pick.error) && <p className="formError">{(save.error ?? pick.error)?.message}</p>}
-      <p className="groupTitle">Add an entity for it</p>
-      <EntitiesPanel />
+      <Row title="Name" hint="On its minutes and in email subjects.">
+        <input
+          className="input"
+          value={name}
+          maxLength={60}
+          placeholder="Your company"
+          aria-label="Entity name"
+          onChange={(e) => setName(e.target.value)}
+          onBlur={keep}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+      </Row>
+      <Row title="Logo" hint={brand ? "SVG or PNG; the white version is made from it." : "Name it first."}>
+        {logo && <img src={logo} alt="" className={styles.logo} />}
+        <button type="button" className="btn btnSecondary btnCompact" disabled={!brand || pick.isPending} onClick={() => brand && pick.mutate({ id: brand.id, white: false })}>
+          {logo ? "Change…" : "Choose…"}
+        </button>
+      </Row>
+      <Row title="Colour" hint={brand ? "Headings, table heads and rules." : "Name it first."}>
+        <input
+          type="color"
+          value={brand?.tokens.primary ?? "#253C48" /* a new brand's primary */}
+          disabled={!brand}
+          aria-label="Brand colour"
+          onChange={(e) => brand && save.mutate({ id: brand.id, edit: { organisation: null, tokens: { ...brand.tokens, primary: e.target.value.toUpperCase() } } })}
+        />
+      </Row>
+      {error && <p className="formError">{error.message}</p>}
     </>
   );
 }

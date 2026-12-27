@@ -4,7 +4,7 @@ import { isMainWindow } from "../bridge/app";
 import { useFormats } from "../bridge/formats";
 import { openSettings } from "../bridge/settings";
 import { useUpdateCheckAtLaunch } from "../bridge/updater";
-import { useMenuAction, useProfileSync } from "../bridge/events";
+import { useMenuAction, useOpenEntity, useProfileSync } from "../bridge/events";
 import { useTranscriptionSync } from "../bridge/meetings";
 import { useRecorderStatus, useRecorderSync } from "../bridge/recorder";
 import { useSummarySync } from "../bridge/summary";
@@ -121,6 +121,7 @@ export default function AppLayout() {
     window.addEventListener("newdawn:ask-ai", onAsk);
     return () => window.removeEventListener("newdawn:ask-ai", onAsk);
   }, []);
+  useOpenEntity((id) => void navigate({ to: "/entities", search: { id } }));
   useMenuAction((action) => {
     switch (action) {
       case "toggle_sidebar":
@@ -146,9 +147,6 @@ export default function AppLayout() {
       case "new_live":
         // While a recording runs, the Live page shows it (Start is off until it stops).
         void navigate({ to: "/live", search: !recorder || recorder.phase === "idle" ? { start: true } : {} });
-        break;
-      case "open_brands":
-        void navigate({ to: "/brands" });
         break;
       case "run_setup":
         // The welcome page has no recorder controls: never leave a running recording behind.

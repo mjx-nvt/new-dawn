@@ -26,6 +26,25 @@ export function useUpdateEntity() {
   return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: EntityPatch }) => unwrap(commands.updateEntity(id, patch)), onSuccess: invalidate });
 }
 
+/** A patch that changes only what it names. */
+export function entityPatch(change: Partial<EntityPatch>): EntityPatch {
+  return { name: null, color: null, meeting_type_id: null, archived: null, is_default: null, ...change };
+}
+
+/** `to`'s brand takes `from`'s look and files (D-103). */
+export function useCopyEntityBrand() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => unwrap(commands.copyEntityBrand(from, to)),
+    onSuccess: () => Promise.all(["entities", "brands", "brand-font-css", "minutes-doc"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+  });
+}
+
+/** The entity's page in the main window (from the Settings window). */
+export function openEntity(id: string): Promise<null> {
+  return unwrap(commands.openEntity(id));
+}
+
 export function useMergeEntities() {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: ({ from, into }: { from: string; into: string }) => unwrap(commands.mergeEntities(from, into)), onSuccess: invalidate });

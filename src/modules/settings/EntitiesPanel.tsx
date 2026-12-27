@@ -1,50 +1,54 @@
 import { Fragment, useState } from "react";
-import { useBrands } from "../../kernel/bridge/brands";
-import { useMeetingTypes } from "../../kernel/bridge/meetings";
-import { ENTITY_COLORS, useCreateEntity, useMergeEntities, useEntities, useUpdateEntity, type Entity } from "../../kernel/bridge/entities";
+import { brandFile, useBrands } from "../../kernel/bridge/brands";
+import { entityPatch, openEntity, useCreateEntity, useMergeEntities, useEntities, useUpdateEntity, type Entity } from "../../kernel/bridge/entities";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { EntityChip } from "../../kernel/shell/EntityChip";
 import styles from "./EntitiesPanel.module.css";
 
-/** Settings → Entities (D-097): what meetings and projects are about — a name, a colour, a brand and the
- *  meeting type a new meeting with it starts as. Entities filter; they don't fence anything in. */
+/** Settings → Entities (D-097, D-103): what meetings and projects are about, each with its brand. Edit
+ *  opens the entity's page in the main window (it needs the room for its live page). Entities filter;
+ *  they don't fence anything in. */
 export default function EntitiesPanel() {
   const entities = useEntities(true);
+  const brands = useBrands();
   const create = useCreateEntity();
   const merge = useMergeEntities();
   const update = useUpdateEntity();
   const [name, setName] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
   // A merge can't be undone (the merged entity is archived, empty): it asks first, in the row.
   const [merging, setMerging] = useState<{ from: Entity; into: Entity } | null>(null);
   const active = entities.data?.filter((t) => !t.archived) ?? [];
   const archived = entities.data?.filter((t) => t.archived) ?? [];
   const error = create.error ?? merge.error ?? update.error;
+  const meetings = (e: Entity) => (e.meetings === 1 ? "1 meeting" : `${e.meetings} meetings`);
 
   const add = () => {
     if (!name.trim()) return;
-    create.mutate({ name, color: "", brand_id: null, meeting_type_id: null }, { onSuccess: () => setName("") });
+    create.mutate({ name, color: "", meeting_type_id: null }, { onSuccess: () => setName("") });
   };
 
   return (
     <>
       <div className="group">
-        {active.map((entity) =>
-          editing === entity.id ? (
-            <EntityEditor key={entity.id} entity={entity} onDone={() => setEditing(null)} />
-          ) : (
+        {active.map((entity) => {
+          const brand = brands.data?.find((b) => b.id === entity.brand_id);
+          const logo = brand ? brandFile(brand, brand.tokens.logo) : null;
+          return (
             <Fragment key={entity.id}>
               <div className="groupRow">
                 <div className="rowText">
-                  <p className="rowLabel">
+                  <p className={`rowLabel ${styles.label}`}>
                     <EntityChip entity={entity} />
+                    {entity.is_default && <span className="chip chipPrimary">Default</span>}
                   </p>
                   <p className="rowHint">
-                    {entity.brand_name} · {entity.meetings === 1 ? "1 meeting" : `${entity.meetings} meetings`}
+                    {brand?.organisation && brand.organisation !== entity.name ? `${brand.organisation} · ` : ""}
+                    {meetings(entity)}
                   </p>
                 </div>
                 <div className="rowControl">
-                  <button type="button" className="btn btnSecondary btnCompact" onClick={() => setEditing(entity.id)}>
+                  {logo && <img className={styles.logo} src={logo} alt="" />}
+                  <button type="button" className="btn btnSecondary btnCompact" onClick={() => void openEntity(entity.id)}>
                     Edit
                   </button>
                   <MenuButton
@@ -52,15 +56,8 @@ export default function EntitiesPanel() {
                     items={[
                       ...active
                         .filter((other) => other.id !== entity.id)
-                        .map((other) => ({
-                          label: `Merge into ${other.name}`,
-                          onSelect: () => setMerging({ from: entity, into: other }),
-                        })),
-                      {
-                        label: "Archive",
-                        separator: active.length > 1,
-                        onSelect: () => update.mutate({ id: entity.id, patch: { name: null, color: null, brand_id: null, meeting_type_id: null, archived: true } }),
-                      },
+                        .map((other) => ({ label: `Merge into ${other.name}`, onSelect: () => setMerging({ from: entity, into: other }) })),
+                      { label: "Archive", separator: active.length > 1, onSelect: () => update.mutate({ id: entity.id, patch: entityPatch({ archived: true }) }) },
                     ]}
                   />
                 </div>
@@ -68,8 +65,8 @@ export default function EntitiesPanel() {
               {merging?.from.id === entity.id && (
                 <div className="groupRow">
                   <p className="rowHint">
-                    Move {entity.meetings === 1 ? "its meeting" : `its ${entity.meetings} meetings`}, projects and tasks into {merging.into.name}?{" "}
-                    {entity.name} is archived, and this can't be undone.
+                    Move {entity.meetings === 1 ? "its meeting" : `its ${entity.meetings} meetings`}, projects and tasks into {merging.into.name}? {entity.name} is archived, and
+                    this can't be undone.
                   </p>
                   <div className="rowControl">
                     <button type="button" className="btn btnGhost btnCompact" onClick={() => setMerging(null)}>
@@ -87,12 +84,12 @@ export default function EntitiesPanel() {
                 </div>
               )}
             </Fragment>
-          ),
-        )}
+          );
+        })}
         {active.length === 0 &&
           [0, 1].map((i) => (
             <div key={i} className={`groupRow ${styles.ghost}`}>
-              <p className="rowHint ghostText">{i === 0 ? "No entities yet — add one for each company or project you work on" : "\u00a0"}</p>
+              <p className="rowHint ghostText">{i === 0 ? "No entities yet — add one for each company you work with" : "\u00a0"}</p>
             </div>
           ))}
         <form
@@ -111,7 +108,8 @@ export default function EntitiesPanel() {
         </form>
       </div>
       <p className="fieldHint" style={{ marginTop: "var(--space-3)" }}>
-        A meeting has one entity; its brand styles the meeting's minutes. Merging moves one entity's meetings and projects to another.
+        A meeting has one entity; its brand — logo, colours, fonts, header, footer and signature — styles the meeting's minutes. Your Default styles meetings with
+        none.
       </p>
       {error && (
         <p className="formError" role="alert">
@@ -119,8 +117,8 @@ export default function EntitiesPanel() {
         </p>
       )}
       {archived.length > 0 && (
-        <>
-          <p className="groupTitle">Archived</p>
+        <details className={styles.archived}>
+          <summary className="groupTitle">Archived ({archived.length})</summary>
           <div className="group">
             {archived.map((entity) => (
               <div key={entity.id} className="groupRow">
@@ -128,94 +126,18 @@ export default function EntitiesPanel() {
                   <p className="rowLabel">
                     <EntityChip entity={entity} />
                   </p>
-                  <p className="rowHint">{entity.meetings === 1 ? "1 meeting" : `${entity.meetings} meetings`}</p>
+                  <p className="rowHint">{meetings(entity)}</p>
                 </div>
                 <div className="rowControl">
-                  <button
-                    type="button"
-                    className="btn btnGhost btnCompact"
-                    onClick={() => update.mutate({ id: entity.id, patch: { name: null, color: null, brand_id: null, meeting_type_id: null, archived: false } })}
-                  >
+                  <button type="button" className="btn btnGhost btnCompact" onClick={() => update.mutate({ id: entity.id, patch: entityPatch({ archived: false }) })}>
                     Unarchive
                   </button>
                 </div>
               </div>
             ))}
           </div>
-        </>
+        </details>
       )}
     </>
-  );
-}
-
-/** An entity's name, colour, brand and default meeting type, edited in its row. */
-function EntityEditor({ entity, onDone }: { entity: Entity; onDone: () => void }) {
-  const types = useMeetingTypes();
-  const brands = useBrands();
-  const update = useUpdateEntity();
-  const [name, setName] = useState(entity.name);
-  const [color, setColor] = useState(entity.color);
-  const [type, setType] = useState(entity.meeting_type_id ?? "");
-  const [brand, setBrand] = useState(entity.brand_id);
-  return (
-    <form
-      className={`groupRow ${styles.editor}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        update.mutate({ id: entity.id, patch: { name, color, brand_id: brand, meeting_type_id: type, archived: null } }, { onSuccess: onDone });
-      }}
-    >
-      <label className="field">
-        <span className="fieldLabel">Name</span>
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-      </label>
-      <div className="field">
-        <span className="fieldLabel">Colour</span>
-        <div className={styles.swatches} role="radiogroup" aria-label="Colour">
-          {ENTITY_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={color === c}
-              aria-label={c}
-              className={styles.swatch}
-              style={{ background: `var(--${c})` }}
-              onClick={() => setColor(c)}
-            />
-          ))}
-        </div>
-      </div>
-      <label className="field">
-        <span className="fieldLabel">Brand of its minutes</span>
-        <select className="input" value={brand} onChange={(e) => setBrand(e.target.value)}>
-          {brands.data?.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span className="fieldLabel">New meetings start as</span>
-        <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">The default meeting type</option>
-          {types.data?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {update.error && <p className="formError">{update.error.message}</p>}
-      <div className={styles.actions}>
-        <button type="button" className="btn btnGhost btnCompact" onClick={onDone}>
-          Cancel
-        </button>
-        <button type="submit" className="btn btnPrimary btnCompact" disabled={!name.trim() || update.isPending}>
-          Save
-        </button>
-      </div>
-    </form>
   );
 }

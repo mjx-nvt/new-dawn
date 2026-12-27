@@ -259,7 +259,7 @@ async fn fill(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "INSERT INTO entity (id, name, color, brand_id, created_at, updated_at) VALUES (?, ?, 'entity-1', ?, ?, ?)",
+        "INSERT INTO entity (id, name, color, brand_id, is_default, created_at, updated_at) VALUES (?, ?, 'entity-1', ?, 1, ?, ?)",
     )
     .bind(&entity_id)
     .bind(&base.name)
@@ -555,7 +555,7 @@ mod tests {
 
             let pool = hub::open_pool(&library_db(&root), &LIBRARY_MIGRATOR).await.unwrap();
             let (entity, brand_default): (String, i64) = sqlx::query_as(
-                "SELECT t.name, b.is_default FROM meeting m JOIN entity t ON t.id = m.entity_id JOIN brand b ON b.id = t.brand_id",
+                "SELECT t.name, t.is_default FROM meeting m JOIN entity t ON t.id = m.entity_id",
             )
             .fetch_one(&pool)
             .await

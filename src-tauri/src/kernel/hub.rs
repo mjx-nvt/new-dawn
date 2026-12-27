@@ -113,18 +113,11 @@ impl Hub {
             return Ok(true);
         }
         let path = crate::kernel::upgrade::library_db(&self.root);
-        let fresh = !path.exists();
         let pool = open_pool(&path, &LIBRARY_MIGRATOR).await?;
         let folder = crate::kernel::upgrade::library_dir(&self.root);
         for dir in ["recordings", "exports", "files"] {
             std::fs::create_dir_all(folder.join(dir))
                 .with_context(|| format!("creating {}", folder.join(dir).display()))?;
-        }
-        if fresh {
-            sqlx::query("INSERT OR IGNORE INTO brand (id, name, is_default) VALUES (?, 'Default', 1)")
-                .bind(uuid::Uuid::now_v7().to_string())
-                .execute(&pool)
-                .await?;
         }
         // The record engine's metadata and backfills (D-060); a failure is logged, the library
         // still opens (its CRM pages say what is wrong).
@@ -136,6 +129,10 @@ impl Hub {
         let title = self.registry.setting(crate::kernel::upgrade::OWNER_TITLE).await?.unwrap_or_default();
         if let Err(err) = crate::kernel::brand::brands::adopt_pack(&pool, &folder, &title).await {
             tracing::warn!("couldn't carry the brand pack over: {err:#}");
+        }
+        // Each entity owns its brand (D-103): shared brands are copied, unused ones become entities.
+        if let Err(err) = crate::modules::entities::own_brands(&pool, &folder).await {
+            tracing::warn!("couldn't give each entity its own brand: {err:#}");
         }
         *self.library.write().expect("hub lock poisoned") = Some(pool);
         Ok(true)
@@ -256,11 +253,8 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(tables, 7);
-            let (brands,): (i64,) = sqlx::query_as("SELECT count(*) FROM brand WHERE is_default = 1")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-            assert_eq!(brands, 1, "one default brand, made once");
+            let (brands,): (i64,) = sqlx::query_as("SELECT count(*) FROM brand").fetch_one(&pool).await.unwrap();
+            assert_eq!(brands, 0, "a new library starts empty: Welcome makes the first entity");
             hub.close_all().await;
         });
         std::fs::remove_dir_all(&root).unwrap();

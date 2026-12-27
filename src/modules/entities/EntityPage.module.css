@@ -1,4 +1,4 @@
-/* Brands (D-098): the brand to edit, its groups, and a live first page beside them. */
+/* An entity's page (D-103): the entity to edit, its settings and brand, and a live first page beside them. */
 .switcher {
   display: flex;
   align-items: center;
@@ -11,7 +11,7 @@
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(340px, 1fr) minmax(320px, 0.9fr);
+  grid-template-columns: minmax(340px, 1fr) auto; /* the preview column is as wide as its paper */
   gap: var(--space-6);
   align-items: start;
 }
@@ -90,4 +90,25 @@
 .paper > :global(.ndDoc) {
   transform: scale(0.55);
   transform-origin: top left;
+}
+
+/* The entity's colour: each a 20 px dot, the chosen one ringed in the system accent. */
+.swatch {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--focus);
+}
+
+/* The Brand part of the form, a section of its own under the entity's settings. */
+.brandTitle {
+  margin-top: var(--space-7);
+}
+
+.ghost {
+  border: 0.5px dashed var(--hair);
 }

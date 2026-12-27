@@ -5,7 +5,7 @@ use crate::kernel::brand::brands::{self, Brand, BrandEdit};
 use crate::kernel::hub::Hub;
 use crate::kernel::upgrade::library_dir;
 
-/// The brands (D-098), the default first.
+/// The brands (D-098, D-103: one per entity), by name.
 #[tauri::command]
 #[specta::specta]
 pub async fn list_brands(hub: State<'_, Hub>) -> Result<Vec<Brand>, AppError> {
@@ -14,32 +14,8 @@ pub async fn list_brands(hub: State<'_, Hub>) -> Result<Vec<Brand>, AppError> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_brand(hub: State<'_, Hub>, name: String) -> Result<Brand, AppError> {
-    Ok(brands::create(&hub.pool()?, &library_dir(hub.root()), &name).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn duplicate_brand(hub: State<'_, Hub>, id: String) -> Result<Brand, AppError> {
-    Ok(brands::duplicate(&hub.pool()?, &library_dir(hub.root()), &id).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn save_brand(hub: State<'_, Hub>, id: String, patch: BrandEdit) -> Result<Brand, AppError> {
     Ok(brands::update(&hub.pool()?, &library_dir(hub.root()), &id, patch).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn delete_brand(hub: State<'_, Hub>, id: String) -> Result<(), AppError> {
-    Ok(brands::delete(&hub.pool()?, &library_dir(hub.root()), &id).await?)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn set_default_brand(hub: State<'_, Hub>, id: String) -> Result<Brand, AppError> {
-    Ok(brands::set_default(&hub.pool()?, &library_dir(hub.root()), &id).await?)
 }
 
 /// A logo file for the brand (None removes it); `white`: the white logo itself.
@@ -74,11 +50,4 @@ pub async fn brand_font_css(app: AppHandle, hub: State<'_, Hub>, id: String) -> 
         .resolve("fonts", tauri::path::BaseDirectory::Resource)
         .map_err(|e| AppError::from(anyhow::anyhow!(e)))?;
     Ok(brands::font_css(&fonts, &library, &brand))
-}
-
-/// The brand editor in the main window (from Settings → Brands).
-#[tauri::command]
-#[specta::specta]
-pub fn open_brands(app: AppHandle) -> Result<(), AppError> {
-    Ok(crate::kernel::windows::open_brands(&app)?)
 }

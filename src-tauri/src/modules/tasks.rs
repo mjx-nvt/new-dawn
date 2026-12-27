@@ -836,7 +836,7 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let input = |name: &str| EntityInput { name: name.into(), color: String::new(), brand_id: None, meeting_type_id: None };
+            let input = |name: &str| EntityInput { name: name.into(), color: String::new(), meeting_type_id: None };
             let (vifc, smifc) = (entities::create(&pool, input("VIFC")).await.unwrap(), entities::create(&pool, input("SMIFC")).await.unwrap());
             let typed = add(&pool, "Call the bank").await.unwrap();
             assert_eq!(typed.entity_id, None);

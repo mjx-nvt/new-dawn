@@ -8,10 +8,12 @@
 
   <body>
     <div id="root"></div>
-    <!-- Before any module loads: an error that stops the app from mounting still reaches the console. -->
+    <!-- Before any module loads: an error that stops the app from mounting still reaches the console.
+         Only while nothing is drawn: after that, CrashScreen and the dev server report errors. -->
     <script>
-      window.addEventListener("error", (e) => console.error("Uncaught before mount:", e.message, e.error && e.error.stack));
-      window.addEventListener("unhandledrejection", (e) => console.error("Unhandled rejection before mount:", e.reason));
+      const early = () => !document.getElementById("root").firstChild;
+      window.addEventListener("error", (e) => early() && console.error("Uncaught before mount:", e.message, e.error && e.error.stack));
+      window.addEventListener("unhandledrejection", (e) => early() && console.error("Unhandled rejection before mount:", e.reason));
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

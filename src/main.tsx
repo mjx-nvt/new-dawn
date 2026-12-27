@@ -15,7 +15,9 @@ import { RouterProvider } from "@tanstack/react-router";
 import FormatsRoot from "./kernel/format/FormatsRoot";
 import CrashScreen from "./kernel/shell/CrashScreen";
 import { router } from "./router";
+import { guardUnlisten } from "./kernel/bridge/events";
 
+guardUnlisten();
 const queryClient = new QueryClient();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

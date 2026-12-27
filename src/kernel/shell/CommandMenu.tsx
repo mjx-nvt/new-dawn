@@ -145,7 +145,6 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
       ["Vocabulary", () => void openSettings("vocabulary")],
       ["Agents", () => void openSettings("agents")],
       ["Entities", () => void openSettings("entities")],
-      ["Brands", () => void navigate({ to: "/brands" })],
     ];
     for (const [label, fn] of pages) if (fits(label)) out.push({ id: `page:${label}`, section: "Go to", label, run: go(fn) });
     if (modules.crm) {

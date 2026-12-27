@@ -516,11 +516,9 @@ mod tests {
             id: "b".into(),
             name: "SMIFC".into(),
             organisation: "SMIFC".into(),
-            is_default: true,
             tokens: brands::BrandTokens { reference_prefix: "SM".into(), signature_title: "Growth Manager".into(), ..Default::default() },
             palette: brands::Palette { accent: String::new(), deep: String::new(), tint97: String::new(), tint93: String::new(), tint88: String::new(), tint78: String::new() },
             folder: String::new(),
-            entities: 0,
         }
     }
 
@@ -625,7 +623,7 @@ mod tests {
 
             let first = get(&pool, &library, "m1", "Tien").await.unwrap();
             assert!(has(&first, "First take") && has(&first, "Weekly") && !first.edited && first.labels == Labels::EnVi);
-            assert_eq!(first.brand.name, "Default");
+            assert_eq!(first.brand.id, "", "no entity, no Default: the plain look");
             write(summary("Second take")).await;
             assert!(has(&get(&pool, &library, "m1", "Tien").await.unwrap(), "Second take"), "made ones follow the summary");
 
@@ -642,22 +640,22 @@ mod tests {
             let english = regenerate(&pool, &library, "m1", "Tien", Some(Labels::En), "before changing the labels").await.unwrap();
             assert!(english.labels == Labels::En && has(&english, "1. Summary") && !has(&english, "Tóm tắt"));
 
-            let other = brands::create(&pool, &library, "Other").await.unwrap();
-            let branded = set_brand(&pool, &library, "m1", "Tien", Some(&other.id)).await.unwrap();
-            assert_eq!((branded.brand.id.as_str(), branded.brand_id.as_deref()), (other.id.as_str(), Some(other.id.as_str())));
+            let input = crate::modules::entities::EntityInput { name: "Other".into(), color: String::new(), meeting_type_id: None };
+            let other = crate::modules::entities::create(&pool, input).await.unwrap().brand_id;
+            let branded = set_brand(&pool, &library, "m1", "Tien", Some(&other)).await.unwrap();
+            assert_eq!((branded.brand.id.as_str(), branded.brand_id.as_deref()), (other.as_str(), Some(other.as_str())));
 
             let list = versions(&pool, "m1").await.unwrap();
             assert_eq!(list.len(), 2);
             let back = restore(&pool, &library, "m1", &list[1].id).await.unwrap();
             assert!(has(&back, "My words") && back.edited && back.labels == Labels::EnVi, "the version, in its labels");
-            assert_eq!(back.brand.name, "Default", "and its brand");
+            assert_eq!((back.brand_id.as_deref(), back.brand.name.as_str()), (None, "Other"), "and its choice: none, so the Default entity's");
             assert_eq!(back.versions, 3, "what was there is kept first");
 
             for _ in 0..12 {
                 regenerate(&pool, &library, "m1", "Tien", None, "again").await.unwrap();
             }
             assert_eq!(versions(&pool, "m1").await.unwrap().len(), KEEP_VERSIONS as usize, "the last 10 are kept");
-            brands::delete(&pool, &library, &other.id).await.ok();
         });
         std::fs::remove_dir_all(root).ok();
     }

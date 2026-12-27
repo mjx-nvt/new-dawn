@@ -87,8 +87,8 @@ pub async fn set(hub: &Hub, patch: ProfilePatch) -> Result<Profile> {
     get(hub).await
 }
 
-/// The owner in meeting `meeting_id` (its entity's brand), or under the default brand; None until
-/// the name is set.
+/// The owner in meeting `meeting_id` (its entity's brand), or under the Default entity's (D-103);
+/// None until the name is set.
 pub async fn owner(hub: &Hub, meeting_id: Option<&str>) -> Result<Option<Owner>> {
     let name = get(hub).await?.name;
     if name.is_empty() {
@@ -100,7 +100,7 @@ pub async fn owner(hub: &Hub, meeting_id: Option<&str>) -> Result<Option<Owner>>
          coalesce((SELECT e.name FROM meeting m JOIN entity e ON e.id = m.entity_id WHERE m.id = ?1), '') \
          FROM brand b WHERE b.id = coalesce( \
            (SELECT e.brand_id FROM meeting m JOIN entity e ON e.id = m.entity_id WHERE m.id = ?1), \
-           (SELECT id FROM brand ORDER BY is_default DESC, name LIMIT 1))",
+           (SELECT brand_id FROM entity WHERE is_default = 1))",
     )
     .bind(meeting_id)
     .fetch_optional(&hub.pool()?)
@@ -135,13 +135,11 @@ mod tests {
             super::set(&hub, named).await.unwrap();
 
             let library = crate::kernel::upgrade::library_dir(hub.root());
-            let smifc = brands::create(&pool, &library, "SMIFC").await.unwrap();
-            let mut tokens = smifc.tokens.clone();
-            tokens.signature_title = "Director".into();
-            let edit = BrandEdit { name: None, organisation: Some("Saigon IFC".into()), tokens: Some(tokens) };
-            brands::update(&pool, &library, &smifc.id, edit).await.unwrap();
-            let input = EntityInput { name: "Board".into(), color: String::new(), brand_id: Some(smifc.id), meeting_type_id: None };
+            let input = EntityInput { name: "Board".into(), color: String::new(), meeting_type_id: None };
             let board = entities::create(&pool, input).await.unwrap();
+            let tokens = brands::BrandTokens { signature_title: "Director".into(), ..Default::default() };
+            let edit = BrandEdit { organisation: Some("Saigon IFC".into()), tokens: Some(tokens) };
+            brands::update(&pool, &library, &board.brand_id, edit).await.unwrap();
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z')")
                 .execute(&pool)
                 .await
@@ -151,7 +149,10 @@ mod tests {
             let o = super::owner(&hub, Some("m1")).await.unwrap().unwrap();
             assert_eq!((o.name.as_str(), o.title.as_str(), o.organisation.as_str(), o.topic.as_str()), ("Tien", "Director", "Saigon IFC", "Board"));
             let o = super::owner(&hub, None).await.unwrap().unwrap();
-            assert_eq!((o.title.as_str(), o.topic.as_str()), ("", ""), "the default brand, no meeting");
+            assert_eq!((o.title.as_str(), o.topic.as_str()), ("Director", ""), "the Default entity's, no meeting");
+            sqlx::query("UPDATE entity SET is_default = 0").execute(&pool).await.unwrap();
+            let o = super::owner(&hub, None).await.unwrap().unwrap();
+            assert_eq!((o.title.as_str(), o.organisation.as_str()), ("", ""), "no Default: no title");
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);

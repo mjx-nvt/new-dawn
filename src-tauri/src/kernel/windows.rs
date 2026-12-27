@@ -15,7 +15,6 @@ pub enum SettingsTab {
     General,
     Accounts,
     Entities,
-    Brands,
     Types,
     People,
     Vocabulary,
@@ -32,7 +31,6 @@ impl SettingsTab {
             Self::General => "general",
             Self::Accounts => "accounts",
             Self::Entities => "entities",
-            Self::Brands => "brands",
             Self::Types => "types",
             Self::People => "people",
             Self::Vocabulary => "vocabulary",
@@ -171,10 +169,10 @@ pub fn dev_open(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// The brand editor (D-098) in the main window, brought forward.
-pub fn open_brands(app: &AppHandle) -> Result<()> {
+/// An entity's page (its settings and brand, D-103) in the main window, brought forward.
+pub fn open_entity(app: &AppHandle, id: String) -> Result<()> {
     show_main(app);
-    crate::events::MenuAction::OpenBrands.emit_to(app, MAIN_LABEL)?;
+    crate::events::OpenEntity { id }.emit_to(app, MAIN_LABEL)?;
     Ok(())
 }
 

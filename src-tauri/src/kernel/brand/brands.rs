@@ -1,8 +1,9 @@
-//! Brands (plan v6, D-098): a document's identity, made once and reused like an email signature —
-//! name and organisation, logo (and the white one made from it), colours, fonts, the header's two
-//! lines, the footer, the minute-taker's signature, the labels' language, classification and
-//! reference prefix. Several brands, one default; an entity picks a meeting's. The row's `tokens_json`
-//! is the source; its files (logos, uploaded fonts) are in `library/brands/<id>/`.
+//! Brands (plan v6, D-098; D-103): an entity's document identity, like an email signature —
+//! organisation as printed, logo (and the white one made from it), colours, fonts, the header's
+//! two lines, the footer, the minute-taker's signature, the labels' language, classification and
+//! reference prefix. Each entity owns one (`entity.brand_id`, made with it; its `name` follows the
+//! entity's). The row's `tokens_json` is the source; its files (logos, uploaded fonts) are in
+//! `library/brands/<id>/`. A meeting with no entity takes the Default entity's, else the plain look.
 
 use std::path::{Path, PathBuf};
 
@@ -131,21 +132,20 @@ pub struct Palette {
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct Brand {
+    /// "" for the plain look (no entity to take a brand from).
     pub id: String,
+    /// Its entity's name.
     pub name: String,
+    /// As printed ("" = the name).
     pub organisation: String,
-    pub is_default: bool,
     pub tokens: BrandTokens,
     pub palette: Palette,
     /// Its folder (logos and fonts are read from here by the window and the PDF maker).
     pub folder: String,
-    /// Entities that use it.
-    pub entities: u32,
 }
 
 #[derive(Debug, Deserialize, Type)]
 pub struct BrandEdit {
-    pub name: Option<String>,
     pub organisation: Option<String>,
     pub tokens: Option<BrandTokens>,
 }
@@ -177,13 +177,10 @@ struct Row {
     id: String,
     name: String,
     organisation: String,
-    is_default: bool,
     tokens_json: String,
-    entities: i64,
 }
 
-const SELECT: &str = "SELECT b.id, b.name, b.organisation, b.is_default, b.tokens_json, \
-     (SELECT COUNT(*) FROM entity t WHERE t.brand_id = b.id) AS entities FROM brand b";
+const SELECT: &str = "SELECT b.id, b.name, b.organisation, b.tokens_json FROM brand b";
 
 fn from_row(library: &Path, row: Row) -> Brand {
     let tokens: BrandTokens = serde_json::from_str(&row.tokens_json).unwrap_or_default();
@@ -193,15 +190,19 @@ fn from_row(library: &Path, row: Row) -> Brand {
         id: row.id,
         name: row.name,
         organisation: row.organisation,
-        is_default: row.is_default,
         tokens,
-        entities: row.entities as u32,
     }
 }
 
-/// The default first, then by name.
+/// The look of a meeting with no entity when no entity is the Default: no logo, New Dawn's fonts.
+pub fn plain() -> Brand {
+    let tokens = BrandTokens::default();
+    Brand { id: String::new(), name: String::new(), organisation: String::new(), palette: palette(&tokens.primary), folder: String::new(), tokens }
+}
+
+/// By name.
 pub async fn list(pool: &SqlitePool, library: &Path) -> Result<Vec<Brand>> {
-    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} ORDER BY b.is_default DESC, b.name COLLATE NOCASE")))
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} ORDER BY b.name COLLATE NOCASE")))
         .fetch_all(pool)
         .await?;
     Ok(rows.into_iter().map(|r| from_row(library, r)).collect())
@@ -215,27 +216,19 @@ pub async fn get(pool: &SqlitePool, library: &Path, id: &str) -> Result<Brand> {
     row.map(|r| from_row(library, r)).ok_or_else(|| anyhow::anyhow!(AppError::not_found("No such brand")))
 }
 
-/// The brand of a meeting: its entity's, else the default.
+/// The brand of a meeting: its entity's, else the Default entity's, else the plain look.
 pub async fn of_meeting(pool: &SqlitePool, library: &Path, meeting_id: &str) -> Result<Brand> {
-    let id: Option<(String,)> = sqlx::query_as(
-        "SELECT coalesce((SELECT t.brand_id FROM meeting m JOIN entity t ON t.id = m.entity_id WHERE m.id = ?), \
-         (SELECT id FROM brand ORDER BY is_default DESC, name LIMIT 1))",
+    let (id,): (Option<String>,) = sqlx::query_as(
+        "SELECT coalesce((SELECT e.brand_id FROM meeting m JOIN entity e ON e.id = m.entity_id WHERE m.id = ?), \
+         (SELECT brand_id FROM entity WHERE is_default = 1))",
     )
     .bind(meeting_id)
-    .fetch_optional(pool)
+    .fetch_one(pool)
     .await?;
     match id {
-        Some((id,)) => get(pool, library, &id).await,
-        None => bail!(invalid("Make a brand first")),
+        Some(id) => get(pool, library, &id).await,
+        None => Ok(plain()),
     }
-}
-
-fn clean_name(name: &str) -> Result<String> {
-    let name = crate::modules::people::clean(name, 80);
-    if name.is_empty() {
-        bail!(invalid("Give the brand a name"));
-    }
-    Ok(name)
 }
 
 fn check(tokens: &BrandTokens) -> Result<()> {
@@ -257,42 +250,19 @@ fn check(tokens: &BrandTokens) -> Result<()> {
     Ok(())
 }
 
-/// A new brand: the default's look, under a new name (the first one made is the default).
-pub async fn create(pool: &SqlitePool, library: &Path, name: &str) -> Result<Brand> {
-    let name = clean_name(name)?;
-    let first: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM brand").fetch_one(pool).await?;
-    let id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO brand (id, name, organisation, is_default, tokens_json) VALUES (?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&name)
-        .bind(&name)
-        .bind(first.0 == 0)
-        .bind(serde_json::to_string(&BrandTokens::default())?)
-        .execute(pool)
-        .await?;
-    get(pool, library, &id).await
-}
-
-/// A copy of a brand (its files too), named "<name> copy".
-pub async fn duplicate(pool: &SqlitePool, library: &Path, id: &str) -> Result<Brand> {
-    let from = get(pool, library, id).await?;
-    let copy = create(pool, library, &format!("{} copy", from.name)).await?;
-    crate::kernel::hub::copy_dir(&folder(library, id), &folder(library, &copy.id))?;
-    update(
-        pool,
-        library,
-        &copy.id,
-        BrandEdit { name: None, organisation: Some(from.organisation), tokens: Some(from.tokens) },
-    )
-    .await
+/// `to` takes `from`'s look: its tokens and files, not its organisation (an entity's "Copy brand from…").
+pub async fn copy_look(pool: &SqlitePool, library: &Path, from: &str, to: &str) -> Result<Brand> {
+    let source = get(pool, library, from).await?;
+    get(pool, library, to).await?;
+    let dir = folder(library, from);
+    if dir.is_dir() {
+        crate::kernel::hub::copy_dir(&dir, &folder(library, to))?;
+    }
+    update(pool, library, to, BrandEdit { organisation: None, tokens: Some(source.tokens) }).await
 }
 
 pub async fn update(pool: &SqlitePool, library: &Path, id: &str, patch: BrandEdit) -> Result<Brand> {
     let brand = get(pool, library, id).await?;
-    let name = match patch.name {
-        Some(n) => clean_name(&n)?,
-        None => brand.name,
-    };
     let organisation = patch
         .organisation
         .map(|o| crate::modules::people::clean(&o, 120))
@@ -300,56 +270,14 @@ pub async fn update(pool: &SqlitePool, library: &Path, id: &str, patch: BrandEdi
     let tokens = patch.tokens.unwrap_or(brand.tokens);
     check(&tokens)?;
     sqlx::query(
-        "UPDATE brand SET name = ?, organisation = ?, tokens_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+        "UPDATE brand SET organisation = ?, tokens_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
     )
-    .bind(&name)
     .bind(&organisation)
     .bind(serde_json::to_string(&tokens)?)
     .bind(id)
     .execute(pool)
     .await?;
     get(pool, library, id).await
-}
-
-pub async fn set_default(pool: &SqlitePool, library: &Path, id: &str) -> Result<Brand> {
-    get(pool, library, id).await?;
-    let mut tx = pool.begin().await?;
-    // The old default first: the one-default index is checked row by row.
-    sqlx::query("UPDATE brand SET is_default = 0 WHERE is_default = 1").execute(&mut *tx).await?;
-    sqlx::query("UPDATE brand SET is_default = 1 WHERE id = ?").bind(id).execute(&mut *tx).await?;
-    tx.commit().await?;
-    get(pool, library, id).await
-}
-
-/// A brand no entity uses (archived ones count) goes, its files to the Trash; never the last one.
-pub async fn delete(pool: &SqlitePool, library: &Path, id: &str) -> Result<()> {
-    let brand = get(pool, library, id).await?;
-    let (entities,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM entity WHERE brand_id = ?").bind(id).fetch_one(pool).await?;
-    if entities > 0 {
-        bail!(invalid(format!(
-            "{} {} this brand — give {} another brand first",
-            entities,
-            if entities == 1 { "entity uses" } else { "entities use" },
-            if entities == 1 { "it" } else { "them" }
-        )));
-    }
-    let (all,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM brand").fetch_one(pool).await?;
-    if all <= 1 {
-        bail!(invalid("Keep at least one brand"));
-    }
-    let mut tx = pool.begin().await?;
-    sqlx::query("DELETE FROM brand WHERE id = ?").bind(id).execute(&mut *tx).await?;
-    if brand.is_default {
-        sqlx::query("UPDATE brand SET is_default = 1 WHERE id = (SELECT id FROM brand ORDER BY name LIMIT 1)")
-            .execute(&mut *tx)
-            .await?;
-    }
-    tx.commit().await?;
-    let dir = folder(library, id);
-    if dir.exists() {
-        crate::modules::meetings::review::to_trash(dir).await.ok();
-    }
-    Ok(())
 }
 
 /// A logo picked for the brand (SVG or PNG): kept in its folder, and a white version made from it
@@ -401,7 +329,7 @@ pub async fn set_logo(pool: &SqlitePool, library: &Path, id: &str, source: Optio
             }
         }
     }
-    update(pool, library, id, BrandEdit { name: None, organisation: None, tokens: Some(tokens) }).await
+    update(pool, library, id, BrandEdit { organisation: None, tokens: Some(tokens) }).await
 }
 
 /// A font file (TTF, OTF, WOFF2) kept with the brand and used for its headings or body.
@@ -424,7 +352,7 @@ pub async fn set_font(pool: &SqlitePool, library: &Path, id: &str, source: &str,
     } else {
         tokens.body_font = choice;
     }
-    update(pool, library, id, BrandEdit { name: None, organisation: None, tokens: Some(tokens) }).await
+    update(pool, library, id, BrandEdit { organisation: None, tokens: Some(tokens) }).await
 }
 
 /// The `@font-face` rules a document in this brand needs, with absolute file paths: the bundled
@@ -544,7 +472,9 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let library = root.join("library");
-            // The old pack, as the upgrade copied it.
+            let input = |name: &str| crate::modules::entities::EntityInput { name: name.into(), color: String::new(), meeting_type_id: None };
+            let smifc = crate::modules::entities::create(&pool, input("SMIFC")).await.unwrap();
+            // The old pack, as the upgrade copied it, and the upgrade's still-empty brand.
             std::fs::create_dir_all(library.join("brand/logo")).unwrap();
             std::fs::write(library.join("brand/logo/logo-1.png"), b"png").unwrap();
             std::fs::write(
@@ -556,8 +486,8 @@ mod tests {
             .unwrap();
             sqlx::query("UPDATE brand SET tokens_json = '{}'").execute(&pool).await.unwrap();
             adopt_pack(&pool, &library, "Growth Manager").await.unwrap();
-            let brand = list(&pool, &library).await.unwrap().remove(0);
-            assert!(brand.is_default);
+            let brand = get(&pool, &library, &smifc.brand_id).await.unwrap();
+            assert_eq!(brand.name, "SMIFC", "named after its entity");
             let t = &brand.tokens;
             assert_eq!(t.logo.as_deref(), Some("logo-1.png"));
             assert!(library.join("brands").join(&brand.id).join("logo-1.png").is_file(), "the logo copied");
@@ -569,24 +499,23 @@ mod tests {
             adopt_pack(&pool, &library, "x").await.unwrap();
             assert_eq!(get(&pool, &library, &brand.id).await.unwrap().tokens.signature_title, "Growth Manager", "once");
 
-            // A second brand, the default moves, a brand an entity uses stays.
-            let vifc = create(&pool, &library, "VIFC").await.unwrap();
-            assert!(!vifc.is_default);
-            assert!(set_default(&pool, &library, &vifc.id).await.unwrap().is_default);
-            assert!(!get(&pool, &library, &brand.id).await.unwrap().is_default);
-            let entity = crate::modules::entities::create(
-                &pool,
-                crate::modules::entities::EntityInput { name: "SMIFC".into(), color: String::new(), brand_id: Some(brand.id.clone()), meeting_type_id: None },
-            )
-            .await
-            .unwrap();
-            assert!(delete(&pool, &library, &brand.id).await.is_err(), "an entity uses it");
-            assert_eq!(entity.brand_name, brand.name);
+            // Another entity copies the look, files and all; a bad colour is refused.
+            let vifc = crate::modules::entities::create(&pool, input("VIFC")).await.unwrap();
+            update(&pool, &library, &brand.id, BrandEdit { organisation: Some("Saigon IFC".into()), tokens: None }).await.unwrap();
+            let copied = copy_look(&pool, &library, &brand.id, &vifc.brand_id).await.unwrap();
+            assert_eq!((copied.tokens.clone(), copied.name.as_str()), (brand.tokens.clone(), "VIFC"));
+            assert_eq!(copied.organisation, "", "it keeps its own organisation");
+            assert!(library.join("brands").join(&vifc.brand_id).join("logo-1.png").is_file(), "its files too");
             let bad = BrandTokens { primary: "red".into(), ..BrandTokens::default() };
-            assert!(update(&pool, &library, &vifc.id, BrandEdit { name: None, organisation: None, tokens: Some(bad) }).await.is_err());
-            let copy = duplicate(&pool, &library, &brand.id).await.unwrap();
-            assert_eq!(copy.tokens, get(&pool, &library, &brand.id).await.unwrap().tokens);
-            delete(&pool, &library, &copy.id).await.unwrap();
+            assert!(update(&pool, &library, &vifc.brand_id, BrandEdit { organisation: None, tokens: Some(bad) }).await.is_err());
+
+            // A meeting with no entity: the Default entity's brand (the first made), else plain.
+            sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z')").execute(&pool).await.unwrap();
+            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, smifc.brand_id);
+            sqlx::query("UPDATE entity SET is_default = 0").execute(&pool).await.unwrap();
+            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, "", "the plain look");
+            crate::modules::entities::set_meeting(&pool, "m1", Some(&vifc.id)).await.unwrap();
+            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, vifc.brand_id);
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);
