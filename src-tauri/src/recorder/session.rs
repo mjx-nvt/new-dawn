@@ -93,6 +93,9 @@ pub struct StartRequest {
     /// What it is about (D-097).
     #[serde(default)]
     pub entity_id: Option<String>,
+    /// The calendar occurrence it was started from, Meetings → Upcoming (D-104).
+    #[serde(default)]
+    pub calendar_event: Option<String>,
     /// Transcribe and translate as people speak (D-041), the way `direction` says.
     pub live: bool,
     /// False (live only): a quick translation — no meeting, recording or summary.
@@ -345,6 +348,9 @@ pub async fn start(app: &AppHandle, request: StartRequest) -> Result<Option<Meet
         if let Some(entity) = request.entity_id.as_deref().filter(|t| !t.is_empty()) {
             crate::modules::entities::set_meeting(&pool, id, Some(entity)).await?;
             meeting = meetings::get(&pool, id).await?;
+        }
+        if let Some(key) = request.calendar_event.as_deref().filter(|k| !k.is_empty()) {
+            crate::kernel::calendar::link_meeting(&pool, id, key).await?;
         }
         if request.presentation {
             meeting = meetings::set_format(

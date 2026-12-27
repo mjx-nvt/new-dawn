@@ -31,6 +31,7 @@ mod kernel {
         pub mod pdf;
     }
     pub mod backup;
+    pub mod calendar;
     pub mod brand {
         pub mod brands;
         pub mod logo;
@@ -95,6 +96,7 @@ mod commands {
     pub mod upgrade;
     pub mod backup;
     pub mod brands;
+    pub mod calendar;
     pub mod cockpit;
     pub mod crm;
     pub mod datamodel;
@@ -514,6 +516,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::brands::pick_brand_logo,
             commands::brands::pick_brand_font,
             commands::brands::brand_font_css,
+            commands::calendar::calendar_accounts,
+            commands::calendar::add_calendar,
+            commands::calendar::replace_calendar_link,
+            commands::calendar::set_calendar_entities,
+            commands::calendar::remove_calendar,
+            commands::calendar::upcoming_meetings,
+            commands::calendar::refresh_calendars,
             commands::entities::list_entities,
             commands::entities::create_entity,
             commands::entities::update_entity,
@@ -588,6 +597,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             events::UpgradeProgress,
             events::FormatsChanged,
             events::SummaryFinished,
+            events::CalendarChanged,
         ])
 }
 
@@ -773,6 +783,10 @@ pub fn run() {
             app.manage(modules::owner_voice::Sampling::default());
             app.manage(modules::meetings::summarise::SummaryJobs::default());
             app.manage(modules::model_check::ModelChecks::default());
+            // The calendars are read when the window loads (it asks), on Refresh and when the Mac
+            // wakes — never on a timer (D-104).
+            app.manage(kernel::calendar::Calendars::default());
+            kernel::calendar::watch_wake(app.handle());
             // Catch-up work waits for a recording to end (D-050).
             let watched = app.handle().clone();
             app.state::<kernel::ai::queue::AiQueue>()

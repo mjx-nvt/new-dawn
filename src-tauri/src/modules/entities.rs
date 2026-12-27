@@ -217,6 +217,16 @@ pub async fn merge(pool: &SqlitePool, from: &str, into: &str) -> Result<Entity> 
     .bind(from)
     .execute(&mut *tx)
     .await?;
+    // Calendar accounts that allow the merged one allow the kept one (D-104).
+    sqlx::query(
+        "UPDATE calendar_account SET entity_ids = (SELECT json_group_array(DISTINCT CASE WHEN value = ?2 THEN ?1 ELSE value END) FROM json_each(calendar_account.entity_ids)), \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE EXISTS (SELECT 1 FROM json_each(calendar_account.entity_ids) WHERE value = ?2)",
+    )
+    .bind(into)
+    .bind(from)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("UPDATE entity SET archived = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?")
         .bind(from)
         .execute(&mut *tx)

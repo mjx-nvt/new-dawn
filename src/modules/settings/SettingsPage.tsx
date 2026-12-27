@@ -1,5 +1,6 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useOpenSettingsTab, useProfileSync } from "../../kernel/bridge/events";
+import { useCalendarSync } from "../../kernel/bridge/calendar";
 import type { SettingsTab } from "../../kernel/bridge/settings";
 import ModelsPanel from "../models/ModelsPanel";
 import AboutTab from "./AboutTab";
@@ -64,6 +65,7 @@ export default function SettingsPage() {
   const { tab } = route.useSearch();
   const navigate = useNavigate();
   useProfileSync();
+  useCalendarSync(false);
   useOpenSettingsTab((next) => void navigate({ to: "/settings", search: { tab: next }, replace: true }));
   const current = SETTINGS_TABS.find((t) => t.id === tab);
   const groups = [...new Set(SETTINGS_TABS.map((t) => t.group))];

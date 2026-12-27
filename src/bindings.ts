@@ -564,6 +564,17 @@ export const commands = {
 	 *  into asset URLs).
 	 */
 	brandFontCss: (id: string) => typedError<string, AppError>(__TAURI_INVOKE("brand_font_css", { id })),
+	/**  Settings → Accounts → Calendars (D-104). */
+	calendarAccounts: () => typedError<CalendarAccount_Serialize[], AppError>(__TAURI_INVOKE("calendar_accounts")),
+	/**  Connects an account by its private calendar link, read once first. */
+	addCalendar: (provider: string, email: string, link: string) => typedError<CalendarAccount_Serialize, AppError>(__TAURI_INVOKE("add_calendar", { provider, email, link })),
+	replaceCalendarLink: (id: string, link: string) => typedError<CalendarAccount_Serialize, AppError>(__TAURI_INVOKE("replace_calendar_link", { id, link })),
+	setCalendarEntities: (id: string, entityIds: string[]) => typedError<CalendarAccount_Serialize, AppError>(__TAURI_INVOKE("set_calendar_entities", { id, entityIds })),
+	removeCalendar: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_calendar", { id })),
+	/**  Meetings → Upcoming meetings, as last read. */
+	upcomingMeetings: () => typedError<UpcomingMeeting_Serialize[], AppError>(__TAURI_INVOKE("upcoming_meetings")),
+	/**  Reads every calendar now (the window loading, Refresh). */
+	refreshCalendars: () => typedError<null, AppError>(__TAURI_INVOKE("refresh_calendars")),
 	/**  The entities (D-097); archived ones too when asked. */
 	listEntities: (archived: boolean) => typedError<Entity_Serialize[], AppError>(__TAURI_INVOKE("list_entities", { archived })),
 	createEntity: (input: EntityInput_Deserialize) => typedError<Entity_Serialize, AppError>(__TAURI_INVOKE("create_entity", { input })),
@@ -675,6 +686,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	calendarChanged: makeEvent<CalendarChanged, CalendarChanged>("calendar-changed"),
 	formatsChanged: makeEvent<FormatsChanged_Serialize, FormatsChanged_Deserialize>("formats-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	modelDownloadFinished: makeEvent<ModelDownloadFinished_Serialize, ModelDownloadFinished_Deserialize>("model-download-finished"),
@@ -1231,6 +1243,47 @@ export type BurnDay_Serialize = {
 	/**  What was still open at the day's end (none for days to come). */
 	remaining: number | null,
 };
+
+/**  A connected account, as Settings → Accounts → Calendars shows it. */
+export type CalendarAccount = CalendarAccount_Serialize | CalendarAccount_Deserialize;
+
+/**  A connected account, as Settings → Accounts → Calendars shows it. */
+export type CalendarAccount_Deserialize = {
+	id: string,
+	/**  "google" or "outlook". */
+	provider: string,
+	email: string,
+	/**  The entities its meetings may use; empty = any. */
+	entity_ids: string[],
+	/**  The last time its link was read. */
+	checked_at?: string | null,
+	/**  What went wrong at the last read, in words. */
+	problem?: string | null,
+	/**  Its upcoming meetings with a link, as last read. */
+	upcoming: number,
+};
+
+/**  A connected account, as Settings → Accounts → Calendars shows it. */
+export type CalendarAccount_Serialize = {
+	id: string,
+	/**  "google" or "outlook". */
+	provider: string,
+	email: string,
+	/**  The entities its meetings may use; empty = any. */
+	entity_ids: string[],
+	/**  The last time its link was read. */
+	checked_at: string | null,
+	/**  What went wrong at the last read, in words. */
+	problem: string | null,
+	/**  Its upcoming meetings with a link, as last read. */
+	upcoming: number,
+};
+
+/**
+ *  The calendars were read again, or an account was added, changed or removed (D-104): the Upcoming
+ *  meetings and Settings → Accounts refresh.
+ */
+export type CalendarChanged = Record<string, never>;
 
 /**  A meeting as a record's calendar shows it (D-066). */
 export type CalendarEvent = CalendarEvent_Serialize | CalendarEvent_Deserialize;
@@ -5251,6 +5304,8 @@ export type StartRequest_Deserialize = {
 	notetaker?: string | null,
 	/**  What it is about (D-097). */
 	entity_id?: string | null,
+	/**  The calendar occurrence it was started from, Meetings → Upcoming (D-104). */
+	calendar_event?: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
 	/**  False (live only): a quick translation — no meeting, recording or summary. */
@@ -5272,6 +5327,8 @@ export type StartRequest_Serialize = {
 	notetaker: string | null,
 	/**  What it is about (D-097). */
 	entity_id: string | null,
+	/**  The calendar occurrence it was started from, Meetings → Upcoming (D-104). */
+	calendar_event: string | null,
 	/**  Transcribe and translate as people speak (D-041), the way `direction` says. */
 	live: boolean,
 	/**  False (live only): a quick translation — no meeting, recording or summary. */
@@ -5872,6 +5929,41 @@ export type TransferJob = {
 export type TranslatedSection = {
 	title: string,
 	markdown: string,
+};
+
+/**  A meeting with a link coming up, for the Meetings page. */
+export type UpcomingMeeting = UpcomingMeeting_Serialize | UpcomingMeeting_Deserialize;
+
+/**  A meeting with a link coming up, for the Meetings page. */
+export type UpcomingMeeting_Deserialize = {
+	/**  "<event uid>@<start unix seconds>": kept on a meeting recorded from it. */
+	key: string,
+	account_id: string,
+	title: string,
+	starts_at: string,
+	ends_at: string,
+	link: string,
+	/**  "meet", "teams" or "zoom". */
+	platform: string,
+	repeats: boolean,
+	/**  The meeting recorded from it, if any. */
+	meeting_id?: string | null,
+};
+
+/**  A meeting with a link coming up, for the Meetings page. */
+export type UpcomingMeeting_Serialize = {
+	/**  "<event uid>@<start unix seconds>": kept on a meeting recorded from it. */
+	key: string,
+	account_id: string,
+	title: string,
+	starts_at: string,
+	ends_at: string,
+	link: string,
+	/**  "meet", "teams" or "zoom". */
+	platform: string,
+	repeats: boolean,
+	/**  The meeting recorded from it, if any. */
+	meeting_id: string | null,
 };
 
 /**  What a proposed update changes. */

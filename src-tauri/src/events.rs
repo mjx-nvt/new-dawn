@@ -141,6 +141,11 @@ pub struct FormatsChanged {
     pub formats: crate::kernel::formats::Formats,
 }
 
+/// The calendars were read again, or an account was added, changed or removed (D-104): the Upcoming
+/// meetings and Settings → Accounts refresh.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct CalendarChanged {}
+
 /// The upgrade to one library reached a step: safety, library, entities, people, checks, done (D-100).
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct UpgradeProgress {

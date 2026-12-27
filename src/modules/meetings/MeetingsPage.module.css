@@ -35,6 +35,28 @@
   letter-spacing: -0.005em;
 }
 
+/* Upcoming meetings (D-104): the title with Refresh at its right. */
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.groupHead .groupTitle { margin-bottom: 0; }
+
+.repeats {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
 .error {
   margin-bottom: var(--space-2);
   font-size: var(--t-sm);

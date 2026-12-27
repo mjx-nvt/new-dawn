@@ -91,6 +91,24 @@ _2026-11-02_
 
 ---
 
+## D-104 — Calendars by their private link; read when the app opens, when the Mac wakes and on Refresh
+_2026-12-27 (0.13.2)_
+
+**Context**: the owner: "connect the Gmail and Outlook to crawl the meetings in the calendar with the link … simple and require least permission … just pull out and sync the upcoming meetings", plus which entities each connected email may use. Plan `docs/plan-0.13.2.md`; the 2026-12-23 draft (`docs/plan-calendar.md`, the Mac's Calendar app) is replaced: Microsoft 365 calendars stopped syncing to the Mac when EWS began switching off (Oct 2026).
+
+**Decision**:
+- **A private iCal link per account**, pasted in Settings → Accounts → Calendars. No sign-in, no token, read-only, one calendar; the owner turns it off by resetting it at Google or Microsoft. **Add reads the link first** and keeps nothing if it fails (no separate Check button).
+- **Rule 3's third exception**: `kernel/calendar/fetch.rs` is the only file that downloads, HTTPS GET only, to `calendar.google.com` / `outlook.office365.com` / `outlook.live.com` / `outlook.office.com`, redirects only within them (≤ 5), 10 MB cap, 30 s timeout, the body must start `BEGIN:VCALENDAR`. `check-localhost-only.sh` exempts `kernel/calendar/` and fails if `reqwest` appears there outside `fetch.rs`.
+- **Read on open, on wake and on Refresh — no timer** (the owner's call). The main window refreshes when it loads; `NSWorkspaceDidWakeNotification` refreshes after sleep (retrying at 5 / 20 / 40 s while the network comes back); the section's Refresh forces it. Refreshes coalesce. What was found lives **in memory only**; `CalendarChanged` tells the window.
+- **The link is kept in `calendar-links.json`** (0600, written via a temp file and rename) in the data folder: not in a database, a backup or a log; on a new Mac it's pasted again. **Not the Keychain**: the app is ad-hoc signed (`signingIdentity "-"`), so every update is a "new" app and macOS would ask for the Keychain password after each one.
+- **What's listed**: events with a Meet, Teams or Zoom link (the same hosts as the notetaker's `Platform::of`); one-offs all upcoming, a repeating series' next 7 days; cancelled events (`STATUS:CANCELLED` or Outlook's "Canceled:" title) and the owner's declined ones left out; all-day events skipped. A feed that shows only free/busy says so. The ICS reader is ours (`ics.rs`: the feed's own VTIMEZONEs, so Outlook's Windows zone names need no table; IANA via `chrono-tz`; repeats via `rrule` with EXDATE and moved occurrences).
+- **Entities per account** (`calendar_account.entity_ids`, migration 0051): one → used by itself; several → a select among them; none → any, the Default preselected. Merging entities rewrites the lists.
+- **A row's action**: Meet/Teams → **Send the notetaker** (from 10 minutes before the start: the notetaker gives up after 10 minutes in a lobby); Zoom → **Record on this Mac** (starts a local recording). Title, entity and its meeting type filled in; `meeting.calendar_event` links the meeting back, so the row turns into **Recording / Recorded · Open**. Nothing is sent automatically.
+
+**Rejected**: the Mac's Calendar app (EventKit; Microsoft 365 missing since EWS); sign-in with Google / Microsoft (app registration, verification, IT approval — the complication the owner ruled out); a 15-minute timer (the owner: open, wake and a button are enough); the Keychain (prompts after each ad-hoc-signed update); copying events into the library (they change at the source).
+
+---
+
 ## D-103 — An entity owns its brand
 _2026-12-27 (0.13.1)_
 

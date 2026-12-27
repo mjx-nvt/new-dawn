@@ -1,6 +1,6 @@
 [package]
 name = "new-dawn"
-version = "0.13.1"
+version = "0.13.2"
 description = "New Dawn — a local-first personal workspace for people who work across several companies."
 authors = ["Tien Nguyen"]
 edition = "2024"
@@ -72,6 +72,13 @@ libc = "0.2"
 base64 = "0.22"
 calamine = "0.35.0"
 axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "json", "query"] }
+# Calendar feeds (D-104): repeating meetings, and the time zones the feeds name.
+rrule = "0.14"
+chrono-tz = "0.10"
+# Already in the build through Tauri: the Mac waking up refreshes the calendars (D-104).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSNotification", "NSOperation", "NSString", "block2"] }
+block2 = "0.6"
 
 # ── Added per phase (see docs/playbook.md). Keep this list honest: add a crate
 #    in the prompt that first needs it, and check its current API on docs.rs. ──

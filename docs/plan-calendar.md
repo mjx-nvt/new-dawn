@@ -2,6 +2,8 @@
 
 _2026-12-23 · for the owner's go · touches D-066 (local sources), D-096 (the notetaker)_
 
+> **Replaced (2026-12-27):** never built. `docs/plan-0.13.2.md` (D-104) reads each calendar by its private link instead of the Mac's Calendar app — Microsoft 365 calendars stopped syncing to the Mac when EWS began switching off.
+
 > **Waits for plan v6 (2026-12-26):** workspaces are being removed (`docs/plan.md`, plan v6). Wherever this plan says an account's meetings "go to a workspace", read **"get a tag"** (the tag brings its brand and default meeting type). Decision numbers move after v6's D-097–D-101.
 
 **The ask (2026-12-23):** connect several email accounts to New Dawn; New Dawn finds the upcoming meetings in them; one click sends the notetaker into a meeting; every upcoming meeting shows which account it comes from.

@@ -84,6 +84,8 @@ export interface StartRecordingInput {
   notetaker?: string | null;
   /** What it is about (D-097). */
   entityId?: string | null;
+  /** The calendar occurrence it's started from (Meetings → Upcoming, D-104). */
+  calendarEvent?: string | null;
 }
 
 /** Brings the notetaker's window forward (a sign-in, a stuck screen). */
@@ -105,6 +107,7 @@ export function useStartRecording() {
           direction: input.direction ?? "vi_en",
           notetaker: input.notetaker ?? null,
           entity_id: input.entityId ?? null,
+          calendar_event: input.calendarEvent ?? null,
         }),
       ),
     // A recording clears the last quick translation and its lines as it starts.
@@ -116,6 +119,7 @@ export function useStartRecording() {
         queryClient.invalidateQueries({ queryKey: MIC_KEY }),
         queryClient.invalidateQueries({ queryKey: ["meetings"] }),
         queryClient.invalidateQueries({ queryKey: LAST_QUICK_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["upcoming-meetings"] }),
       ]),
   });
 }

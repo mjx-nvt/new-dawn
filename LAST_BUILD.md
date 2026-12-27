@@ -1,3 +1,62 @@
+# Last Build — Upcoming meetings from your Google and Outlook calendars · release 0.13.2
+_2026-12-27 · plan `docs/plan-0.13.2.md` (your "Let try", with the refresh changed to open / wake / Refresh); D-104_
+
+## What changed
+- **Settings → Accounts → Calendars** (above Apple Mail). Add a calendar: choose Google or Outlook, then give your email and the calendar's **private link** (Google: Secret address in iCal format; Outlook: the ICS link under Publish a calendar).
+  - **Add** reads the link first. A wrong link is refused in words, and nothing is kept.
+  - Each account row shows "Read {date} · N upcoming with a link", or what went wrong in red.
+  - Each row has **entity chips** to pick which entities its meetings may use. Its other actions are **Replace link…** and **Remove**.
+  - No sign-in and no token. The link is kept only in `calendar-links.json` (owner-only) in the data folder. It is not in a database, a backup or a log.
+- **Meetings → Upcoming meetings** (above the list, always shown):
+  - It lists events with a Meet, Teams or Zoom link. One-off meetings show every upcoming one; a repeating meeting shows only its next 7 days, marked ↻.
+  - Cancelled and declined events, and all-day events, are left out.
+  - Each row shows the time ("in 4 min"), the account, the platform chip, and the entity as a chip, or as a select when the account allows several. With no entities chosen, any entity is allowed and the Default comes first.
+  - **Send the notetaker** (Meet / Teams) is enabled from 10 minutes before the start. **Record on this Mac** (Zoom) starts a local recording. Both fill in the title, the entity and its meeting type. The row then reads **Recording · Open**, later **Recorded · Open**.
+  - Nothing is sent automatically.
+  - With nothing connected, or no meetings coming up, the section shows ghost rows and a line saying why.
+- **When calendars are read:** when the app opens, when the Mac wakes from sleep (retried at 5, 20 and 40 s while the network comes back), and on **Refresh**. There is no timer. What was read is kept in memory only.
+- **For the code:**
+  - `kernel/calendar/{mod,fetch,ics}.rs`: the ICS reader is our own, with the feed's time zones, `rrule` repeats, EXDATE and moved occurrences, and `chrono-tz`;
+  - wake detection via `NSWorkspaceDidWakeNotification`;
+  - migration 0051 (`calendar_account`, `meeting.calendar_event`), reviewed by `migration-safety` before it first ran;
+  - 7 commands and the `CalendarChanged` event;
+  - merging entities rewrites the accounts' entity lists;
+  - CLAUDE.md rule 3 has its third exception (only `fetch.rs` downloads, only from Google's and Outlook's hosts), and the check script enforces it;
+  - D-104; `docs/plan-calendar.md` marked as replaced; version 0.13.2.
+- **From the architecture review:**
+  - The link check now parses the address. `https://calendar.google.com:1@evil.example/…` is refused, the stored link is checked again before every read, and every redirect must be https to an allowed host.
+  - An archived entity in an account's list no longer blocks editing it.
+  - An account removed during a refresh doesn't come back.
+  - Two accounts with the same event no longer share a row key.
+  - Changes to the links file happen one at a time.
+
+## Checked
+- **Automated (2026-12-27), all clean:**
+  - `cargo clippy --all-targets -D warnings`;
+  - `cargo test --lib`: 235 passed. Among them: Google- and Outlook-shaped feeds (a weekly series with a skipped week and a moved occurrence, Windows time zones with DST, declined and cancelled events, links in each field, the 7-day window, all-day events skipped, a busy-only feed), refused hosts and the `@` trick, a feed read from 127.0.0.1, a redirect to another host refused, and the links file being 0600;
+  - `pnpm tsc --noEmit`, the localhost check, `check-paginate`, `check-rows` and `check-footer`.
+- **Your real Outlook link**, read in the dev app: 68 events, 3 "Canceled:" titles left out. The one upcoming meeting with a link is "MOM - Meeting Minutes - SMIFC …", Fri 1 Jan 2027 11:00–12:00, Teams, from a weekly series. The link was then removed from the dev data. It is in no database or log.
+- **The dev app, in dark and light, with a Google-shaped feed on 127.0.0.1:** a one-off in 4 minutes with Send enabled; Zoom "from 21:36" with Record on this Mac; a standup ↻ on Tuesday; the declined event hidden. Settings: add, the error for a wrong provider's link, entity toggles saved, Remove clears the row and the link.
+- **Architecture review** on the diff: its 2 must-fix items and 4 should-fix items are fixed (above).
+
+## Not yet checked — for you after release
+- **Send the notetaker** from a row into a real Meet or Teams meeting (as you said, you'll try it).
+- **A real Google link.** Only a Google-shaped test feed was read. A Google Workspace account may hide the secret address until the admin allows it.
+- **Waking the Mac** (it can't be tested without putting your Mac to sleep). After a wake, the section should update within about a minute.
+- **The entity select with several entities** (the dev data has one entity).
+- **Reduce Transparency** on the two new sections.
+
+## Not built (deferred)
+- The notetaker's live state (joining, waiting to be let in) in the row. The row says Recording / Recorded; the meeting page and the toolbar show the rest.
+- Automatic sending, a reminder, Upcoming on Today or in the menu bar, invitees as attendees, remembering the entity per series.
+- An `EXDATE;VALUE=DATE` on a timed series (a date-only skip). Google and Outlook write timed EXDATEs.
+
+## Manual steps
+- **Reset your published Outlook link first.** It was pasted in our chat, so treat it as shared: Outlook on the web → Settings → Calendar → Shared calendars → Publish a calendar → Reset links (or Unpublish, then Publish again). Then paste the new ICS link in **Settings → Accounts → Calendars**.
+- On first launch of 0.13.2, migration 0051 runs by itself (it only adds a table and a column).
+
+---
+
 # Last Build — An entity owns its brand, and what 0.13.0 left smaller · release 0.13.1
 _2026-12-27 · plan `docs/plan-0.13.1.md` (your "go" to D1–D6), packages P1–P8, one commit each; D-103_
 

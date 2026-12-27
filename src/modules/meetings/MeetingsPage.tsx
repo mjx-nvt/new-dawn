@@ -27,6 +27,7 @@ import styles from "./MeetingsPage.module.css";
 import { SummaryBar, TranscriptionBar } from "./AiProgress";
 import { useSummaryProgress } from "../../kernel/bridge/summary";
 import Snippet from "./Snippet";
+import UpcomingMeetings from "./UpcomingMeetings";
 import StatusChip from "./StatusChip";
 import PageHeader from "../../kernel/shell/PageHeader";
 
@@ -101,6 +102,8 @@ export default function MeetingsPage() {
           </button>
         }
       />
+
+      <UpcomingMeetings />
 
       <div className={styles.filters} role="group" aria-label="Filter and sort">
         <Select label="Status" value={filters.status} onChange={(v) => set({ status: v as StatusFilter })}>

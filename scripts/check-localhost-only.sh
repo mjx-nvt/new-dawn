@@ -13,6 +13,10 @@
 # Second exception (D-096): the companion notetaker opens the owner's Google Meet / Teams link in its
 # own Chrome — kernel/bot/session.rs reads and checks those links; New Dawn itself still talks only to
 # Chrome through a pipe (no port).
+# Third exception (D-104): the owner's private calendar links. kernel/calendar/fetch.rs is the one
+# file that downloads (HTTPS GET, calendar.google.com / outlook.office365.com / outlook.live.com /
+# outlook.office.com only, checked in code); ics.rs and mod.rs only read Meet/Teams/Zoom links in the
+# calendar text and hold test fixtures. reqwest is used in fetch.rs alone (checked below).
 # Not a request: the entity footer editor (D-103) adds https:// to a link the owner types for the
 # printed minutes; New Dawn never opens it (openOnClick off).
 set -euo pipefail
@@ -28,7 +32,13 @@ violations=$(grep -rnE 'https?://' --include='*.rs' --include='*.ts' --include='
   | grep -vE '^src-tauri/src/kernel/ai/models\.rs:[0-9]+:.*https://huggingface\.co/' \
   | grep -vE '^src-tauri/src/kernel/bot/session\.rs:[0-9]+:.*(format!\("https://\{bare\}"\)|Platform::of\()' \
   | grep -vE '^src/modules/entities/FooterEditor\.tsx:[0-9]+:.*`https://\$\{url\}`' \
+  | grep -vE '^src-tauri/src/kernel/calendar/(fetch|ics|mod)\.rs:' \
   || true)
+
+if grep -lE 'reqwest' src-tauri/src/kernel/calendar/*.rs | grep -vqE '/fetch\.rs$'; then
+  echo "❌ Only kernel/calendar/fetch.rs may download a calendar (D-104)."
+  exit 1
+fi
 
 if [[ -n "$violations" ]]; then
   echo "❌ Non-localhost URLs found in app code:"

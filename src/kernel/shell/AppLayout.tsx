@@ -1,6 +1,7 @@
 import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { isMainWindow } from "../bridge/app";
+import { useCalendarSync } from "../bridge/calendar";
 import { useFormats } from "../bridge/formats";
 import { openSettings } from "../bridge/settings";
 import { useUpdateCheckAtLaunch } from "../bridge/updater";
@@ -104,6 +105,8 @@ export default function AppLayout() {
   useTranscriptionSync();
   useRecorderSync();
   useSummarySync();
+  // The calendars are read as the main window loads, and kept current (D-104).
+  useCalendarSync(isMainWindow());
   useModuleShortcuts();
   // The workflows' code steps run in this window (D-069).
   useCodeRunner();

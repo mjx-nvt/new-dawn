@@ -29,6 +29,28 @@
 
 /* A text field in a grouped row's control slot. */
 .rowInput { width: 260px; }
+
+/* Settings → Accounts → Calendars (D-104). */
+.problem { color: var(--status-negative); }
+.entityChoice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.chipOff {
+  background: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--hair);
+  color: var(--ink-2);
+}
+.addCalendar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+}
+.addCalendar input { flex: 1; min-width: 0; }
 .numInput { width: 88px; }
 
 .permission {

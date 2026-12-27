@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useBlockHandle, useBlocklist, useMailRunning, useMailSettings, useSetMailSettings, useUnblockHandle, type MailSettings } from "../../kernel/bridge/mailbox";
+import CalendarsGroup from "./CalendarsGroup";
 import styles from "./Settings.module.css";
 
 /** Settings → Accounts (D-066, Twenty's Accounts): Apple Mail as the connected account — its
@@ -30,6 +31,8 @@ export default function AccountsPanel() {
 
   return (
     <>
+      <CalendarsGroup />
+
       <p className="groupTitle">Apple Mail</p>
       <div className="group">
         <div className="groupRow">
