@@ -631,6 +631,8 @@ mod tests {
         hub::copy_dir(&source, &root).unwrap();
         tauri::async_runtime::block_on(async {
             let registry = Registry::open(&root).await.unwrap();
+            // The copy's registry names the owner's real backup folder: a rehearsal writes nothing there.
+            registry.set_setting("backup_folder", "").await.unwrap();
             let found = status(&root, &registry).await.unwrap();
             eprintln!("STATUS {}", serde_json::to_string(&found.workspaces).unwrap());
             let report = run(&root, &registry, |s| eprintln!("STEP {s}")).await.unwrap();
