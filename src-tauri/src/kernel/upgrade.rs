@@ -137,6 +137,7 @@ pub async fn run(root: &Path, registry: &Registry, progress: impl Fn(&str)) -> R
     }
     let workspaces = registry.list().await?;
     let base = pick_base(root, registry, &workspaces).await?;
+    enough_room(space_needed(root, &workspaces), free_space(root)?)?;
     progress("safety");
     let safety = safety_copy(root, registry, &workspaces).await?;
     let partial = root.join(format!("{LIBRARY_DB}.partial"));
@@ -377,6 +378,41 @@ async fn pick_base(root: &Path, registry: &Registry, workspaces: &[Workspace]) -
     }
 }
 
+/// What the upgrade writes in the data folder: the safety copy and the library, each about the
+/// databases' size, and the copied brand folders — the databases three times (for the room
+/// SQLite needs while copying) and the brand folders twice.
+fn space_needed(root: &Path, workspaces: &[Workspace]) -> u64 {
+    let size = |p: PathBuf| std::fs::metadata(p).map_or(0, |m| m.len());
+    let (mut dbs, mut brands) = (size(root.join("registry.db")), 0);
+    for w in workspaces {
+        let folder = workspace_dir(root, &w.slug);
+        dbs += size(folder.join("workspace.db")) + size(folder.join("workspace.db-wal"));
+        brands += crate::kernel::storage::dir_size(&folder.join("brand"));
+    }
+    dbs * 3 + brands * 2
+}
+
+/// The free space on the data folder's volume.
+fn free_space(root: &Path) -> Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(root.as_os_str().as_bytes())?;
+    // SAFETY: statvfs fills the zeroed struct it is given; the path is NUL-terminated.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut stat) } != 0 {
+        return Err(std::io::Error::last_os_error()).context("reading the free space");
+    }
+    Ok(u64::from(stat.f_bavail) * stat.f_frsize)
+}
+
+/// Nothing starts when the volume is short of room: the owner frees some and tries again.
+fn enough_room(needed: u64, free: u64) -> Result<()> {
+    const MB: u64 = 1_000_000;
+    if free < needed {
+        bail!(AppError::invalid(format!("Not enough free space: the upgrade needs about {} MB; {} MB are free.", needed.div_ceil(MB), free / MB)));
+    }
+    Ok(())
+}
+
 /// The copy first: the registry, each workspace's database and brand folder — in the data folder,
 /// and in the backup folder too when one is set.
 async fn safety_copy(root: &Path, registry: &Registry, workspaces: &[Workspace]) -> Result<PathBuf> {
@@ -589,6 +625,23 @@ mod tests {
             std::fs::remove_dir_all(workspace_dir(&root, "smifc")).unwrap();
             let registry = Registry::open(&root).await.unwrap();
             assert!(!status(&root, &registry).await.unwrap().needed, "a new library is made instead");
+        });
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_room_the_upgrade_needs_and_a_short_volume() {
+        let root = temp_root();
+        tauri::async_runtime::block_on(async {
+            workspace(&root).await;
+            let registry = Registry::open(&root).await.unwrap();
+            let needed = space_needed(&root, &registry.list().await.unwrap());
+            let db = std::fs::metadata(workspace_dir(&root, "smifc").join("workspace.db")).unwrap().len();
+            assert!(needed >= db * 3, "{needed} for a {db}-byte database");
+            let err = enough_room(250_400_000, 120_900_000).unwrap_err();
+            assert_eq!(err.downcast_ref::<AppError>().unwrap().message, "Not enough free space: the upgrade needs about 251 MB; 120 MB are free.");
+            assert!(enough_room(needed, needed).is_ok());
+            assert!(free_space(&root).unwrap() > 0);
         });
         let _ = std::fs::remove_dir_all(root);
     }

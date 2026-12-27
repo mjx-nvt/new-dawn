@@ -305,7 +305,7 @@ pub struct StorageReport {
     pub retention_days: u32,
 }
 
-fn dir_size(path: &Path) -> u64 {
+pub(crate) fn dir_size(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else {
         return 0;
     };
