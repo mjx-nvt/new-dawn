@@ -190,6 +190,9 @@ pub struct LinkedMeeting {
     pub id: String,
     pub title: String,
     pub held_on: String,
+    pub status: crate::modules::meetings::MeetingStatus,
+    /// Minutes sent (D-110); None = not ticked.
+    pub minutes_sent_at: Option<String>,
 }
 
 /// A project's page: the project, what waits for the owner, what was applied, its meetings.
@@ -219,7 +222,7 @@ macro_rules! project_select {
         "SELECT p.id, p.name, p.status, p.phase, p.next_milestone, p.milestone_due, p.risks_json, \
          p.decisions_json, p.notes, \
          (SELECT count(*) FROM project_update u WHERE u.project_id = p.id AND u.status = 'proposed') AS waiting, \
-         (SELECT count(*) FROM project_meeting pm WHERE pm.project_id = p.id) AS meetings, \
+         (SELECT count(*) FROM meeting mt WHERE mt.project_id = p.id) AS meetings, \
          p.created_at, p.updated_at FROM project p"
     };
 }
@@ -280,8 +283,7 @@ pub async fn dossier(pool: &SqlitePool, id: &str) -> Result<ProjectDossier> {
     .fetch_all(pool)
     .await?;
     let meetings = sqlx::query_as(
-        "SELECT m.id, m.title, m.held_on FROM project_meeting pm JOIN meeting m ON m.id = pm.meeting_id \
-         WHERE pm.project_id = ? ORDER BY m.held_on DESC",
+        "SELECT id, title, held_on, status, minutes_sent_at FROM meeting WHERE project_id = ? ORDER BY held_on DESC",
     )
     .bind(id)
     .fetch_all(pool)
@@ -391,10 +393,17 @@ pub async fn update(pool: &SqlitePool, id: &str, patch: ProjectPatch) -> Result<
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<()> {
+    // Its emails go with it (D-110), each through email_item_bd (its waiting proposals go,
+    // decided ones stay unlinked); its meetings stay, without a project.
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM email_item WHERE project_id = ?").bind(id).execute(&mut *tx).await?;
+    // Its meetings may be filed again (by the agent or a series) once it's gone.
+    sqlx::query("UPDATE meeting SET project_id = NULL, project_by = NULL WHERE project_id = ?").bind(id).execute(&mut *tx).await?;
     let done = sqlx::query("DELETE FROM project WHERE id = ?")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     if done.rows_affected() == 0 {
         bail!(AppError::not_found("No such project"));
     }
@@ -819,12 +828,18 @@ pub async fn propose(app: &AppHandle, meeting_id: &str, now: bool) -> Result<u32
     }
 
     let mut stored = 0;
-    for (project_id, update) in parse(&answer.content, &open, &summary, &sides, &people) {
-        sqlx::query("INSERT OR IGNORE INTO project_meeting (project_id, meeting_id) VALUES (?, ?)")
-            .bind(&project_id)
+    let found = parse(&answer.content, &open, &summary, &sides, &people);
+    // A meeting is in one project (D-110): the agent fills it in only when it found exactly one
+    // and nobody chose (the owner's choice, "No project" too, and a calendar series' stand).
+    let named: std::collections::BTreeSet<&str> = found.iter().map(|(p, _)| p.as_str()).collect();
+    if let [project_id] = named.into_iter().collect::<Vec<_>>()[..] {
+        sqlx::query("UPDATE meeting SET project_id = ?, project_by = 'agent' WHERE id = ? AND project_by IS NULL")
+            .bind(project_id)
             .bind(meeting_id)
             .execute(&pool)
             .await?;
+    }
+    for (project_id, update) in found {
         let Some(u) = update else { continue };
         if store(&pool, &project_id, Some(meeting_id), None, &u, &model).await? {
             stored += 1;

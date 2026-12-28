@@ -33,6 +33,7 @@ mod kernel {
     }
     pub mod backup;
     pub mod calendar;
+    pub mod mail;
     pub mod brand {
         pub mod brands;
         pub mod logo;
@@ -65,6 +66,7 @@ mod modules {
     pub mod feedback;
     pub mod inbox;
     pub mod mailbox;
+    pub mod mail_track;
     pub mod api;
     pub mod assistant;
     pub mod workflows;
@@ -386,6 +388,15 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::inbox::forget_email,
             commands::inbox::add_email_task,
             commands::inbox::dismiss_email_task,
+            commands::inbox::project_emails,
+            commands::inbox::open_email,
+            commands::inbox::read_email_with_ai,
+            commands::inbox::file_email,
+            commands::inbox::add_project_emails,
+            commands::inbox::mailbox_status,
+            commands::inbox::set_mailbox,
+            commands::inbox::remove_mailbox,
+            commands::inbox::refresh_mailbox,
             commands::mailbox::list_email_threads,
             commands::mailbox::list_email_messages,
             commands::mailbox::mail_settings,
@@ -585,6 +596,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::meetings::get_transcript,
             commands::meetings::get_waveform,
             commands::meetings::set_meeting_format,
+            commands::meetings::set_minutes_sent,
+            commands::meetings::minutes_to_send,
+            commands::meetings::set_meeting_project,
             commands::meetings::import_audio,
             commands::meetings::transcribe_meeting,
             commands::meetings::cancel_transcription,
@@ -608,6 +622,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             events::FormatsChanged,
             events::SummaryFinished,
             events::CalendarChanged,
+            events::EmailsChanged,
         ])
 }
 
@@ -803,6 +818,8 @@ pub fn run() {
             // wakes — never on a timer (D-104).
             app.manage(kernel::calendar::Calendars::default());
             kernel::calendar::watch_wake(app.handle());
+            // New Dawn's mailbox (D-110): 60 s after launch, then every 15 minutes.
+            kernel::mail::start(app.handle());
             // Catch-up work waits for a recording to end (D-050).
             let watched = app.handle().clone();
             app.state::<kernel::ai::queue::AiQueue>()

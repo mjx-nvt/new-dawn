@@ -375,6 +375,24 @@ export const commands = {
 	addEmailTask: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("add_email_task", { id })),
 	/**  Dismisses an email's proposed task. */
 	dismissEmailTask: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("dismiss_email_task", { id })),
+	/**  A project's emails, oldest first (D-110). */
+	projectEmails: (projectId: string) => typedError<EmailItem_Serialize[], AppError>(__TAURI_INVOKE("project_emails", { projectId })),
+	/**  Opens an email: its text, and it's read. */
+	openEmail: (id: string) => typedError<string, AppError>(__TAURI_INVOKE("open_email", { id })),
+	/**  Read with AI: the Email reading agent on a kept email (D-110). */
+	readEmailWithAi: (id: string) => typedError<EmailItem_Serialize, AppError>(__TAURI_INVOKE("read_email_with_ai", { id })),
+	/**  Files an email's conversation in a project, or takes it out (None) (D-110). */
+	fileEmail: (id: string, projectId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("file_email", { id, projectId })),
+	/**  .eml files added to a project; how many were new (D-110). */
+	addProjectEmails: (projectId: string, paths: string[]) => typedError<number, AppError>(__TAURI_INVOKE("add_project_emails", { projectId, paths })),
+	/**  New Dawn's mailbox: its address, when it was read, what went wrong (D-110). */
+	mailboxStatus: () => typedError<MailboxStatus_Serialize, AppError>(__TAURI_INVOKE("mailbox_status")),
+	/**  Sets New Dawn's mailbox up (signs in once to check). */
+	setMailbox: (address: string, password: string) => typedError<MailboxStatus_Serialize, AppError>(__TAURI_INVOKE("set_mailbox", { address, password })),
+	/**  Forgets New Dawn's mailbox (the emails filed stay). */
+	removeMailbox: () => typedError<MailboxStatus_Serialize, AppError>(__TAURI_INVOKE("remove_mailbox")),
+	/**  Reads New Dawn's mailbox now. */
+	refreshMailbox: () => typedError<MailboxStatus_Serialize, AppError>(__TAURI_INVOKE("refresh_mailbox")),
 	/**  The record's threads from the cache, read from Mail again when `refresh` or when stale. */
 	listEmailThreads: (object: string, id: string, refresh: boolean) => typedError<EmailThreads_Serialize, AppError>(__TAURI_INVOKE("list_email_threads", { object, id, refresh })),
 	listEmailMessages: (threadId: string) => typedError<EmailMessage[], AppError>(__TAURI_INVOKE("list_email_messages", { threadId })),
@@ -695,8 +713,16 @@ export const commands = {
 	getTranscript: (meetingId: string) => typedError<TranscriptSegment_Serialize[], AppError>(__TAURI_INVOKE("get_transcript", { meetingId })),
 	/**  The recording's peaks for the player (cached beside the recording after the first call). */
 	getWaveform: (meetingId: string) => typedError<Waveform, AppError>(__TAURI_INVOKE("get_waveform", { meetingId })),
-	/**  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary. */
 	setMeetingFormat: (meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { meetingId, format, presenter })),
+	/**
+	 *  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary.
+	 *  Minutes sent (D-110): the owner's tick.
+	 */
+	setMinutesSent: (meetingId: string, sent: boolean) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_minutes_sent", { meetingId, sent })),
+	/**  Today's Minutes to send: summarised in the last 30 days, not ticked (D-110). */
+	minutesToSend: () => typedError<Meeting_Serialize[], AppError>(__TAURI_INVOKE("minutes_to_send")),
+	/**  The meeting's one project, or none (D-110). */
+	setMeetingProject: (meetingId: string, projectId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_project", { meetingId, projectId })),
 	/**  Copies the audio into the library, creates the meeting and starts transcription. */
 	importAudio: (path: string, title: string, language: Language, meetingTypeId: string | null, presentation: boolean, presenter: string | null, entityId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("import_audio", { path, title, language, meetingTypeId, presentation, presenter, entityId })),
 	/**  Re-runs transcription (after a failure or cancel, or to retry with another model). */
@@ -707,6 +733,7 @@ export const commands = {
 /** Events */
 export const events = {
 	calendarChanged: makeEvent<CalendarChanged, CalendarChanged>("calendar-changed"),
+	emailsChanged: makeEvent<EmailsChanged, EmailsChanged>("emails-changed"),
 	formatsChanged: makeEvent<FormatsChanged_Serialize, FormatsChanged_Deserialize>("formats-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	modelDownloadFinished: makeEvent<ModelDownloadFinished_Serialize, ModelDownloadFinished_Deserialize>("model-download-finished"),
@@ -1799,6 +1826,21 @@ export type EmailItem_Deserialize = {
 	commitments: number,
 	created_at: string,
 	/**
+	 *  Its project (D-110) and that project's name; its conversation is the emails sharing
+	 *  `thread_key`.
+	 */
+	project_id?: string | null,
+	project_name?: string | null,
+	thread_key: string,
+	recipients: string,
+	/**  The owner, when they forwarded it by hand (sender and date are then the original's). */
+	forwarded_by: string,
+	/**  Why it waits in the Inbox although it was meant for a project. */
+	note: string,
+	/**  When the owner opened it (None = unread) and when the agent read it (None = not yet). */
+	read_at?: string | null,
+	agent_at?: string | null,
+	/**
 	 *  The owner's tasks it proposed, still waiting or added (dismissed ones, and added ones
 	 *  deleted since, aren't shown).
 	 */
@@ -1817,6 +1859,21 @@ export type EmailItem_Serialize = {
 	commitments: number,
 	created_at: string,
 	/**
+	 *  Its project (D-110) and that project's name; its conversation is the emails sharing
+	 *  `thread_key`.
+	 */
+	project_id: string | null,
+	project_name: string | null,
+	thread_key: string,
+	recipients: string,
+	/**  The owner, when they forwarded it by hand (sender and date are then the original's). */
+	forwarded_by: string,
+	/**  Why it waits in the Inbox although it was meant for a project. */
+	note: string,
+	/**  When the owner opened it (None = unread) and when the agent read it (None = not yet). */
+	read_at: string | null,
+	agent_at: string | null,
+	/**
 	 *  The owner's tasks it proposed, still waiting or added (dismissed ones, and added ones
 	 *  deleted since, aren't shown).
 	 */
@@ -1834,7 +1891,9 @@ export type EmailMessage = {
 	snippet: string,
 };
 
-export type EmailSource = "mail" | "eml";
+export type EmailSource = "mail" | "eml" | 
+/**  New Dawn's own mailbox (D-110). */
+"mailbox";
 
 /**  A task the agent proposed from an email: the owner adds it to Tasks or dismisses it (D-054). */
 export type EmailTask = EmailTask_Serialize | EmailTask_Deserialize;
@@ -1908,6 +1967,12 @@ export type EmailThreads_Serialize = {
 	/**  A word for the owner when Mail couldn't be asked. */
 	note: string,
 };
+
+/**
+ *  New Dawn's mailbox was read, or set up or removed (D-110): Inbox → Emails, the projects' Emails
+ *  tabs and the counts refresh.
+ */
+export type EmailsChanged = Record<string, never>;
 
 export type EndingCycle = {
 	id: string,
@@ -2722,10 +2787,24 @@ export type LibraryStorage = {
 	database_bytes: number | null,
 };
 
-export type LinkedMeeting = {
+export type LinkedMeeting = LinkedMeeting_Serialize | LinkedMeeting_Deserialize;
+
+export type LinkedMeeting_Deserialize = {
 	id: string,
 	title: string,
 	held_on: string,
+	status: MeetingStatus,
+	/**  Minutes sent (D-110); None = not ticked. */
+	minutes_sent_at?: string | null,
+};
+
+export type LinkedMeeting_Serialize = {
+	id: string,
+	title: string,
+	held_on: string,
+	status: MeetingStatus,
+	/**  Minutes sent (D-110); None = not ticked. */
+	minutes_sent_at: string | null,
 };
 
 /**  Which way a live session translates (0.7.5). */
@@ -2819,6 +2898,29 @@ export type MailSettings = {
 
 /**  How Mail answered. */
 export type MailState = "ok" | "not_running" | "no_permission" | "failed";
+
+/**  The Mailbox pane and Inbox → Emails: the address, when it was read, what went wrong. */
+export type MailboxStatus = MailboxStatus_Serialize | MailboxStatus_Deserialize;
+
+/**  The Mailbox pane and Inbox → Emails: the address, when it was read, what went wrong. */
+export type MailboxStatus_Deserialize = {
+	/**  None until the owner sets the mailbox up. */
+	address?: string | null,
+	checked_at?: string | null,
+	problem?: string | null,
+	/**  Emails filed since New Dawn's mailbox was set up (or last changed). */
+	filed: number,
+};
+
+/**  The Mailbox pane and Inbox → Emails: the address, when it was read, what went wrong. */
+export type MailboxStatus_Serialize = {
+	/**  None until the owner sets the mailbox up. */
+	address: string | null,
+	checked_at: string | null,
+	problem: string | null,
+	/**  Emails filed since New Dawn's mailbox was set up (or last changed). */
+	filed: number,
+};
 
 /**  A workflow the owner runs by hand, and from where. */
 export type ManualWorkflow = {
@@ -3041,6 +3143,11 @@ export type Meeting_Deserialize = {
 	entity_id?: string | null,
 	/**  Its summary waits for the voices to be named until then (D-109); None = not waiting. */
 	names_wait_until?: string | null,
+	/**  When the owner ticked Minutes sent (D-110); None = not yet. */
+	minutes_sent_at?: string | null,
+	/**  Its one project (D-110), and who put it there: you | series | agent (None = never set). */
+	project_id?: string | null,
+	project_by?: string | null,
 };
 
 export type Meeting_Serialize = {
@@ -3070,6 +3177,11 @@ export type Meeting_Serialize = {
 	entity_id: string | null,
 	/**  Its summary waits for the voices to be named until then (D-109); None = not waiting. */
 	names_wait_until: string | null,
+	/**  When the owner ticked Minutes sent (D-110); None = not yet. */
+	minutes_sent_at: string | null,
+	/**  Its one project (D-110), and who put it there: you | series | agent (None = never set). */
+	project_id: string | null,
+	project_by: string | null,
 };
 
 /**  A native menu item that the UI has to act on. */
@@ -4809,7 +4921,7 @@ export type ProjectDossier_Deserialize = {
 	project: Project_Deserialize,
 	waiting: ProjectUpdate_Deserialize[],
 	history: ProjectUpdate_Deserialize[],
-	meetings: LinkedMeeting[],
+	meetings: LinkedMeeting_Deserialize[],
 };
 
 /**  A project's page: the project, what waits for the owner, what was applied, its meetings. */
@@ -4817,7 +4929,7 @@ export type ProjectDossier_Serialize = {
 	project: Project_Serialize,
 	waiting: ProjectUpdate_Serialize[],
 	history: ProjectUpdate_Serialize[],
-	meetings: LinkedMeeting[],
+	meetings: LinkedMeeting_Serialize[],
 };
 
 /**  The owner's edits; a field left out stays as it is ("" clears a date). */
@@ -6128,6 +6240,8 @@ export type UpcomingMeeting_Deserialize = {
 	repeats: boolean,
 	/**  The meeting recorded from it, if any. */
 	meeting_id?: string | null,
+	/**  The project its series' meetings are in (D-110): the newest recorded occurrence's. */
+	project_id?: string | null,
 };
 
 /**  A meeting coming up (with a link, or in person), for the Meetings and Today pages. */
@@ -6145,6 +6259,8 @@ export type UpcomingMeeting_Serialize = {
 	repeats: boolean,
 	/**  The meeting recorded from it, if any. */
 	meeting_id: string | null,
+	/**  The project its series' meetings are in (D-110): the newest recorded occurrence's. */
+	project_id: string | null,
 };
 
 /**  What a proposed update changes. */

@@ -146,6 +146,11 @@ pub struct FormatsChanged {
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct CalendarChanged {}
 
+/// New Dawn's mailbox was read, or set up or removed (D-110): Inbox → Emails, the projects' Emails
+/// tabs and the counts refresh.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct EmailsChanged {}
+
 /// The upgrade to one library reached a step: safety, library, entities, people, checks, done (D-100).
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct UpgradeProgress {

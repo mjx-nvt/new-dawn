@@ -612,6 +612,9 @@ mod tests {
             reference: false,
             entity_id: None,
             names_wait_until: None,
+            minutes_sent_at: None,
+            project_id: None,
+            project_by: None,
         }
     }
 

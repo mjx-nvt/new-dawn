@@ -15,6 +15,11 @@ pub struct Email {
     pub message_id: String,
     /// The plain text (the text/plain part, else the HTML part as lines).
     pub body: String,
+    /// Who it was sent to (To and Cc, as the mail says).
+    pub to: String,
+    /// The mailbox it was delivered to (Delivered-To, else X-Original-To): a project's own
+    /// address in New Dawn's mailbox (D-110).
+    pub delivered_to: String,
 }
 
 /// Header values longer than this are cut (a real one is a line or two).
@@ -36,6 +41,13 @@ pub fn parse(raw: &[u8]) -> Email {
             .trim_end_matches('>')
             .to_owned(),
         body: tidy(&part_text(&headers, body, 0)),
+        to: short([get("to"), get("cc")].iter().filter(|v| !v.trim().is_empty()).map(|v| decode_words(v)).collect::<Vec<_>>().join(", ")),
+        delivered_to: [get("delivered-to"), get("x-original-to"), get("x-forwarded-to")]
+            .into_iter()
+            .find(|v| !v.trim().is_empty())
+            .unwrap_or("")
+            .trim()
+            .to_owned(),
     }
 }
 

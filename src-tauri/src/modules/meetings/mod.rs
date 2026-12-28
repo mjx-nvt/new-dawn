@@ -80,6 +80,11 @@ pub struct Meeting {
     pub entity_id: Option<String>,
     /// Its summary waits for the voices to be named until then (D-109); None = not waiting.
     pub names_wait_until: Option<String>,
+    /// When the owner ticked Minutes sent (D-110); None = not yet.
+    pub minutes_sent_at: Option<String>,
+    /// Its one project (D-110), and who put it there: you | series | agent (None = never set).
+    pub project_id: Option<String>,
+    pub project_by: Option<String>,
 }
 
 /// Who spoke a live line (0.7.5): `you` = this Mac's microphone in a call, `them` = the call's
@@ -389,6 +394,49 @@ pub async fn set_format(
         .bind(id)
         .execute(pool)
         .await?;
+    get(pool, id).await
+}
+
+/// Minutes sent (D-110): the owner's tick, set or cleared.
+pub async fn set_minutes_sent(pool: &SqlitePool, id: &str, sent: bool) -> Result<Meeting> {
+    sqlx::query(
+        "UPDATE meeting SET minutes_sent_at = CASE WHEN ? THEN coalesce(minutes_sent_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+    )
+    .bind(sent)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    get(pool, id).await
+}
+
+/// The summarised meetings of the last 30 days whose minutes the owner hasn't ticked as sent,
+/// oldest first: Today's Minutes to send and the sidebar's count (D-110).
+pub async fn minutes_to_send(pool: &SqlitePool) -> Result<Vec<Meeting>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM meeting WHERE status = 'summarised' AND minutes_sent_at IS NULL \
+         AND substr(held_on, 1, 10) >= date('now', '-30 days') ORDER BY held_on",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// The meeting's one project, chosen by the owner (None = no project); the Projects agent and a
+/// calendar series never change it after this (D-110).
+pub async fn set_project(pool: &SqlitePool, id: &str, project_id: Option<&str>) -> Result<Meeting> {
+    if let Some(project) = project_id {
+        let found: Option<(String,)> = sqlx::query_as("SELECT id FROM project WHERE id = ?").bind(project).fetch_optional(pool).await?;
+        if found.is_none() {
+            bail!(AppError::not_found("No such project"));
+        }
+    }
+    sqlx::query(
+        "UPDATE meeting SET project_id = ?, project_by = 'you', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+    )
+    .bind(project_id)
+    .bind(id)
+    .execute(pool)
+    .await?;
     get(pool, id).await
 }
 

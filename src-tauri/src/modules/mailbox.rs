@@ -446,6 +446,19 @@ async fn read_mail(handles: &[String], visibility: &str) -> Result<(MailState, A
 /// a message without a subject is a thread of its own. A late cc from a new domain starts a
 /// new thread — the price of threads without Mail's own thread ids.
 fn thread_key(subject: &str, message_id: &str, participants: &[String], owner_domains: &[String]) -> String {
+    let subject = bare_subject(subject);
+    if subject.is_empty() {
+        return format!("msg:{message_id}");
+    }
+    let mut domains: Vec<&str> = participants.iter().filter_map(|h| h.split('@').nth(1)).filter(|d| !owner_domains.iter().any(|o| o == d)).collect();
+    domains.sort_unstable();
+    domains.dedup();
+    format!("{subject}|{}", domains.join(","))
+}
+
+/// A subject without Re:, Fwd: and their kin, lower case, its spaces single: what the messages of
+/// one conversation share ("" when there's no subject).
+pub fn bare_subject(subject: &str) -> String {
     let mut s = subject.trim().to_lowercase();
     loop {
         let before = s.len();
@@ -458,14 +471,7 @@ fn thread_key(subject: &str, message_id: &str, participants: &[String], owner_do
             break;
         }
     }
-    let subject: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if subject.is_empty() {
-        return format!("msg:{message_id}");
-    }
-    let mut domains: Vec<&str> = participants.iter().filter_map(|h| h.split('@').nth(1)).filter(|d| !owner_domains.iter().any(|o| o == d)).collect();
-    domains.sort_unstable();
-    domains.dedup();
-    format!("{subject}|{}", domains.join(","))
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Keeps what Mail answered in one transaction: threads by key, messages by their Message-ID,

@@ -83,6 +83,8 @@ pub struct UpcomingMeeting {
     pub repeats: bool,
     /// The meeting recorded from it, if any.
     pub meeting_id: Option<String>,
+    /// The project its series' meetings are in (D-110): the newest recorded occurrence's.
+    pub project_id: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -249,6 +251,12 @@ pub fn watch_wake(app: &AppHandle) {
     let app = app.clone();
     let block = block2::RcBlock::new(move |_: std::ptr::NonNull<objc2_foundation::NSNotification>| {
         let app = app.clone();
+        // New Dawn's mailbox too (D-110), once the network is back.
+        let mail = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+            crate::kernel::mail::soon(&mail);
+        });
         tauri::async_runtime::spawn(async move { refresh_after_wake(&app).await });
     });
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
@@ -371,6 +379,7 @@ pub async fn upcoming(pool: &SqlitePool, calendars: &Calendars) -> Result<Vec<Up
                     platform: o.platform.to_owned(),
                     repeats: o.repeats,
                     meeting_id: None,
+                    project_id: None,
                 })
             })
             .collect()
@@ -385,16 +394,45 @@ pub async fn upcoming(pool: &SqlitePool, calendars: &Calendars) -> Result<Vec<Up
         .fetch_all(pool)
         .await?;
         let recorded: HashMap<String, String> = recorded.into_iter().collect();
+        // A series' project: the newest of its recorded meetings that is in one (oldest first,
+        // so the newest wins).
+        let filed: Vec<(String, String)> = sqlx::query_as(
+            "SELECT calendar_event, project_id FROM meeting WHERE calendar_event IS NOT NULL AND project_id IS NOT NULL ORDER BY held_on",
+        )
+        .fetch_all(pool)
+        .await?;
+        let mut series: HashMap<&str, String> = HashMap::new();
+        for (key, project) in &filed {
+            series.insert(uid_of(key), project.clone());
+        }
         for u in &mut list {
             u.meeting_id = recorded.get(&u.key).cloned();
+            u.project_id = series.get(uid_of(&u.key)).cloned();
         }
     }
     Ok(list)
 }
 
-/// A meeting started from an Upcoming row remembers its occurrence.
+/// The event's uid in an occurrence's key ("<uid>@<start>"; a uid may hold an @ itself).
+fn uid_of(key: &str) -> &str {
+    key.rsplit_once('@').map_or(key, |(uid, _)| uid)
+}
+
+/// A meeting started from an Upcoming row remembers its occurrence, and joins the project its
+/// series' earlier meetings are in, unless the owner chose one (D-110).
 pub async fn link_meeting(pool: &SqlitePool, meeting_id: &str, key: &str) -> Result<()> {
     sqlx::query("UPDATE meeting SET calendar_event = ? WHERE id = ?").bind(key).bind(meeting_id).execute(pool).await?;
+    let series = format!("{}@", uid_of(key));
+    sqlx::query(
+        "UPDATE meeting SET project_id = (SELECT m.project_id FROM meeting m WHERE m.id <> ?1 AND m.project_id IS NOT NULL \
+         AND substr(m.calendar_event, 1, length(?2)) = ?2 ORDER BY m.held_on DESC LIMIT 1), project_by = 'series' \
+         WHERE id = ?1 AND project_by IS NULL AND EXISTS (SELECT 1 FROM meeting m WHERE m.id <> ?1 AND m.project_id IS NOT NULL \
+         AND substr(m.calendar_event, 1, length(?2)) = ?2)",
+    )
+    .bind(meeting_id)
+    .bind(&series)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

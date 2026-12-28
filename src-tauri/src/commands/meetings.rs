@@ -156,6 +156,27 @@ pub async fn set_meeting_notes(
 }
 
 /// A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary.
+/// Minutes sent (D-110): the owner's tick.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_minutes_sent(hub: State<'_, Hub>, meeting_id: String, sent: bool) -> Result<Meeting, AppError> {
+    Ok(meetings::set_minutes_sent(&hub.pool()?, &meeting_id, sent).await?)
+}
+
+/// Today's Minutes to send: summarised in the last 30 days, not ticked (D-110).
+#[tauri::command]
+#[specta::specta]
+pub async fn minutes_to_send(hub: State<'_, Hub>) -> Result<Vec<Meeting>, AppError> {
+    Ok(meetings::minutes_to_send(&hub.pool()?).await?)
+}
+
+/// The meeting's one project, or none (D-110).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_meeting_project(hub: State<'_, Hub>, meeting_id: String, project_id: Option<String>) -> Result<Meeting, AppError> {
+    Ok(meetings::set_project(&hub.pool()?, &meeting_id, project_id.as_deref().filter(|p| !p.is_empty())).await?)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_meeting_format(
