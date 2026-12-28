@@ -423,16 +423,23 @@ fn uid_of(key: &str) -> &str {
 pub async fn link_meeting(pool: &SqlitePool, meeting_id: &str, key: &str) -> Result<()> {
     sqlx::query("UPDATE meeting SET calendar_event = ? WHERE id = ?").bind(key).bind(meeting_id).execute(pool).await?;
     let series = format!("{}@", uid_of(key));
-    sqlx::query(
-        "UPDATE meeting SET project_id = (SELECT m.project_id FROM meeting m WHERE m.id <> ?1 AND m.project_id IS NOT NULL \
-         AND substr(m.calendar_event, 1, length(?2)) = ?2 ORDER BY m.held_on DESC LIMIT 1), project_by = 'series' \
-         WHERE id = ?1 AND project_by IS NULL AND EXISTS (SELECT 1 FROM meeting m WHERE m.id <> ?1 AND m.project_id IS NOT NULL \
-         AND substr(m.calendar_event, 1, length(?2)) = ?2)",
+    // The project of the series' latest meeting in one — unless that project is done or archived.
+    let found: Option<(String, bool)> = sqlx::query_as(
+        "SELECT m.project_id, (p.status <> 'done' AND pm.archived_at IS NULL) FROM meeting m \
+         JOIN project p ON p.id = m.project_id LEFT JOIN pm_project pm ON pm.project_id = p.id \
+         WHERE m.id <> ?1 AND substr(m.calendar_event, 1, length(?2)) = ?2 ORDER BY m.held_on DESC LIMIT 1",
     )
     .bind(meeting_id)
     .bind(&series)
-    .execute(pool)
+    .fetch_optional(pool)
     .await?;
+    if let Some((project, true)) = found {
+        sqlx::query("UPDATE meeting SET project_id = ?, project_by = 'series' WHERE id = ? AND project_by IS NULL")
+            .bind(project)
+            .bind(meeting_id)
+            .execute(pool)
+            .await?;
+    }
     Ok(())
 }
 
@@ -463,7 +470,7 @@ mod tests {
         hub.open_library().await.unwrap();
         let pool = hub.pool().unwrap();
         sqlx::query("INSERT INTO project (id, name, status) VALUES ('p1', 'Site', 'active')").execute(&pool).await.unwrap();
-        for (id, day) in [("m1", "2026-12-01"), ("m2", "2026-12-08"), ("m3", "2026-12-15"), ("m4", "2026-12-15")] {
+        for (id, day) in [("m1", "2026-12-01"), ("m2", "2026-12-08"), ("m3", "2026-12-15"), ("m4", "2026-12-15"), ("m5", "2026-12-22")] {
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES (?, 'Weekly', ?)").bind(id).bind(day).execute(&pool).await.unwrap();
         }
         let project = |id: &'static str| {
@@ -484,6 +491,10 @@ mod tests {
         sqlx::query("UPDATE meeting SET project_by = 'you' WHERE id = 'm4'").execute(&pool).await.unwrap();
         link_meeting(&pool, "m4", "weekly@x.com@2026-12-15T09:00").await.unwrap();
         assert_eq!(project("m4").await, (None, Some("you".into())));
+        // A done project takes no more meetings.
+        sqlx::query("UPDATE project SET status = 'done' WHERE id = 'p1'").execute(&pool).await.unwrap();
+        link_meeting(&pool, "m5", "weekly@x.com@2026-12-22T09:00").await.unwrap();
+        assert_eq!(project("m5").await, (None, None));
         drop(pool);
         drop(hub);
         let _ = std::fs::remove_dir_all(&root);

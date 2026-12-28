@@ -6,6 +6,13 @@ _2026-12-29 · draft v2. Your answers:_
 - _A meeting is in one project; a project holds many meetings._
 - _The tick starts unticked, and Today looks back 30 days._
 
+> **As built (0.13.9, D-110)** — where the build differs from this draft:
+> - There is no `email_thread` table. A conversation is the emails sharing `email_item.thread_key` (the bare subject), and filing one email files its conversation in one UPDATE.
+> - The mailbox lives in **Settings → Accounts** (after Calendars), not in a Mailbox pane of its own.
+> - The meeting's project is `meeting.project_id` + `project_by` ('you' | 'series' | 'agent'). `project_meeting` was copied in once and is no longer written.
+> - No Project field in Import audio or the start sheet: the meeting page's select, the series rule and the agent fill it.
+> - Not tested with a real Gmail account before release (the owner tests it).
+
 _One release (0.13.9): the four parts are built in one run as checkpoint commits, then released together._
 
 **The ask (2026-12-28):**

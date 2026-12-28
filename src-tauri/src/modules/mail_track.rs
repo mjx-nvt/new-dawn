@@ -62,7 +62,7 @@ fn plus_tag(mailbox: &str, addresses: &str) -> Option<String> {
 async fn route(pool: &SqlitePool, mailbox: &str, email: &Email) -> Result<Route> {
     let closed = |id: &str, name: &str| Route { project_id: None, note: format!("For {id} ({name}), which is done or archived — remove its forwarding rule") };
     if let Some(tag) = plus_tag(mailbox, &format!("{}, {}", email.delivered_to, email.to)) {
-        let found: Option<(String,)> = sqlx::query_as("SELECT project_id FROM pm_project WHERE identifier = ?").bind(&tag).fetch_optional(pool).await?;
+        let found: Option<(String,)> = sqlx::query_as("SELECT project_id FROM pm_project WHERE upper(identifier) = ?").bind(&tag).fetch_optional(pool).await?;
         return Ok(match found {
             Some((project,)) => match project_state(pool, &project).await? {
                 Some((_, _, true)) => Route { project_id: Some(project), note: String::new() },
@@ -85,7 +85,8 @@ async fn route(pool: &SqlitePool, mailbox: &str, email: &Email) -> Result<Route>
     Ok(match found {
         Some((project,)) => match project_state(pool, &project).await? {
             Some((_, _, true)) => Route { project_id: Some(project), note: String::new() },
-            Some((name, identifier, false)) => closed(&identifier, &name),
+            // A reply to a conversation of a closed project: no forwarding rule to blame.
+            Some((name, _, false)) => Route { project_id: None, note: format!("A reply in a conversation of {name}, which is done or archived") },
             None => Route::default(),
         },
         None => Route::default(),
@@ -141,19 +142,22 @@ pub async fn file_conversation(pool: &SqlitePool, email_id: &str, project_id: Op
             anyhow::bail!(AppError::not_found("No such project"));
         }
     }
-    let row: Option<(String,)> = sqlx::query_as("SELECT subject FROM email_item WHERE id = ?").bind(email_id).fetch_optional(pool).await?;
-    let (subject,) = row.ok_or_else(|| AppError::not_found("That email is gone"))?;
-    let key = bare_subject(&subject);
     let mut tx = pool.begin().await?;
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT subject, project_id FROM email_item WHERE id = ?").bind(email_id).fetch_optional(&mut *tx).await?;
+    let (subject, was) = row.ok_or_else(|| AppError::not_found("That email is gone"))?;
+    let key = bare_subject(&subject);
     sqlx::query("UPDATE email_item SET thread_key = ? WHERE id = ?").bind(&key).bind(email_id).execute(&mut *tx).await?;
-    // The conversation, or the email alone when it has no subject.
+    // The conversation — its emails in the Inbox or where this one was, never another project's
+    // emails that happen to share the subject — or the email alone when it has no subject.
     sqlx::query(
         "UPDATE email_item SET project_id = ?1, note = '', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
-         WHERE (?2 <> '' AND thread_key = ?2) OR id = ?3",
+         WHERE (?2 <> '' AND thread_key = ?2 AND (project_id IS NULL OR project_id IS ?4)) OR id = ?3",
     )
     .bind(project_id)
     .bind(&key)
     .bind(email_id)
+    .bind(&was)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -265,7 +269,7 @@ mod tests {
         let hub = Hub::open(root.clone()).await.unwrap();
         hub.open_library().await.unwrap();
         let pool = hub.pool().unwrap();
-        for (id, name, identifier, status, archived) in [("p1", "Site", "SITE", "active", None), ("p2", "Old", "OLD", "active", Some("2026-12-01T00:00:00Z"))] {
+        for (id, name, identifier, status, archived) in [("p1", "Site", "SITE", "active", None), ("p2", "Old", "OLD", "active", Some("2026-12-01T00:00:00Z")), ("p3", "Other", "OTH", "active", None)] {
             sqlx::query("INSERT INTO project (id, name, status) VALUES (?, ?, ?)").bind(id).bind(name).bind(status).execute(&pool).await.unwrap();
             sqlx::query("INSERT INTO pm_project (project_id, identifier, archived_at) VALUES (?, ?, ?)").bind(id).bind(identifier).bind(archived).execute(&pool).await.unwrap();
         }
@@ -298,10 +302,17 @@ mod tests {
         // Out of the project: the conversation goes back to the Inbox.
         file_conversation(&pool, &m3, None).await.unwrap();
         assert_eq!(project_of("m5").await.0, None);
+        // Another project's emails with the same subject stay where they are.
+        assert!(file(&pool, mailbox, mail("m6", "Weekly report", "box@gmail.com")).await.unwrap());
+        assert!(file(&pool, mailbox, mail("m7", "Weekly report", "box+oth@gmail.com")).await.unwrap());
+        let (m6,): (String,) = sqlx::query_as("SELECT id FROM email_item WHERE message_id = 'm6'").fetch_one(&pool).await.unwrap();
+        file_conversation(&pool, &m6, Some("p1")).await.unwrap();
+        assert_eq!(project_of("m6").await.0.as_deref(), Some("p1"));
+        assert_eq!(project_of("m7").await.0.as_deref(), Some("p3"));
         // A project deleted takes its emails.
         crate::modules::projects::delete(&pool, "p1").await.unwrap();
         let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM email_item").fetch_one(&pool).await.unwrap();
-        assert_eq!(left, 3, "m3, m4 and m5 stay; m1 and m2 went with the project");
+        assert_eq!(left, 4, "m3, m4, m5 and m7 stay; m1, m2 and m6 went with the project");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

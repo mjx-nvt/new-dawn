@@ -55,7 +55,7 @@ export default function ProjectEmails({ projectId, identifier, closed }: { proje
   const conversations = group(emails.data ?? []);
   const error = add.error ?? refresh.error ?? emails.error;
   return (
-    <div ref={zone} className={over ? styles.drop : undefined}>
+    <div ref={zone} className={over ? `section ${styles.drop}` : "section"}>
       <section className="section">
         <h2 className="sectionTitle">Emails</h2>
         <p className="sectionSubtitle">
@@ -113,6 +113,12 @@ export default function ProjectEmails({ projectId, identifier, closed }: { proje
   );
 }
 
+/** When it was sent (its Date header), else when New Dawn kept it. */
+function sentAt(e: EmailItem): string {
+  const d = new Date(e.received_text);
+  return Number.isNaN(d.getTime()) ? e.created_at : d.toISOString();
+}
+
 /** The emails by conversation (an email without a subject alone), the newest reply first. */
 function group(emails: EmailItem[]): { key: string; emails: EmailItem[] }[] {
   const by = new Map<string, EmailItem[]>();
@@ -120,7 +126,7 @@ function group(emails: EmailItem[]): { key: string; emails: EmailItem[] }[] {
     const key = e.thread_key || e.id;
     by.set(key, [...(by.get(key) ?? []), e]);
   }
-  const last = (list: EmailItem[]) => list[list.length - 1].created_at;
+  const last = (list: EmailItem[]) => sentAt(list[list.length - 1]);
   return [...by.entries()].map(([key, list]) => ({ key, emails: list })).sort((a, b) => last(b.emails).localeCompare(last(a.emails)));
 }
 
@@ -153,7 +159,7 @@ function Conversation({ emails, projectId }: { emails: EmailItem[]; projectId: s
         </MenuButton>
       </div>
       <p className="fieldHint">
-        {[people.slice(0, 4).join(", ") + (people.length > 4 ? ` +${people.length - 4}` : ""), `${emails.length} email${emails.length === 1 ? "" : "s"}`, `last ${formatWhen(latest.created_at)}`].join(" · ")}
+        {[people.slice(0, 4).join(", ") + (people.length > 4 ? ` +${people.length - 4}` : ""), `${emails.length} email${emails.length === 1 ? "" : "s"}`, `last ${formatWhen(sentAt(latest))}`].join(" · ")}
       </p>
       {file.error && (
         <p className="formError" role="alert">

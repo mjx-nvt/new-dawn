@@ -26,7 +26,7 @@ export default function EmailCard({ email: e, filing = false }: { email: EmailIt
           <span className={styles.subject}>{e.subject || "No subject"}</span>
         </button>
         <p className="fieldHint">
-          {[e.sender, e.received_text || null, e.forwarded_by ? "forwarded by you" : null, SOURCE[e.source], `kept ${formatWhen(e.created_at)}`].filter(Boolean).join(" · ")}
+          {[e.sender, e.received_text || null, e.forwarded_by ? `forwarded by ${e.forwarded_by}` : null, SOURCE[e.source], `kept ${formatWhen(e.created_at)}`].filter(Boolean).join(" · ")}
         </p>
         {e.note && <p className={styles.note}>{e.note}</p>}
         {open && <EmailText id={e.id} />}
@@ -104,6 +104,7 @@ function FileSelect({ email: e }: { email: EmailItem }) {
     <>
       <select className="input" aria-label={`Project for “${e.subject || "No subject"}”`} value={e.project_id ?? ""} disabled={file.isPending} onChange={(ev) => file.mutate({ id: e.id, projectId: ev.target.value || null })}>
         <option value="">Not in a project</option>
+        {e.project_id && !listed.some((p) => p.id === e.project_id) && <option value={e.project_id}>{e.project_name ?? "An archived project"}</option>}
         {listed.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}

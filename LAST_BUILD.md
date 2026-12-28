@@ -1,3 +1,79 @@
+# Last Build — One Inbox in Projects, New Dawn's own mailbox, a meeting in one project, Minutes sent · release 0.13.9
+_2026-12-29 · your answers: a mailbox of New Dawn's own to forward to, no AI on arrival, a meeting in one project, the tick starts unticked with Today looking back 30 days; D-110 · migration 0054_
+
+## What changed
+- **One Inbox**: the sidebar's Email module is gone. **Projects → Inbox** has two parts:
+  - **Emails** (the default): what New Dawn's mailbox brought, Mail's selected message and .eml files, with All · Not in a project. An unread email has an orange dot. **Read with AI** reads it only when you ask. Each email has a project select to file it, and filing one files its whole conversation.
+  - **Notices**: the old Inbox.
+  - Old Email links (Today, Tasks, proposals, commitments, ⌘K) open the Inbox.
+- **New Dawn's own mailbox** (Settings → Accounts, after Calendars): a Gmail address made for New Dawn alone, with an app password. New Dawn reads it at launch, every 15 minutes, after the Mac wakes and on Refresh. It only reads: it never sends, deletes or marks anything there.
+  - An email to `box+IDENTIFIER@gmail.com` goes to that project (its identifier, e.g. BBDR).
+  - A reply in a conversation already filed follows it.
+  - Anything else waits in the Inbox.
+  - A done or archived project takes nothing; the Inbox says why.
+  - A message you forward by hand keeps its original sender and date.
+- **A project's Emails** (a new rail part):
+  - its forwarding address with Copy;
+  - Add .eml files… or drop them on the list;
+  - its conversations, newest first, each with Move to another project or Remove from project.
+  - Deleting a project deletes its emails in New Dawn; the copies in the mailbox stay.
+- **A meeting is in one project**:
+  - a Project select on the meeting's facts row;
+  - the project's **Meetings** section lists its meetings, with the next one from the calendar, × to take one out and Add a meeting;
+  - the Meetings list has a Project filter and a project chip on each row.
+  - The next meeting of a calendar series joins its series' project by itself. The project agent files a meeting only when it found exactly one project and you never chose one.
+  - Existing links were copied in (the newest per meeting).
+- **Minutes sent**: a tick on the meeting, on each Meetings row (filter "Minutes not sent"), on the project's meetings, and in Today's new **Minutes to send** (summarised in the last 30 days, not ticked). The Meetings sidebar row counts them.
+- Today's Waiting shows new emails.
+
+## Checked
+- `cargo test --lib`: 261 passed (28 ignored). The new tests cover:
+  - the IMAP literal and quoting;
+  - mailbox address checks;
+  - `+identifier` matching;
+  - forwarded blocks (Outlook, Gmail, Apple Mail, Vietnamese);
+  - routing on a real library: by address, by conversation, the Inbox, an archived project's note, filing and unfiling a conversation, and deleting a project;
+  - the calendar series rule (a uid with an @, another series, the owner's choice wins).
+- `cargo clippy --all-targets -D warnings`, `pnpm tsc --noEmit`, check-listing (the unsent filter and the project filter) and the other script checks, the localhost check (new: only `kernel/mail/imap.rs` may connect), no unbounded channels, no `invoke(` outside the bridge.
+- `migration-safety` on 0054: safe, and its suggestions are applied.
+- Dev app on made-up data. 0054 ran on the dev library, and the old project link became the meeting's project.
+  - Minutes to send went from 3 to 2 (a tick by command), then to 1 (a click on Today's tick), and the sidebar count followed.
+  - The meeting's Project select and tick, and the Meetings list's Project filter and chip.
+  - Inbox Emails and Notices, and the project's Emails tab with a made-up .eml added (dated by its own Date header).
+  - The project's Meetings section, and Settings → Accounts' mailbox group.
+  - Screens in light and dark: Today, Meetings, the meeting, the Inbox, the project's Meetings and Emails, Settings → Accounts. Two layout fixes came out of it: Meetings rows had grown (the card's padding came back when the tick was added), and the project's Emails heading sat against the page header.
+- `architect-reviewer`: no CLAUDE.md rule broken. Its two must-fixes are done:
+  - Filing an email moves its conversation's emails only from the Inbox or from where the email was, never another project's emails that share the subject (with a test).
+  - Removing the mailbox keeps the reading position. Connecting the same address again, e.g. with a new app password, no longer brings back forgotten emails or the emails of deleted projects. A new address starts afresh.
+- Its should-fixes are done too:
+  - An email is read up to 4 MB, not 25 MB, so a large attachment can't time out a slow link at every run and hold back later emails.
+  - A hand-forwarded email names who forwarded it, not "you".
+  - Connect and Remove wait for a reading in progress.
+  - Read with AI takes its turn before checking, and gives it back even on a panic.
+- Cheap minors done:
+  - A new UIDVALIDITY resets the last UID with it.
+  - LOGIN failures use fixed words, never the server's.
+  - The `+identifier` lookup ignores case.
+  - The next meeting of a series doesn't join a done or archived project.
+  - The mailbox isn't read while Projects is off.
+  - An archived project stays shown in the selects.
+  - A reply to a closed project's conversation says so.
+- Left as they are: one UID SEARCH per read, so a mailbox of about 35,000 or more messages would need windows; French "TR :" subjects, where `bare_subject` also keys Apple Mail threads, so changing it would re-key existing threads.
+
+## Not checked
+- **A real Gmail account** (you test it). Signing in, reading, forwarding confirmations and a work tenant's forwarding rules have only been tested on made-up messages.
+- Drag and drop of .eml files onto a project, and Read with AI on a mailbox email (it runs the same agent as before).
+
+## Manual steps
+1. Make a new Gmail address for New Dawn alone, then turn on 2-Step Verification (Google Account → Security).
+2. Create an **app password** (Google Account → Security → App passwords).
+3. In New Dawn: Settings → Accounts → New Dawn's mailbox. Enter the address and the app password, then Connect.
+4. In your mail app, make a rule that forwards the conversations you choose to a project's address (shown on its Emails tab, `box+IDENTIFIER@gmail.com`). Forwarding from Gmail first sends a confirmation email to the box; it shows in Projects → Inbox.
+5. **Microsoft 365**: your organisation may block automatic forwarding to outside addresses. If the rule sends nothing, forward by hand to the project's address; New Dawn keeps the original sender and date.
+- Migration 0054 runs on the first launch of 0.13.9. After it, 0.13.8 can't open the library.
+
+---
+
 # Last Build — Who spoke the Meetily way, Today's next meetings, simpler Settings and setup · release 0.13.8
 _2026-12-28 · your answers: in-person meetings listed, the summary waits 24 h for names, an Advanced pane, Today → Settings → Setup → Speakers; D-109 · migration 0053_
 

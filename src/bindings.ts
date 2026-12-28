@@ -713,11 +713,9 @@ export const commands = {
 	getTranscript: (meetingId: string) => typedError<TranscriptSegment_Serialize[], AppError>(__TAURI_INVOKE("get_transcript", { meetingId })),
 	/**  The recording's peaks for the player (cached beside the recording after the first call). */
 	getWaveform: (meetingId: string) => typedError<Waveform, AppError>(__TAURI_INVOKE("get_waveform", { meetingId })),
+	/**  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary. */
 	setMeetingFormat: (meetingId: string, format: MeetingFormat, presenter: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_format", { meetingId, format, presenter })),
-	/**
-	 *  A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary.
-	 *  Minutes sent (D-110): the owner's tick.
-	 */
+	/**  Minutes sent (D-110): the owner's tick. */
 	setMinutesSent: (meetingId: string, sent: boolean) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_minutes_sent", { meetingId, sent })),
 	/**  Today's Minutes to send: summarised in the last 30 days, not ticked (D-110). */
 	minutesToSend: () => typedError<Meeting_Serialize[], AppError>(__TAURI_INVOKE("minutes_to_send")),

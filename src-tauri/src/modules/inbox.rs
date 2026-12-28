@@ -1,8 +1,9 @@
 //! Email reading (D-056): the owner gives New Dawn one email — the one selected in Apple Mail, or an
 //! .eml file — and the Email reading agent proposes the owner's tasks, the projects' updates and
 //! others' commitments, each quoting the email; the owner adds or applies what holds (D-054).
-//! Inbox-free: nothing is fetched, nothing is sent; Mail answers Apple Events on this Mac, like the
-//! minutes' email (`meetings::mail`).
+//! Nothing is sent; Mail answers Apple Events on this Mac, like the minutes' email
+//! (`meetings::mail`). New Dawn's own mailbox (`kernel::mail`, D-110) brings emails in, kept here
+//! unread and read with AI only when the owner asks (`read_kept`).
 
 use std::process::Stdio;
 use std::sync::atomic::AtomicBool;
@@ -460,10 +461,32 @@ async fn read(app: &AppHandle, email: Email, source: EmailSource) -> Result<Emai
 /// The emails being read with AI now: a second click waits for nothing and reads nothing twice.
 static READING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// An email's place in READING, given back however its reading ends (an error, a panic).
+struct Reading(String);
+
+impl Reading {
+    fn take(id: &str) -> Result<Self> {
+        let mut reading = READING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if reading.iter().any(|r| r == id) {
+            bail!(AppError::invalid("This email is being read"));
+        }
+        reading.push(id.to_owned());
+        Ok(Self(id.to_owned()))
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        READING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|r| r != &self.0);
+    }
+}
+
 /// Read with AI (D-110): the agent reads an email kept unread by it — New Dawn's mailbox, a
 /// project's files, one whose reading failed — once.
 pub async fn read_kept(app: &AppHandle, id: &str) -> Result<EmailItem> {
     let pool = app.state::<Hub>().pool()?;
+    // Taken before `agent_at` is looked at: a second click can't see it unset after the first ends.
+    let turn = Reading::take(id)?;
     let row: Option<(String, String, String, String, Option<String>)> =
         sqlx::query_as("SELECT subject, sender, received_text, body, agent_at FROM email_item WHERE id = ?")
             .bind(id)
@@ -476,17 +499,9 @@ pub async fn read_kept(app: &AppHandle, id: &str) -> Result<EmailItem> {
     if body.trim().is_empty() {
         bail!(AppError::invalid("This email has no text to read"));
     }
-    {
-        let mut reading = READING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if reading.iter().any(|r| r == id) {
-            bail!(AppError::invalid("This email is being read"));
-        }
-        reading.push(id.to_owned());
-    }
     let email = Email { subject, sender, date, body, ..Email::default() };
-    let done = agent(app, id, &email).await;
-    READING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|r| r != id);
-    done?;
+    agent(app, id, &email).await?;
+    drop(turn);
     open(&pool, id).await?;
     one(&pool, id).await
 }

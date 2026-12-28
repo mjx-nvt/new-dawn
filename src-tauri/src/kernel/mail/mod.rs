@@ -3,8 +3,9 @@
 //! 15 minutes, when the Mac wakes and on Refresh, filing each email into its project
 //! (`modules::mail_track`). Only `imap.rs` touches the network (CLAUDE.md rule 3). The address and
 //! its app password live in `mail-account.json` beside the library (owner-only, never a database,
-//! backup or log); where the reading stands (UIDVALIDITY, the last UID, when, what went wrong) in
-//! the library's settings.
+//! backup or log); where the reading stands (the address read, its UIDVALIDITY and last UID, when,
+//! what went wrong) in the library's settings. Removing the mailbox keeps where the reading stands,
+//! so connecting the same address again (a new app password) doesn't bring back what was forgotten.
 
 pub mod imap;
 
@@ -113,25 +114,33 @@ pub async fn set(app: &AppHandle, address: &str, password: &str) -> Result<Mailb
     let hub = app.state::<Hub>();
     let pool = hub.pool()?;
     let file = hub.root().join(ACCOUNT_FILE);
-    if account(&hub)?.map(|(a, _)| a) != Some(address.clone()) {
-        for key in ["mailbox.uidvalidity", "mailbox.last_uid", "mailbox.filed", "mailbox.problem", "mailbox.checked_at"] {
-            set_setting(&pool, key, None).await?;
+    {
+        // Not while a reading of the old mailbox still writes where it stands.
+        let _turn = READING.lock().await;
+        if setting(&pool, "mailbox.address").await?.as_deref() != Some(address.as_str()) {
+            for key in ["mailbox.uidvalidity", "mailbox.last_uid", "mailbox.filed", "mailbox.problem", "mailbox.checked_at"] {
+                set_setting(&pool, key, None).await?;
+            }
+            set_setting(&pool, "mailbox.address", Some(&address)).await?;
         }
+        set_setting(&pool, "mailbox.problem", None).await?;
+        owner_file::put(&file, "address", &address)?;
+        owner_file::put(&file, "password", &password)?;
     }
-    owner_file::put(&file, "address", &address)?;
-    owner_file::put(&file, "password", &password)?;
     soon(app);
     status(app).await
 }
 
-/// Forgets the mailbox: the address and password go; the emails already filed stay.
+/// Forgets the mailbox: the address and password go; the emails already filed stay, and so does
+/// where the reading stands (the same address connected again goes on from there).
 pub async fn remove(app: &AppHandle) -> Result<MailboxStatus> {
     let hub = app.state::<Hub>();
     let file = hub.root().join(ACCOUNT_FILE);
+    let pool = hub.pool()?;
+    let _turn = READING.lock().await;
     owner_file::remove(&file, "password")?;
     owner_file::remove(&file, "address")?;
-    let pool = hub.pool()?;
-    for key in ["mailbox.uidvalidity", "mailbox.last_uid", "mailbox.filed", "mailbox.problem", "mailbox.checked_at"] {
+    for key in ["mailbox.problem", "mailbox.checked_at"] {
         set_setting(&pool, key, None).await?;
     }
     let _ = EmailsChanged {}.emit(app);
@@ -157,6 +166,10 @@ pub async fn refresh(app: &AppHandle) -> Result<MailboxStatus> {
         return status(app).await;
     };
     let pool = hub.pool()?;
+    // Its emails are Projects' (the Inbox): with Projects off they'd pile up unseen.
+    if !crate::modules::switches::enabled(&pool).await?.projects {
+        return status(app).await;
+    }
     let read = read_new(&pool, &address, &password).await;
     let when = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     match &read {
@@ -189,8 +202,13 @@ async fn read_new(pool: &SqlitePool, address: &str, password: &str) -> Result<u3
     let kept_validity = setting(pool, "mailbox.uidvalidity").await?.and_then(|v| v.parse::<u32>().ok());
     // A new UIDVALIDITY means the UIDs were renumbered: read from the start (kept emails are
     // recognised by their Message-ID).
-    let mut last = if kept_validity == Some(validity) { setting(pool, "mailbox.last_uid").await?.and_then(|v| v.parse().ok()).unwrap_or(0) } else { 0 };
-    set_setting(pool, "mailbox.uidvalidity", Some(&validity.to_string())).await?;
+    let mut last = if kept_validity == Some(validity) {
+        setting(pool, "mailbox.last_uid").await?.and_then(|v| v.parse().ok()).unwrap_or(0)
+    } else {
+        set_setting(pool, "mailbox.last_uid", Some("0")).await?;
+        set_setting(pool, "mailbox.uidvalidity", Some(&validity.to_string())).await?;
+        0
+    };
     let mut filed = 0;
     for uid in session.uids_after(last).await?.into_iter().take(A_RUN) {
         let raw = session.fetch(uid).await?;

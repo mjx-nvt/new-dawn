@@ -155,7 +155,6 @@ pub async fn set_meeting_notes(
     Ok(review::set_notes(&hub.pool()?, &meeting_id, &notes).await?)
 }
 
-/// A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary.
 /// Minutes sent (D-110): the owner's tick.
 #[tauri::command]
 #[specta::specta]
@@ -177,6 +176,7 @@ pub async fn set_meeting_project(hub: State<'_, Hub>, meeting_id: String, projec
     Ok(meetings::set_project(&hub.pool()?, &meeting_id, project_id.as_deref().filter(|p| !p.is_empty())).await?)
 }
 
+/// A discussion, or a presentation by `presenter` (D-038). Used by the next transcription and summary.
 #[tauri::command]
 #[specta::specta]
 pub async fn set_meeting_format(

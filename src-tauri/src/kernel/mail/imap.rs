@@ -17,8 +17,10 @@ pub const HOST: &str = "imap.gmail.com";
 const PORT: u16 = 993;
 /// Each step's time limit: a server that stops answering doesn't hold the reader.
 const STEP: Duration = Duration::from_secs(30);
-/// An email this big is cut here (BODY.PEEK[]<0.n>): the .eml limit.
-pub const EMAIL_BYTES: usize = 25 * 1024 * 1024;
+/// An email is read up to here (BODY.PEEK[]<0.n>): its text comes before its attachments, and only
+/// 20,000 characters of it are kept, so a 20 MB attachment isn't downloaded — and can't time a slow
+/// link out at every run, holding back the emails after it.
+pub const EMAIL_BYTES: usize = 4 * 1024 * 1024;
 /// A line of the server's answer longer than this is refused (a real one is a few hundred bytes).
 const LINE_BYTES: usize = 256 * 1024;
 
@@ -87,13 +89,14 @@ impl Session {
         }
         let login = format!("LOGIN {} {}", quoted(address.trim())?, quoted(password)?);
         if let Err(err) = session.command(&login).await {
-            let text = err.to_string();
-            if text.contains("AUTHENTICATIONFAILED") || text.contains("Invalid credentials") || text.contains(" NO ") {
-                bail!(Problem {
-                    message: "Gmail refused the address or the app password — check both (an app password, not the account's password)".into(),
-                });
+            // A lost connection says so; any answer to LOGIN gets fixed words, never the server's
+            // own (they could echo what was sent).
+            if err.downcast_ref::<Problem>().is_some() {
+                return Err(err);
             }
-            return Err(err);
+            bail!(Problem {
+                message: "Gmail refused the address or the app password — check both (an app password, not the account's password)".into(),
+            });
         }
         Ok(session)
     }
