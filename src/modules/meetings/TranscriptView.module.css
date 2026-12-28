@@ -6,7 +6,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 64px 1fr;
+  grid-template-columns: 76px 1fr;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-2);
   border-radius: var(--radius-control);
@@ -18,7 +18,7 @@
 .heads,
 .ghostLine {
   display: grid;
-  grid-template-columns: 64px 1fr 1fr;
+  grid-template-columns: 76px 1fr 1fr;
   gap: var(--space-3) var(--space-5);
 }
 /* Baseline: the AI note makes the translation head taller; its label still lines up with the other. */
@@ -174,11 +174,10 @@ button.time:hover { text-decoration: underline; }
 
 /* A voice's own colour before its name (D-109); a guess ("Lan?") reads muted. */
 .dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
   border-radius: 50%;
-  vertical-align: 0.05em;
 }
 .guess { color: var(--ink-3); font-style: italic; }

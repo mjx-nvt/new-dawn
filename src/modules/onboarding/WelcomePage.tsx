@@ -79,11 +79,6 @@ export default function WelcomePage() {
               </button>
             )}
             <span className={styles.spacer} />
-            {step === "voice" && (
-              <button type="button" className="btn btnGhost" onClick={() => go(index + 1)}>
-                Later
-              </button>
-            )}
             {last ? (
               <button type="button" className="btn btnPrimary" autoFocus disabled={finish.isPending} onClick={() => close()}>
                 Open New Dawn

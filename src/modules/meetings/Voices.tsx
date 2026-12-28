@@ -98,7 +98,7 @@ export function SpeakersPanel({
         ) : (
           <span className="chip chipPositive">Everyone named</span>
         )}
-        <span className="fieldHint">Who spoke: {people.map(voiceLabel).filter((l, i, all) => all.indexOf(l) === i).join(", ") || "no one recognised"}</span>
+        {!shown && <span className="fieldHint">Who spoke: {people.map(voiceLabel).filter((l, i, all) => all.indexOf(l) === i).join(", ") || "no one recognised"}</span>}
       </div>
       {shown && (
         <div className={`card ${styles.speakers}`}>

@@ -1264,6 +1264,9 @@ pub async fn new_for_line(app: &AppHandle, meeting_id: &str, seq: u32) -> Result
     list(&pool, meeting_id).await
 }
 
+/// A voice as a merge reads it: id, n, person, owner, print, turns, talk.
+type MergeRow = (String, u32, Option<String>, bool, Vec<u8>, String, u32);
+
 /// Several voices are one person (Meetily's Merge): the others' lines, turns and talk join
 /// `keep`'s and they go, with what this meeting taught about them. A summary that calls one of
 /// them "Speaker n" then says `keep`'s name.
@@ -1274,7 +1277,7 @@ pub async fn merge(app: &AppHandle, meeting_id: &str, keep: &str, others: &[Stri
     }
     let _busy = Busy::take(meeting_id)
         .ok_or_else(|| AppError::invalid("Finding who spoke in this meeting: try again when it's done"))?;
-    let rows: Vec<(String, u32, Option<String>, bool, Vec<u8>, String, u32)> = sqlx::query_as(
+    let rows: Vec<MergeRow> = sqlx::query_as(
         "SELECT id, n, person_id, owner, print, turns_json, talk_ms FROM meeting_speaker WHERE meeting_id = ?",
     )
     .bind(meeting_id)
