@@ -126,7 +126,7 @@ export function useReadiness(): Readiness {
     status: pull.status,
     completedMb: pull.completedMb,
     totalMb: pull.totalMb,
-    openOllama: () => void openOllamaApp().then((opened) => setNotInstalled(!opened)),
+    openOllama: () => void openOllamaApp().then((opened) => setNotInstalled(!opened), () => setNotInstalled(true)),
     download: () => pull.start(),
     error: pull.model === localModel || pull.model === "" ? pull.error : null,
   };

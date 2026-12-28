@@ -91,6 +91,23 @@ _2026-11-02_
 
 ---
 
+## D-109 — Who spoke the Meetily way: names before the summary; Today's next meetings; a shorter Settings and setup
+_2026-12-28 · the owner's answers to the 0.13.8 plan (`docs/plan-0.13.8.md` §6)_
+
+**Context**: naming voices came after the summary, so a named voice needed a second summary run (a second Gemini request on a free key). The voices could only be named one line at a time, two voices of one person couldn't be joined, and a wrong speaker count couldn't be corrected. Meetily PRO's answer: a Speakers panel per meeting, a summary that waits for names, Merge, a participant count, "rename once, it updates everywhere". Meetily keeps no voices across meetings; New Dawn does (D-093), and keeps that.
+
+**Decision — the summary waits for names, 24 h** (the owner's choice): after a transcript or a Live session, if two voices or more spoke and one is unknown or only guessed, `meeting.names_wait_until` (migration 0053) is set to now + 24 h, a notification says so, and the meeting shows "Name the speakers" with **Skip and summarise**. Naming the last voice, Skip, a manual summary or the timer (at launch + 20 s, then every 10 min, no thread of its own) start the summary; `summarise::start` clears the wait, so every way in goes through one place. One voice, or every voice recognised or named by the notetaker: no wait.
+
+**Decision — a Speakers panel above the transcript**: one row per voice with its own muted colour (the chart tokens without orange and red; the owner grey), talk time, ▶ Listen (its longest turn), a name field with People's names, "Sounds like X — Yes / No", It's me, Not a person (kept greyed, with Undo). It opens by itself while a voice has no name. **Merge**: tick two or more, keep one name; their lines, turns and talk join it, what this meeting taught about the others is forgotten. **How many people spoke?** Auto · 2–10 → Find again (FluidAudio's `numSpeakers` through the helper's optional fifth argument; with a count the similar-voice merge is skipped). A line moved by hand is marked (`transcript_segment.speaker_fixed`) and follows its voice through Find again; when its voice is no longer found on its own (fewer people), the line is labelled by its time like the others. A line can also become a **New speaker** (a voice made from that line's print).
+
+**Decision — names replace "Speaker n" without an AI call**: naming an unknown voice, or merging an unnamed one, swaps the whole label (not "Speaker 21" for "Speaker 2") in the summary's JSON, its email and its tasks (owner and source key). Renaming a voice that was already named doesn't rewrite the summary (its old name could be a real word in it).
+
+**Decision — Today's next meetings, meetings in person included**: a calendar event with no meeting link but with someone other than the owner as attendee or organiser is kept as "In person", with Record on this Mac. Today lists the rest of today and tomorrow morning (at most 6) above Due today.
+
+**Decision — Settings and setup show what a person needs**: Settings is General · AI · Accounts · Entities, then Meetings (Meeting types · People & voices · Vocabulary), then Storage & backup · Advanced · About. The built-in speech model, text models, search by meaning, agents and the model check moved to Advanced (folded sections); the old `backup` and `agents` ids still open their pane. Setup is five steps (Welcome · How New Dawn writes · Permissions · Your voice · Ready) with one Get ready that downloads speech and the text model together with one progress line; Today shows "Finish setting up" until the Mac is ready.
+
+**Not chosen**: a voiceprint database separate from People (prints stay per person); waiting for names on every meeting (one voice or all known can't gain from it); naming during a Live session (naming stays after Stop, as in Meetily).
+
 ## D-108 — One call per meeting on Claude and Gemini; Gemini's free tier stops cleanly
 _2026-12-28_
 

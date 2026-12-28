@@ -76,6 +76,7 @@ export function useMergeSpeakers(meetingId: string) {
   return useMutation({
     mutationFn: ({ keep, others }: { keep: string; others: string[] }) => unwrap(commands.mergeMeetingSpeakers(meetingId, keep, others)),
     onSuccess: (data) => refresh(data),
+    onError: () => refresh(),
   });
 }
 

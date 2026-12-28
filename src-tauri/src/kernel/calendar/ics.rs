@@ -156,14 +156,15 @@ fn declined(e: &Component, owner: &str) -> bool {
         })
 }
 
-/// Someone besides the owner is invited or organises it: a meeting, even with no link.
+/// Someone besides the owner is invited, or organises it: a meeting, even with no link. An
+/// organiser counts only when the owner's address is known (else every event of their own would).
 fn in_person(e: &Component, owner: &str) -> bool {
     let other = |p: &Prop| {
         let who = p.value.trim().to_lowercase();
         let who = who.trim_start_matches("mailto:");
         !who.is_empty() && who != owner
     };
-    e.props("ATTENDEE").any(other) || e.props("ORGANIZER").any(other)
+    e.props("ATTENDEE").any(other) || (!owner.is_empty() && e.props("ORGANIZER").any(other))
 }
 
 /// The event's join link, from the fields the providers put it in, in that order.

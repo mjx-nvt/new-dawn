@@ -1,3 +1,57 @@
+# Last Build — Who spoke the Meetily way, Today's next meetings, simpler Settings and setup · release 0.13.8
+_2026-12-28 · your answers: in-person meetings listed, the summary waits 24 h for names, an Advanced pane, Today → Settings → Setup → Speakers; D-109 · migration 0053_
+
+## What changed
+- **Who spoke** (Transcript tab):
+  - A **Speakers** panel above the transcript, one row per voice: its own colour, how long it talked, ▶ Listen, a name field (People's names suggested), "Sounds like Lan — Yes / No", It's me, Not a person (stays greyed, with Undo). It opens by itself while a voice has no name.
+  - **Merge**: tick two voices or more → "One person? Merge N voices as [name]" → Merge.
+  - **How many people spoke?** Auto · 2–10 → Find again. Lines you moved stay on their voice.
+  - A line's speaker can be a **New speaker** (in the line's voice card, "Only this line is said by").
+  - The transcript's labels carry each voice's colour; unnamed voices are no longer orange; a guess reads "Lan?" in grey.
+- **The summary waits for the speakers' names** (up to 24 h) when two voices or more spoke and one isn't known. The meeting shows "Name the speakers" with **Skip and summarise**, and its main button becomes Name speakers; a notification says how many voices to name. Naming the last voice starts the summary.
+- **Naming after the summary updates it**: "Speaker 2" becomes the name in the summary, its email and Tasks, with no AI call. Merging an unnamed voice into a named one does the same.
+- **Today** starts with **Next meetings** (the rest of today and tomorrow morning, from your calendars), and meetings **in person** (an event with other people and no meeting link) are listed everywhere, with Record on this Mac.
+- **Settings**, regrouped:
+  - General · AI · Accounts · Entities;
+  - Meetings: Meeting types · People & voices · Vocabulary;
+  - then Storage & backup · Advanced · About.
+  - **AI** shows where the text jobs run and whether speech and summaries are ready; the speech model is built in and no longer chosen there.
+  - **Advanced** (folded sections, the open one remembered) holds Speech models, Text models on this Mac, Search by meaning, Agents, Try a model on your meetings, the models folder and the bundle identifier.
+  - Old places: Backup → Storage & backup; Agents → Advanced (links that open them still work); the Inbox and work items' attachment limit → Projects' settings; the Glass row is gone.
+- **Setup**, five steps: Welcome · How New Dawn writes · Permissions · Your voice · Ready. One **Get ready** downloads speech recognition and the text model with one progress line ("2.1 of 5.6 GB · about 7 min"). Ready offers Record, Import and Connect your calendar. Today shows **Finish setting up** until the Mac is ready.
+- **Your voice** recordings can be listened to (Settings → General and setup).
+- People & voices: each person's chip reads "Voice known from N meetings".
+
+## Checked
+- `cargo test --lib` 255 passed (28 ignored; new: the whole-label swap "Speaker 2" vs "Speaker 21" in text and JSON, and a name reaching only what was written with its number), `cargo clippy --all-targets -D warnings`, `pnpm tsc --noEmit`, the localhost check, no unbounded channels, no `invoke(` outside the bridge.
+- `migration-safety` on 0053: safe (two added columns with defaults, a partial index).
+- Dev app, on a made-up 3-voice recording (macOS voices, 108 s; no real meeting used):
+  - the gate held the summary (3 voices found, all correct);
+  - Find again with 2, then 3, then Auto;
+  - a line moved by hand stayed on its voice through Find again;
+  - Skip and summarise;
+  - naming "Speaker 3" after the summary replaced it 3 times (summary and email);
+  - Merge in the panel: 2 voices left, lines moved, no "Speaker n" left;
+  - a second import recognised the two named voices and waited for the third; naming it (typed in the panel) started the summary by itself, written with the three names.
+- Screens in light and dark: the meeting with the gate, the Speakers panel, the merge bar, transcript labels, the five setup steps, Today, Settings (AI, People & voices, Advanced).
+- `architect-reviewer`: one must-fix, done — Find again numbers the voices anew, so a name could replace an older summary's "Speaker 2" that meant someone else. A name now reaches only a summary or task written after its voice got its number (`relabel`'s `since`, with a test). Its should-fixes are done too:
+  - a name given while the summary is being written is put in when it finishes (`relabel_all`), and `relabel` never races the job (one transaction);
+  - Merge forgets only named voices' prints and relabels unknown or guessed ones, and doesn't report an error after it has merged;
+  - New speaker takes the line's print from the right channel and refuses your own call lines;
+  - naming, moving a line and New speaker wait while voices are being found (no lost change);
+  - the summary's wait is cleared before its job registers.
+  The cheap minors are done too: duplicate ids in a merge, the hold's check-then-set gap, a failed release not retried every 10 minutes, an organiser alone counting as "in person" only when your address is known, the empty Next meetings text, a rejected Open Ollama. Left as they are: a summary edited after Find again still lets a name through (noted in the code), and a New speaker voice is labelled by time after Find again.
+- Re-checked in the dev app after the fixes, on a second made-up recording (3 other macOS voices, none mistaken for the first three): the gate, Skip and summarise, a name given while the summary was written, naming and merging after it, New speaker.
+
+## Not checked
+- Settings in its own window: it draws blank when the debug app is started directly as a binary (as before this release), so its panes were checked in the main window.
+- Today's Next meetings with real calendar rows (dev has no calendar; the empty state was checked), Reduce Transparency, Get ready's download progress (the dev Mac already has every model), Listen to your recorded voice (dev has no recording).
+
+## Manual steps
+- None. Migration 0053 runs on the first launch of 0.13.8; after it, 0.13.7 can't open the library.
+
+---
+
 # Last Build — Months and currencies no longer cost a summary its sentences · release 0.13.7
 _2026-12-28 · a fix found re-measuring 0.13.6; no new decision_
 

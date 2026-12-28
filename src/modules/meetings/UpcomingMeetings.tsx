@@ -87,7 +87,7 @@ export default function UpcomingMeetings({ soon = false }: { soon?: boolean }) {
             {upcoming.isPending || accounts.isPending ? (
               "Loading…"
             ) : connected.length ? (
-              soon ? "No more meetings today" : "No meetings coming up"
+              soon ? "Nothing more today or tomorrow morning" : "No meetings coming up"
             ) : (
               <>
                 Not yet connected —{" "}

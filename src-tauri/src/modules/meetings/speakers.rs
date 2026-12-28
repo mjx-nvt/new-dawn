@@ -126,6 +126,11 @@ pub fn running(meeting_id: &str) -> bool {
 /// Marks a meeting as being worked on until the guard drops; None when it already is.
 pub struct Busy(String);
 
+/// The meeting's voices for a change by the owner, or why not now.
+fn busy(meeting_id: &str) -> Result<Busy> {
+    Ok(Busy::take(meeting_id).ok_or_else(|| AppError::invalid("Finding who spoke in this meeting: try again when it's done"))?)
+}
+
 impl Busy {
     fn take(meeting_id: &str) -> Option<Self> {
         RUNNING
@@ -1039,8 +1044,9 @@ async fn remember(
     Ok(())
 }
 
-/// A voice as it stands: n, person, owner, print, talk, the person's name, its state.
-type VoiceNow = (u32, Option<String>, bool, Vec<u8>, u32, Option<String>, VoiceState);
+/// A voice as it stands: n, person, owner, print, talk, the person's name, its state, when it got
+/// its number.
+type VoiceNow = (u32, Option<String>, bool, Vec<u8>, u32, Option<String>, VoiceState, String);
 
 /// The owner says who a voice is. Naming (a person, a new person, "Me") or confirming remembers
 /// the voice for the next meetings; "Someone else" and "Ignore" forget what this meeting taught.
@@ -1051,15 +1057,16 @@ pub async fn name(
     who: Who,
 ) -> Result<MeetingSpeakers> {
     let pool = app.state::<Hub>().pool()?;
+    let _busy = busy(meeting_id)?;
     let row: Option<VoiceNow> = sqlx::query_as(
-        "SELECT v.n, v.person_id, v.owner, v.print, v.talk_ms, p.name, v.state FROM meeting_speaker v \
+        "SELECT v.n, v.person_id, v.owner, v.print, v.talk_ms, p.name, v.state, v.created_at FROM meeting_speaker v \
          LEFT JOIN person p ON p.id = v.person_id WHERE v.id = ? AND v.meeting_id = ?",
     )
     .bind(speaker_id)
     .bind(meeting_id)
     .fetch_optional(&pool)
     .await?;
-    let Some((n, was_person, was_owner, print, talk_ms, was_name, was_state)) = row else {
+    let Some((n, was_person, was_owner, print, talk_ms, was_name, was_state, since)) = row else {
         bail!(AppError::not_found("That voice is no longer in this meeting"));
     };
     let owner_name = crate::kernel::profile::owner(&app.state::<Hub>(), Some(meeting_id))
@@ -1169,7 +1176,7 @@ pub async fn name(
     // The summary wrote "Speaker n" for a voice no one knew: it says the name now (D-109).
     if matches!(was_state, VoiceState::Unknown | VoiceState::Proposed) && state == VoiceState::Named {
         let to = label(owner, new_name.clone());
-        if let Err(err) = relabel(&pool, meeting_id, &format!("Speaker {n}"), &to).await {
+        if let Err(err) = relabel(&pool, meeting_id, &format!("Speaker {n}"), &to, &since).await {
             tracing::warn!("couldn't put the new name in the summary of {meeting_id}: {err:#}");
         }
     }
@@ -1189,6 +1196,7 @@ pub async fn set_line(
     seq: u32,
     speaker_id: Option<&str>,
 ) -> Result<()> {
+    let _busy = busy(meeting_id)?;
     if let Some(id) = speaker_id {
         let (ok,): (bool,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM meeting_speaker WHERE id = ? AND meeting_id = ?)",
@@ -1218,20 +1226,21 @@ pub async fn set_line(
 /// A line said by someone the meeting has no voice for yet: a new voice, from this line alone.
 pub async fn new_for_line(app: &AppHandle, meeting_id: &str, seq: u32) -> Result<MeetingSpeakers> {
     let pool = app.state::<Hub>().pool()?;
+    let _busy = busy(meeting_id)?;
     let meeting = super::get(&pool, meeting_id).await?;
     let audio = PathBuf::from(
         meeting.audio_path.clone().ok_or_else(|| AppError::invalid("This meeting has no recording left to listen to"))?,
     );
-    let line: Option<(u32, u32)> =
-        sqlx::query_as("SELECT start_ms, end_ms FROM transcript_segment WHERE meeting_id = ? AND seq = ?")
-            .bind(meeting_id)
-            .bind(seq)
-            .fetch_optional(&pool)
-            .await?;
-    let Some((start, end)) = line else {
+    let lines = super::transcript(&pool, meeting_id).await?;
+    let Some(line) = lines.iter().find(|l| l.seq == seq) else {
         bail!(AppError::not_found("That line is no longer in the transcript"));
     };
-    let from = source(&audio, meeting.format, None);
+    let (start, end) = (line.start_ms, line.end_ms);
+    // The voices of a call are the call's: the microphone's lines are the owner's.
+    let from = source(&audio, meeting.format, Some(&lines));
+    if from.call && line.speaker == Some(Speaker::You) {
+        bail!(AppError::invalid("This line came from your microphone: it's yours"));
+    }
     let print = gateway::print_of(app, &pool, meeting_id, &from.path, vec![(start, end)])
         .await?
         .ok_or_else(|| AppError::invalid("This line is too short to tell a voice by"))?;
@@ -1264,21 +1273,22 @@ pub async fn new_for_line(app: &AppHandle, meeting_id: &str, seq: u32) -> Result
     list(&pool, meeting_id).await
 }
 
-/// A voice as a merge reads it: id, n, person, owner, print, turns, talk.
-type MergeRow = (String, u32, Option<String>, bool, Vec<u8>, String, u32);
+/// A voice as a merge reads it: id, n, person, owner, print, turns, talk, state, when it got its
+/// number.
+type MergeRow = (String, u32, Option<String>, bool, Vec<u8>, String, u32, VoiceState, String);
 
 /// Several voices are one person (Meetily's Merge): the others' lines, turns and talk join
 /// `keep`'s and they go, with what this meeting taught about them. A summary that calls one of
 /// them "Speaker n" then says `keep`'s name.
 pub async fn merge(app: &AppHandle, meeting_id: &str, keep: &str, others: &[String]) -> Result<MeetingSpeakers> {
     let pool = app.state::<Hub>().pool()?;
-    if others.is_empty() || others.iter().any(|o| o == keep) {
+    let others: BTreeSet<&String> = others.iter().collect();
+    if others.is_empty() || others.iter().any(|o| o.as_str() == keep) {
         bail!(AppError::invalid("Choose two voices or more"));
     }
-    let _busy = Busy::take(meeting_id)
-        .ok_or_else(|| AppError::invalid("Finding who spoke in this meeting: try again when it's done"))?;
+    let busy = busy(meeting_id)?;
     let rows: Vec<MergeRow> = sqlx::query_as(
-        "SELECT id, n, person_id, owner, print, turns_json, talk_ms FROM meeting_speaker WHERE meeting_id = ?",
+        "SELECT id, n, person_id, owner, print, turns_json, talk_ms, state, created_at FROM meeting_speaker WHERE meeting_id = ?",
     )
     .bind(meeting_id)
     .fetch_all(&pool)
@@ -1293,10 +1303,14 @@ pub async fn merge(app: &AppHandle, meeting_id: &str, keep: &str, others: &[Stri
         let o = find(other)?;
         turns.extend(turns_of(&o.5));
         talk += o.6;
-        if o.3 || o.2.is_some() {
-            forget_like(&mut tx, if o.3 { None } else { o.2.as_deref() }, meeting_id, &gateway::from_blob(&o.4)).await?;
-        } else {
-            relabels.push(format!("Speaker {}", o.1));
+        match o.7 {
+            // What this meeting taught about who it was goes with it.
+            VoiceState::Named | VoiceState::Auto => {
+                forget_like(&mut tx, if o.3 { None } else { o.2.as_deref() }, meeting_id, &gateway::from_blob(&o.4)).await?;
+            }
+            // The summary called it "Speaker n" (a guess too): it says the kept voice's name now.
+            VoiceState::Unknown | VoiceState::Proposed => relabels.push((format!("Speaker {}", o.1), o.8.clone())),
+            VoiceState::Ignored => {}
         }
         sqlx::query("UPDATE transcript_segment SET speaker_id = ? WHERE meeting_id = ? AND speaker_id = ?")
             .bind(keep)
@@ -1316,17 +1330,26 @@ pub async fn merge(app: &AppHandle, meeting_id: &str, keep: &str, others: &[Stri
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    drop(_busy);
+    drop(busy);
+    // Merged: what follows only tidies, so a problem is logged, not reported.
     let now = list(&pool, meeting_id).await?;
-    let owner_name = crate::kernel::profile::owner(&app.state::<Hub>(), Some(meeting_id)).await?.map(|o| o.name);
+    let owner_name = match crate::kernel::profile::owner(&app.state::<Hub>(), Some(meeting_id)).await {
+        Ok(owner) => owner.map(|o| o.name),
+        Err(err) => {
+            tracing::warn!("couldn't read the owner for meeting {meeting_id}: {err:#}");
+            None
+        }
+    };
     let to = now
         .voices
         .iter()
         .find(|v| v.id == keep)
         .and_then(|v| label_of(v, owner_name.as_deref()))
         .unwrap_or_else(|| format!("Speaker {}", kept.1));
-    for from in relabels {
-        relabel(&pool, meeting_id, &from, &to).await?;
+    for (from, since) in relabels {
+        if let Err(err) = relabel(&pool, meeting_id, &from, &to, &since).await {
+            tracing::warn!("couldn't put the merged name in the summary of {meeting_id}: {err:#}");
+        }
     }
     if let Err(err) = crate::modules::meeting_people::refresh(&pool, meeting_id).await {
         tracing::warn!("couldn't note who is in meeting {meeting_id}: {err:#}");
@@ -1346,31 +1369,43 @@ fn label_of(v: &MeetingSpeaker, owner_name: Option<&str>) -> Option<String> {
 
 /// "Speaker n" becomes `to` in the meeting's summary (its sections and email) and its tasks: the
 /// label the summary was written with, now that the voice has a name (Meetily: "rename a speaker
-/// once and it updates everywhere"). No AI call.
-pub async fn relabel(pool: &SqlitePool, meeting_id: &str, from: &str, to: &str) -> Result<()> {
-    if from == to {
+/// once and it updates everywhere"). No AI call. `since`: when the voice got its number — Find
+/// again numbers the voices anew, so only what was written after that says "Speaker n" of it.
+/// A summary being written is left to `relabel_all`, which runs at its end.
+pub async fn relabel(pool: &SqlitePool, meeting_id: &str, from: &str, to: &str, since: &str) -> Result<()> {
+    if from == to || super::get(pool, meeting_id).await?.status == super::MeetingStatus::Summarising {
         return Ok(());
     }
-    if let Some(row) = super::summary(pool, meeting_id).await? {
-        let mut doc: serde_json::Value = serde_json::from_str(&row.sections_json)?;
+    let mut tx = pool.begin().await?;
+    // ponytail: updated_at also moves on an edit, so a summary edited after Find again passes;
+    // a written_at column if that ever matters.
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT sections_json, email_md FROM summary WHERE meeting_id = ? AND updated_at >= ?")
+            .bind(meeting_id)
+            .bind(since)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if let Some((sections, email_md)) = row {
+        let mut doc: serde_json::Value = serde_json::from_str(&sections)?;
         let changed = swap_in(&mut doc, from, to);
-        let email = row.email_md.as_deref().map(|e| swap(e, from, to));
-        if changed || email.as_deref() != row.email_md.as_deref() {
+        let email = email_md.as_deref().map(|e| swap(e, from, to));
+        if changed || email != email_md {
             sqlx::query(
                 "UPDATE summary SET sections_json = ?, email_md = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE meeting_id = ?",
             )
             .bind(serde_json::to_string(&doc)?)
             .bind(email)
             .bind(meeting_id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
         }
     }
     let tasks: Vec<(String, Option<String>)> =
-        sqlx::query_as("SELECT id, source_key FROM task WHERE meeting_id = ? AND owner = ?")
+        sqlx::query_as("SELECT id, source_key FROM task WHERE meeting_id = ? AND owner = ? AND created_at >= ?")
             .bind(meeting_id)
             .bind(from)
-            .fetch_all(pool)
+            .bind(since)
+            .fetch_all(&mut *tx)
             .await?;
     for (id, key) in tasks {
         // The key the task was made under follows the owner (a re-run finds it, not a twin).
@@ -1382,10 +1417,31 @@ pub async fn relabel(pool: &SqlitePool, meeting_id: &str, from: &str, to: &str) 
             .bind(to)
             .bind(key)
             .bind(&id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
     }
+    tx.commit().await?;
     Ok(())
+}
+
+/// A summary just written: every voice named by now says its name in it — names given while it
+/// was being written (D-109).
+pub async fn relabel_all(app: &AppHandle, meeting_id: &str) {
+    let outcome: Result<()> = async {
+        let pool = app.state::<Hub>().pool()?;
+        let owner_name = crate::kernel::profile::owner(&app.state::<Hub>(), Some(meeting_id)).await?.map(|o| o.name);
+        for v in list(&pool, meeting_id).await?.voices {
+            if let Some(to) = label_of(&v, owner_name.as_deref()) {
+                // The summary is newer than every voice: no numbering to check.
+                relabel(&pool, meeting_id, &format!("Speaker {}", v.n), &to, "").await?;
+            }
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(err) = outcome {
+        tracing::warn!("couldn't put the names in the summary of {meeting_id}: {err:#}");
+    }
 }
 
 /// Every string in `value` with `from` swapped for `to`; whether anything changed.
@@ -1446,11 +1502,19 @@ pub async fn hold_for_names(app: &AppHandle, meeting_id: &str) -> bool {
             return Ok(None);
         }
         let until = (chrono::Utc::now() + chrono::Duration::hours(NAMES_WAIT_HOURS)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-        sqlx::query("UPDATE meeting SET names_wait_until = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?")
-            .bind(until)
-            .bind(meeting_id)
-            .execute(&pool)
-            .await?;
+        // Only while a voice is still to name: one named meanwhile doesn't leave a 24 h wait.
+        let held = sqlx::query(
+            "UPDATE meeting SET names_wait_until = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? \
+             AND EXISTS (SELECT 1 FROM meeting_speaker WHERE meeting_id = ? AND state IN ('unknown', 'proposed'))",
+        )
+        .bind(until)
+        .bind(meeting_id)
+        .bind(meeting_id)
+        .execute(&pool)
+        .await?;
+        if held.rows_affected() == 0 {
+            return Ok(None);
+        }
         let title = super::get(&pool, meeting_id).await?.title;
         crate::kernel::notify::show(
             app,
@@ -1482,6 +1546,10 @@ async fn names_settled(app: &AppHandle, meeting_id: &str) {
 async fn release(app: &AppHandle, meeting_id: &str) {
     if let Err(err) = super::summarise::start(app, meeting_id, false, true, false).await {
         tracing::warn!("could not start the summary of {meeting_id} after its names: {err:#}");
+        // Not tried again every 10 minutes: Write summary on the meeting is still there.
+        if let Ok(pool) = app.state::<Hub>().pool() {
+            let _ = sqlx::query("UPDATE meeting SET names_wait_until = NULL WHERE id = ?").bind(meeting_id).execute(&pool).await;
+        }
     }
 }
 
@@ -1964,6 +2032,53 @@ mod tests {
         // Two new voices in one old voice's turns: only the larger share takes it.
         let split = [v(&[(0, 9_000)]), v(&[(30_000, 40_000)])];
         assert_eq!(carry(&split, &old), vec![None, Some(0)]);
+    }
+
+    #[test]
+    fn a_name_reaches_only_what_was_written_with_its_number() {
+        use crate::kernel::hub::Hub;
+        let root = std::env::temp_dir().join(format!("newdawn-relabel-{}", uuid::Uuid::now_v7()));
+        tauri::async_runtime::block_on(async {
+            let hub = Hub::open(root.clone()).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
+            let at = "2026-12-01T05:00:00.000Z";
+            sqlx::query("INSERT INTO meeting (id, title, held_on, status) VALUES ('m1', 'Weekly', '2026-12-01T03:00:00Z', 'summarised')")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO summary (id, meeting_id, sections_json, email_md, updated_at) VALUES ('s1', 'm1', ?, 'Speaker 2 sends it', ?)")
+                .bind(r#"[{"markdown":"Speaker 2 sends the deck; Speaker 21 agrees"}]"#)
+                .bind(at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO task (id, title, owner, origin, meeting_id, source_key, created_at) \
+                 VALUES ('t1', 'Send the deck', 'Speaker 2', 'auto', 'm1', 'speaker 2|send the deck', ?)",
+            )
+            .bind(at)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let now = || async {
+                let (sections, email): (String, String) =
+                    sqlx::query_as("SELECT sections_json, email_md FROM summary WHERE meeting_id = 'm1'").fetch_one(&pool).await.unwrap();
+                let task: (String, String) = sqlx::query_as("SELECT owner, source_key FROM task WHERE id = 't1'").fetch_one(&pool).await.unwrap();
+                (sections, email, task)
+            };
+            // Voices found again after the summary: its "Speaker 2" may be someone else.
+            relabel(&pool, "m1", "Speaker 2", "Lan", "2026-12-01T06:00:00.000Z").await.unwrap();
+            let (sections, email, task) = now().await;
+            assert!(sections.contains("Speaker 2 sends") && email == "Speaker 2 sends it" && task.0 == "Speaker 2");
+            // Numbered before the summary was written: the name goes in everywhere.
+            relabel(&pool, "m1", "Speaker 2", "Lan", "2026-12-01T04:00:00.000Z").await.unwrap();
+            let (sections, email, task) = now().await;
+            assert!(sections.contains("Lan sends the deck; Speaker 21 agrees"), "{sections}");
+            assert_eq!(email, "Lan sends it");
+            assert_eq!(task, ("Lan".to_owned(), "lan|send the deck".to_owned()));
+        });
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
