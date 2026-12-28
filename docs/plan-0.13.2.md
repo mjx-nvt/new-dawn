@@ -60,9 +60,9 @@ Don't paste the links here; they go into New Dawn's Settings after the build. **
 **Meetings → Upcoming meetings** (above the list; it always shows):
 
 ```
-Today 10:00–10:45   in 12 min   Weekly partner sync    tien@smifc…   [Teams]   [● SMIFC ▾]   [Send the notetaker]
-Tue 14:00–15:00                 Board prep             nvt@majoris…  [Meet]    [● Majoris]   [Send the notetaker] (from 13:50)
-Wed 09:00–09:30                 Vendor call            nvt@majoris…  [Zoom]    [● Majoris]   [Record on this Mac]
+Today 10:00–10:45   in 12 min   Weekly partner sync    khoa@fabrik…  [Teams]   [● Fabrikam ▾] [Send the notetaker]
+Tue 14:00–15:00                 Board prep             pvk@majoris…  [Meet]    [● Majoris]   [Send the notetaker] (from 13:50)
+Wed 09:00–09:30                 Vendor call            pvk@majoris…  [Zoom]    [● Majoris]   [Record on this Mac]
 ```
 
 - soonest first; a repeating meeting shows a small ↻;

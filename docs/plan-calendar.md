@@ -15,7 +15,7 @@ An email account and its calendar are one account on this Mac (System Settings �
 ## 2. The one hard fact: Microsoft 365 work calendars on a Mac, December 2026
 
 - Microsoft began switching off Exchange Web Services (EWS) in Exchange Online on 1 Oct 2026; the permanent shutdown is 1 Apr 2027. Apple's Mail, Calendar, Contacts and Reminders on the Mac still use EWS for Microsoft 365 work accounts, so **those accounts may have stopped syncing**; Apple says it is moving them to Microsoft Graph "in a future macOS 27 update" (not in the 27.2 betas). Google, iCloud, CalDAV and on-premises Exchange are unaffected; iPhone and iPad use ActiveSync and are fine. ([MacRumors](https://www.macrumors.com/2026/10/01/apple-mail-mac-stop-sync-microsoft-365/), [heise](https://www.heise.de/en/news/Exchange-Web-Services-shutting-down-Apple-Mail-is-not-yet-ready-11471692.html))
-- Your Teams meetings come from a Microsoft 365 work account ("Tien, Nguyen Viet"). **Whether its calendar reaches the Mac today decides Phase 3.** The check takes ten seconds: open the Calendar app — do this week's work meetings show?
+- Your Teams meetings come from a Microsoft 365 work account ("Khoa, Pham Viet"). **Whether its calendar reaches the Mac today decides Phase 3.** The check takes ten seconds: open the Calendar app — do this week's work meetings show?
 - If they don't, three ways, in order of preference:
   1. **Your IT re-enables EWS for Apple's apps** (tenant setting, allowed until April 2027) or **Apple ships Graph in macOS 27.x** — nothing to build; the local path covers it.
   2. **Zero-code stopgap:** publish the work calendar from Outlook on the web as an ICS link and subscribe to it in the Calendar app; it then appears through EventKit like any calendar (read-only, refreshed by Calendar; your organisation may forbid publishing).
@@ -24,19 +24,19 @@ An email account and its calendar are one account on this Mac (System Settings �
 ## 3. What you see
 
 **Settings → Accounts** (the pane exists, D-066) gains a **Calendars** group, one row per account on the Mac:
-- the account as the Mac names it (e.g. `tien@majorisdigital.co`, `Google`, `iCloud`), its calendars below it (each can be hidden — holidays, birthdays);
+- the account as the Mac names it (e.g. `khoa@majorisdigital.co`, `Google`, `iCloud`), its calendars below it (each can be hidden — holidays, birthdays);
 - **Show its meetings** (on/off);
-- **Tag**: a short label (defaults to the domain: "majorisdigital", "vifc", "gmail") and a colour dot from an 8-colour account palette (the closest to its colour in Calendar at first);
-- **Meetings go to**: a workspace (or "the current workspace") — so a VIFC meeting is recorded into VIFC with VIFC's default meeting type;
+- **Tag**: a short label (defaults to the domain: "majorisdigital", "contoso", "gmail") and a colour dot from an 8-colour account palette (the closest to its colour in Calendar at first);
+- **Meetings go to**: a workspace (or "the current workspace") — so a Contoso meeting is recorded into Contoso with Contoso's default meeting type;
 - **Send the notetaker by itself**: Off · To online meetings (Phase 2);
 - under the group: "Accounts are added in System Settings → Internet Accounts" with a button that opens it, and (Phase 3) **Connect Microsoft 365…**.
 
 **Upcoming** — on **Meetings** (a section above the list) and **Today** (a "Next meetings" section first). Today + the next 7 days, soonest first; declined, cancelled and all-day events left out. A row:
 
 ```
-10:00–10:45  in 12 min   Weekly partner sync                      [● vifc]  [Teams]  6 people   [Send the notetaker]
+10:00–10:45  in 12 min   Weekly partner sync                      [● contoso] [Teams] 6 people  [Send the notetaker]
 14:00–15:00  Tomorrow    Board prep                               [● gmail] [Meet]   3 people   [Send the notetaker]
-16:00–16:30  Tomorrow    Coffee with Lan · Highlands Coffee        [● majoris] In person          [Record on this Mac]
+16:00–16:30  Tomorrow    Coffee with Mai · Bean Corner             [● majoris] In person          [Record on this Mac]
 ```
 
 - the tag chip (dot + label) is the account; hovering says the account and the calendar;
@@ -44,11 +44,11 @@ An email account and its calendar are one account on this Mac (System Settings �
 - one action per row; once sent the row shows the notetaker's state from the record pill (joining · waiting to be let in · in · 5) and links to its meeting; after, **Recorded** with the meeting's link;
 - empty: the section stays with 2–3 ghost rows and "No meetings in your calendars this week" (ghost pattern); no permission yet: "Allow Calendar access" (one click, the macOS prompt).
 
-**The same tag everywhere a meeting from an account appears**: the meetings list, the meeting page's facts row ("From vifc · Teams · invited 6"), Today's meetings, the record pill's tooltip. (Later, the Email page's threads carry the tag of the Mail account they came through.)
+**The same tag everywhere a meeting from an account appears**: the meetings list, the meeting page's facts row ("From contoso · Teams · invited 6"), Today's meetings, the record pill's tooltip. (Later, the Email page's threads carry the tag of the Mail account they came through.)
 
 **New recording** (Phase 2): above the Meeting link field, "From your calendar" lists the next three online meetings; picking one fills the link, title and workspace.
 
-**Reminders** (Phase 2): two minutes before an online meeting that nothing is recording, a notification "Weekly partner sync starts in 2 min · vifc" — clicking it opens New Dawn on Upcoming with that row focused; the menu-bar menu shows "Next: Weekly partner sync 10:00" with **Send the notetaker**.
+**Reminders** (Phase 2): two minutes before an online meeting that nothing is recording, a notification "Weekly partner sync starts in 2 min · contoso" — clicking it opens New Dawn on Upcoming with that row focused; the menu-bar menu shows "Next: Weekly partner sync 10:00" with **Send the notetaker**.
 
 ## 4. How it works
 
@@ -87,7 +87,7 @@ No event is copied into a database: the calendar is the source, read again when 
 2. **Account → workspace** — each account's meetings go to a workspace you choose (recommended: yes; it's what a person working across several companies needs).
 3. **The window** — today + the next 7 days (recommended), declined/cancelled/all-day left out.
 4. **Automatic sending** — off by default; per account or per event in Phase 2.
-5. **Which accounts** you'll connect (e.g. personal Gmail, Majoris Google Workspace, VIFC Microsoft 365) — and whether your Microsoft 365 meetings show in the Calendar app today.
+5. **Which accounts** you'll connect (e.g. personal Gmail, Majoris Google Workspace, Contoso Microsoft 365) — and whether your Microsoft 365 meetings show in the Calendar app today.
 
 ## 7. Risks
 

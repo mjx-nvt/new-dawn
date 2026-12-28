@@ -51,7 +51,7 @@ One folder and one database per tenant, as before:
 
 **Brand pack v2 — `brand/tokens.json`** (`newdawn-brand-tokens/v2`)
 ```json
-{ "name": "VIFC Fintech Hub", "slug": "vifc",
+{ "name": "Contoso Fintech Hub", "slug": "contoso",
   "logo": { "primary": "logo/….svg", "on_dark": "logo/….svg" },
   "slogan": { "en": "The convergence of global capital and Vietnamese fintech", "vi": "Nơi hội tụ dòng vốn toàn cầu và fintech Việt Nam" },
   "colors": { "primary": "#0132AD", "secondary": null, "accent": null, "text": "#0B1220", "canvas": "#FFFFFF",
@@ -113,11 +113,11 @@ Apple owns the shell (real Liquid Glass via `window-vibrancy`, edge-to-edge side
 | Phase | Prompts | Outcome | Effort |
 |---|---|---|---|
 | 0 Setup | — (`GETTING_STARTED.md`) | Toolchain, Ollama + `qwen3.5:9b`, Meetily clone, scaffold runs | ≈ 1 week |
-| 1 Shell + tenants | P1.1 glass window · P1.2 registry/hub/bridge · P1.3 sidebar/toolbar/menus/settings · P1.4 tenant wizard + brand import + meeting types | VIFC exists as its own DB with its brand and a "Partner call" type whose template is your official minutes DOCX | ≈ 3 weeks |
+| 1 Shell + tenants | P1.1 glass window · P1.2 registry/hub/bridge · P1.3 sidebar/toolbar/menus/settings · P1.4 tenant wizard + brand import + meeting types | Contoso exists as its own DB with its brand and a "Partner call" type whose template is your official minutes DOCX | ≈ 3 weeks |
 | 2 Record + transcript | P2.1 Whisper engine + models page + file import · P2.2 recorder (permissions, mic, system tap, mixer, WAV) · P2.3 post-meeting transcription job + meeting page | Press ● on a Zoom call, ■ at the end, read the full transcript minutes later | ≈ 3 weeks |
 | 3 Summary + minutes | P3.1 Ollama + summary per meeting type + email body · P3.2 minutes DOCX fill + PDF + export UI · P3.3 review/edit/re-run polish | A pasteable executive summary and a branded minutes PDF per meeting | ≈ 2–3 weeks |
 | 4 Ship | P4.1 icon, notifications, onboarding, backup, `New Dawn.app` | Daily use | ≈ 1 week |
-| Later | tasks + cockpit · notes · knowledge dossiers (the old Ecomobi data) · research + embeddings · live transcription · speaker labels · bundled Ollama · Typst PDF fallback | | |
+| Later | tasks + cockpit · notes · knowledge dossiers (the old Wingtip data) · research + embeddings · live transcription · speaker labels · bundled Ollama · Typst PDF fallback | | |
 
 Roughly **ten weeks of evenings and weekends** to the full meeting machine.
 
@@ -126,5 +126,5 @@ THINK → ALIGN → SEE → BUILD; one prompt per sitting; `cargo check` → `pn
 
 ## 10. Open items
 1. Confirm the font reading in §3 (UI fixed; documents per tenant).
-2. Copy the VIFC logo SVGs and your official minutes template into `brands/vifc/` (the wizard can also import them later).
+2. Copy the brand's logo SVGs and your official minutes template into `brands/vifc/` (the wizard can also import them later).
 3. Which converter you have for PDFs: `ls /Applications | grep -iE 'Word|LibreOffice|Pages'`.

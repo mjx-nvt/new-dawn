@@ -26,8 +26,8 @@ _2026-12-26 · the detailed build plan behind `docs/plan.md` (plan v6) (the what
 **0.4 What the rehearsal copy showed (2026-12-26).**
 - The backup at `~/Documents/New Dawn Backup/New Dawn 2026-12-26` is complete and intact:
   - `registry.db`;
-  - one workspace, **SMIFC** (`workspace.db` at migration 0044, `integrity_check` ok), holding 10 meetings, 14 people, 23 tasks and 5 companies, with no PM projects and no custom CRM objects;
-  - its brand ("Default": the SMIFC logo, #253C48, Palatino/Arial, the slogans) and two meeting-type DOCX templates.
+  - one workspace, **Fabrikam** (`workspace.db` at migration 0044, `integrity_check` ok), holding 10 meetings, 14 people, 23 tasks and 5 companies, with no PM projects and no custom CRM objects;
+  - its brand ("Default": the Fabrikam logo, #253C48, Palatino/Arial, the slogans) and two meeting-type DOCX templates.
 - The copy's own settings record a successful backup 4 minutes earlier, with no error.
 - **The backup works.** What looks like a failure:
   - "Back up now" gives no confirmation; only the Last backup time changes;
@@ -121,7 +121,7 @@ Then all three acceptance lists (§1.3, §2.3, §3.2), the architect review, and
 | A10 | **Settings and guides** | Workspace `setting` merge: `modules` on if on anywhere; `mail:*` and `agent_model.*` the base's; `lessons_read.*` the latest; `board_seeded:*` the base's. Agent guides: the base's `brand/agents/*` → `library/agents/`; others that differ → `library/legacy/<slug>/agents/`, listed in the report | — |
 | A11 | **Checks and report** | `integrity_check`; `foreign_key_check`; per-table counts with every difference explained; the full-text sample; every `meeting.audio_path`, `document_export` path and `attachment.full_path` that existed before still exists. Report `library/upgrade-report.json`: per W and per table, the clashes and their resolutions, people merged, people to review, guides that differed, missing files (expected in the rehearsal, where recordings aren't copied) | The report of the fixture upgrade matches the expected JSON |
 | A12 | **Commit, failure, retry** | Rename `library.db.partial` → `library.db`, then set `registry` setting `library_upgraded_at`. Any failure deletes the partial file and leaves everything else as it was; the next launch offers the upgrade again. The upgrade can't run twice: library present ⇒ skip | Kill the upgrade halfway (test hook) → no library, old data intact, rerun succeeds |
-| A13 | **Dev-data dry run** | `cargo test upgrade_dev_data -- --ignored`: copies `…newdawn.dev` to a temp folder, upgrades it and prints the report | Clean report on majoris + vifc |
+| A13 | **Dev-data dry run** | `cargo test upgrade_dev_data -- --ignored`: copies `…newdawn.dev` to a temp folder, upgrades it and prints the report | Clean report on majoris + contoso |
 
 **B. The library kernel and the slug shim** (`kernel/library.rs`, `hub.rs`, `registry.rs`, `lib.rs`, `storage.rs`, `backup.rs`, `tauri.conf.json`). Size M.
 - **`Library`** opens `library.db` with the same `open_pool` (WAL, foreign keys, migrations) and runs `records::prepare` once.
@@ -142,7 +142,7 @@ Then all three acceptance lists (§1.3, §2.3, §3.2), the architect review, and
   - no API, tray Record disabled.
 
   After success, startup continues in place.
-- **Tests:** the 59 `hub.create_workspace("VIFC","test")` call sites switch to `Library::open_temp()`. This is mechanical and compiler-led.
+- **Tests:** the 59 `hub.create_workspace("Contoso","test")` call sites switch to `Library::open_temp()`. This is mechanical and compiler-led.
 
 **C. The upgrade screen** (`src/modules/upgrade/UpgradePage.tsx`; commands `upgrade_status`, `run_upgrade`, `upgrade_report`; event `UpgradeProgress`). Size M.
 - **Before:**
@@ -151,7 +151,7 @@ Then all three acceptance lists (§1.3, §2.3, §3.2), the architect review, and
   - the counts per workspace (meetings, people, projects);
   - "Nothing is deleted. Your old data stays where it is; a safety copy is made first.";
   - buttons **Upgrade now** (primary) and **Quit**.
-- **During:** one row per step and workspace (safety copy · VIFC · Majoris · checks) with progress. It can't be cancelled midway; quitting during it is safe (A12).
+- **During:** one row per step and workspace (safety copy · Contoso · Majoris · checks) with progress. It can't be cancelled midway; quitting during it is safe (A12).
 - **After:**
   - the totals;
   - "Possible duplicates: 7 — review now or later";

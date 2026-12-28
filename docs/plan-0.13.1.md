@@ -16,7 +16,7 @@ Each has my recommendation. Say which to change.
 |---|---|---|
 | D1 | Can two entities share one brand? | **No.** Each entity has its own brand settings. To reuse a look, its Brand section has **Copy brand from…** (copies the logo, colours, fonts, header, footer and signature). Where two entities share a brand today, each gets its own copy, so nothing changes on paper. |
 | D2 | Must every entity have a brand? | **No, it's optional.** A new entity starts with an empty Brand section. Its minutes print in a plain New Dawn look: no logo, Be Vietnam Pro, and the entity's name as the organisation. Filling in the Brand section is enough to use it. |
-| D3 | What styles a meeting with no entity, and where does your title come from outside a meeting? | **One entity is your Default** (shown with a "Default" chip, changed in its page). Today's default brand's entity becomes it, which on your data is SMIFC. Without any entity, the plain look and the title in Settings → General apply. |
+| D3 | What styles a meeting with no entity, and where does your title come from outside a meeting? | **One entity is your Default** (shown with a "Default" chip, changed in its page). Today's default brand's entity becomes it, which on your data is Fabrikam. Without any entity, the plain look and the title in Settings → General apply. |
 | D4 | A brand that no entity uses today (for example a test brand)? | **It becomes an entity of its own**, named after it, so no logo or font file is lost. Archive it if you don't need it. |
 | D5 | The Minutes tab's **Brand** picker (another look for one meeting's minutes)? | **Keep it, as "Styled as":** the meeting's entity by default, or any other entity that has a brand, for this meeting only. |
 | D6 | Where do you edit? | **Settings → Entities** lists them (dot, name, logo, meetings). **Edit** opens the entity's page in the main window: its settings on the left and the live first page on the right. **Settings → Brands and the Brands page go.** |
@@ -76,7 +76,7 @@ One commit per package. Each is green on clippy `-D warnings`, the tests, tsc an
 - **Minutes tab:** Brand ▾ becomes **Styled as ▾** (D5).
 
 **P3. Entities everywhere.** Size S.
-- ⌘K meeting results carry the entity chip. ⌘K also finds entities ("VIFC" opens its page).
+- ⌘K meeting results carry the entity chip. ⌘K also finds entities ("Contoso" opens its page).
 - **The project page header** shows the entity chip, which opens the picker.
 - **New entity…** in every picker: type a name, it gets the next free colour and is set at once.
 
@@ -135,7 +135,7 @@ One commit per package. Each is green on clippy `-D warnings`, the tests, tsc an
 - [ ] `migration-safety` on 0050; `architect-reviewer` on the release diff, with its must-fix items fixed.
 
 **Your data, on copies (nothing written to your backup folder, fixed in be89549)**
-- [ ] Your production backup, upgraded the 0.12.10 way: one entity "SMIFC" that is the Default, with its brand, and every table's rows equal.
+- [ ] Your production backup, upgraded the 0.12.10 way: one entity "Fabrikam" that is the Default, with its brand, and every table's rows equal.
 - [ ] A library made by 0.13.0 (the dev data, which is what you'll have if you've installed 0.13.0) through 0050: one brand per entity, the default kept, no file lost.
 - [ ] **The dev app opened on the upgraded production copy** (left open in 0.13.0): every meeting opens with its transcript, summary, voices, minutes and earlier exports; CRM views and search work.
 

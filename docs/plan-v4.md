@@ -280,7 +280,7 @@ Numbering: this phase starts at **0.10.0**, patch bumps after; the Projects trac
 - **Data:** 0020, 0021 (§6). People migrate in place: `name` → full name (first / last split at the last space, aliases kept), `organisation` → the Company relation (companies created from the distinct names), `email` / `phone` / `linkedin` / `city` → Emails / Phones / Links / City; `notes` → a Note. Tasks (0.7.3) become the Task object with status mapped (done → DONE, else TODO), the meeting link as a task target to the meeting? — no: meetings are not records; the link stays in `task.reason` and the Timeline.
 - **Screens and flows:** CRM → People · Companies · Opportunities · Tasks · Notes (the sidebar's object shortcuts, §3.4) each a `RecordTable`: columns from the fields, inline editing for every type (the inputs of §5.2), add a record (a new row), delete (soft) and Deleted records with restore and permanent delete, record count, search `/` across objects (results list → record). Twenty's standard fields on each object: People — name, emails, phones, job title, city, LinkedIn, X, avatar, company, point of contact for, created by, position; Companies — name, domain, address, employees, LinkedIn, X, annual recurring revenue, ideal customer profile, tagline, work policy, visa sponsorship, account owner, created by, position; Opportunities — name, amount, close date, stage (New · Screening · Meeting · Proposal · Customer, colours as Twenty's), probability, point of contact, company, owner; Tasks — title, body, due at, status, assignee; Notes — title, body.
 - **Agent:** the CRM agent (`Agent::Crm`) proposes people and companies from summaries as records of the engine (D-054).
-- **Done when:** every object lists and edits inline in the dev workspace; the migrated VIFC people show first / last names, companies and emails; a deleted person appears in Deleted records and restores; search finds a company by a word of its tagline; the standard field list matches Twenty's entities field for field.
+- **Done when:** every object lists and edits inline in the dev workspace; the migrated Contoso people show first / last names, companies and emails; a deleted person appears in Deleted records and restores; search finds a company by a word of its tagline; the standard field list matches Twenty's entities field for field.
 - **Not in it:** views, record pages, rich text (bodies are plain until 0.10.6).
 
 ### 0.10.2 — Table views: filters, sorts, groups, saved views (3 sittings)
@@ -288,7 +288,7 @@ Numbering: this phase starts at **0.10.0**, patch bumps after; the Projects trac
 - **Same as:** §3.2 (table, filters, sorts, view settings).
 - **Data:** 0022.
 - **Screens and flows:** the view dropdown (All X default, create, rename, icon, reorder by drag, favorite, delete, Workspace / Unlisted flag); the view bar (Filter with every operator of §3.2 incl. related-record fields and composite sub-fields, Advanced filter with OR and rule groups shown as a chip, Sort with several sorts, Options → Fields show / hide / reorder, Group by a select field with per-group aggregates and collapse, aggregate row with the operations, compact, open records in side panel / full page), Update view · Create view · Save as new view · Reset; column resize; row multi-select → delete / export (CSV from 0.10.8).
-- **Done when:** "People whose company's name contains Keppel OR city is Hanoi, sorted by last name" saves as a view and survives relaunch; the aggregate row sums Opportunities' amount per stage group.
+- **Done when:** "People whose company's name contains Initech OR city is Hanoi, sorted by last name" saves as a view and survives relaunch; the aggregate row sums Opportunities' amount per stage group.
 
 ### 0.10.3 — Kanban and calendar views (2 sittings)
 - **Same as:** §3.2 (kanban, calendar).
@@ -328,7 +328,7 @@ Numbering: this phase starts at **0.10.0**, patch bumps after; the Projects trac
 - **Same as:** §3.5 (adapted).
 - **Data:** 0026.
 - **Screens and flows:** Settings → Accounts shows Apple Mail as the connected account (Automation permission on first use); a record's Emails widget lists the threads where any of its email addresses is a sender or recipient, read on demand from Mail (cached as `message_thread` / `message` rows, no bodies kept unless you open them), each opens in Mail; "contact auto-creation" becomes CRM-agent proposals from unknown addresses, with the blocklist; the Calendar widget lists the record's meetings (attendees' records and their companies) with a link to the meeting; the call recording on the meeting; Send email = a pre-filled draft in Mail.
-- **Done when:** a person with two addresses shows their Mail threads, newest first; a meeting with Keppel Land attendees shows on the company's Calendar widget.
+- **Done when:** a person with two addresses shows their Mail threads, newest first; a meeting with Initech Land attendees shows on the company's Calendar widget.
 
 ### 0.10.10 — Dashboards (3 sittings)
 - **Same as:** §3.6 (dashboards).
@@ -351,7 +351,7 @@ Numbering: this phase starts at **0.10.0**, patch bumps after; the Projects trac
 - **Same as:** §3.6 (chatbot, agents, chat threads).
 - **Data:** 0029.
 - **Screens and flows:** "Ask AI" in ⌘K and a chat panel (glass, right side) with threads; the default agent answers over the CRM with tools find records (filters), count / aggregate, open a record, create / update (shown as a proposal card to apply); custom agents under Workspace → CRM → AI (name, description, instructions, model from the installed ones, tools allowed); agents usable as workflow steps; chat threads attached to records (targets).
-- **Done when:** "which opportunities above 50k have no activity for 30 days?" lists them with links; "add a note to Keppel Land: …" shows a proposal, Apply writes it.
+- **Done when:** "which opportunities above 50k have no activity for 30 days?" lists them with links; "add a note to Initech Land: …" shows a proposal, Apply writes it.
 
 ### 0.10.14 — Developers: API keys, local REST API, webhooks (3 sittings)
 - **Same as:** §3.8, §3.7 (Developers).
@@ -372,13 +372,13 @@ Track A ≈ **45 sittings**.
 - **Same as:** §4.2.
 - **Data:** 0032; existing `project` rows get a `pm_project` with an identifier from the name.
 - **Screens and flows:** Projects list (cards / list, search, sort, filter, favorites, Archived); create modal (name, identifier, description, cover, logo / emoji, network label, lead, then the features step); project sidebar (Work items, Cycles, Modules, Views, Pages, Intake when on; Settings; Archives; the Overview tab for New Dawn's dossier); Settings: General, Members (lead, default assignee, default subscribers from you + people), Features (five switches), States (groups, add / rename / reorder / colour / description / default), Labels (groups), Estimates (points / categories, ≤ 6 values, one active, archive), Automations (auto-archive N months, auto-close N months into a cancelled state, due-date reminders), Archive / Delete.
-- **Done when:** a project created with cycles and intake on shows those sidebar items; a state can't be the last of its group; `VIFC` is refused as a duplicate identifier.
+- **Done when:** a project created with cycles and intake on shows those sidebar items; a state can't be the last of its group; `CTSO` is refused as a duplicate identifier.
 
 ### 0.11.1 — Work items I: model, create, list, peek, comments, drafts, archives (5 sittings)
 - **Same as:** §4.3 (properties, create modal, quick add, peek modes, header actions, sub-items, comments, activity, archive / restore / delete, drafts), List layout of §4.4.
 - **Data:** 0033.
 - **Screens and flows:** the create modal (every property, Create more, Save as draft prompt, `N` `I`); List layout with group by / order by (incl. manual drag) / display properties / display filters; quick add per group; peek (side / modal / full) and full page: title, description (editor + version history), meta row and properties sidebar (state, priority, assignees, dates, labels, estimate, parent, cycle, modules), sub-work items with progress, comments (editor, images, mentions, reactions, edit / delete, one-level replies), activity tabs All · Activity · Comments · History · Transition, subscribe, copy link, copy as prompt, make a copy, open in new window, archive (completed / cancelled only), restore, delete (with sub-items), Drafts page (edit, copy, move to project, delete), Archives page.
-- **Done when:** `VIFC-1` is created from a draft, gets two sub-items whose progress shows 50 % after one is Done, a comment with a reaction, and the Transition tab shows its time in In Progress; archiving an In Progress item is refused.
+- **Done when:** `CTSO-1` is created from a draft, gets two sub-items whose progress shows 50 % after one is Done, a comment with a reaction, and the Transition tab shows its time in In Progress; archiving an In Progress item is refused.
 
 ### 0.11.2 — Work items II: relations, links, attachments, subscribers, bulk, automations, inbox (3 sittings)
 - **Same as:** §4.3 (relations, links, attachments, subscribers, votes, bulk operations), §4.1 (Inbox), §4.2 (Automations).
@@ -420,7 +420,7 @@ Track A ≈ **45 sittings**.
 - **Same as:** §4.5 (intake).
 - **Data:** 0040 (`pm_intake_item`; requests are work items in the project's Triage state).
 - **Screens and flows:** Intake page with Open / Closed tabs, filters and sort, up / down through pending; create an intake item (title, description, priority, assignees, labels, due date; Triage state); Accept (edit, choose the state), Decline, Snooze until, Mark as duplicate (links, declines, labels), Delete; the Email reading agent files an email's request as an intake item when the project has Intake on (ours).
-- **Done when:** an accepted item becomes `VIFC-n` in the chosen state; a snoozed one returns on its date.
+- **Done when:** an accepted item becomes `CTSO-n` in the chosen state; a snoozed one returns on its date.
 
 ### 0.11.9 — Home, Your work, Power K, stickies, navigation, profile (3 sittings)
 - **Same as:** §4.1 (Home, Your work, Power K, shortcuts, customize navigation, profile settings, favorites, recents, stickies, quick links).
@@ -438,7 +438,7 @@ Track A ≈ **45 sittings**.
 - **Same as:** §4.5 (API), on the server of 0.10.14.
 - **Data:** 0042 (`api_key.description`, `webhook.format`; D-084).
 - **Screens and flows:** personal API tokens; `/api/v1/workspaces/{slug}/projects/`, `…/issues/`, `/states/`, `/labels/`, `/cycles/`, `/modules/`, `/intake-issues/` with Plane's JSON and `X-API-Key`, a 60-a-minute limit with the headers; webhooks (localhost) with deliveries.
-- **Done when:** `curl -H "X-API-Key: …" http://localhost:<port>/api/v1/workspaces/vifc/projects/` lists the projects as Plane would.
+- **Done when:** `curl -H "X-API-Key: …" http://localhost:<port>/api/v1/workspaces/contoso/projects/` lists the projects as Plane would.
 
 ### 0.11.12 — The Projects agent on Plane's model, Today (2 sittings)
 - **Same as:** §5.7 (ours).
@@ -497,4 +497,4 @@ Track B ≈ **39 sittings**. Both tracks: **≈ 85 sittings** — at the 0.7.x p
 2. **Clone the references:** `git clone` Twenty and Plane into `../Ref/twenty` and `../Ref/plane` before the run starts (read-only; the run must not fetch them).
 3. **Paid-tier features** you want anyway (e.g. time tracking, milestones, project updates, work item types)? They are small once the base exists; name them and they join Track B.
 4. **The theme picker:** keep macOS-only (New Dawn's rule), or replicate Light / Dark / System inside the app?
-5. Unchanged: the speaker releases wait for your OK to build the runtime; the VIFC restore waits for your new workspace.
+5. Unchanged: the speaker releases wait for your OK to build the runtime; the Contoso restore waits for your new workspace.

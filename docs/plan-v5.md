@@ -10,8 +10,8 @@ _Approved 2026-11-09. Plan v4 (`docs/plan-v4.md`) built Twenty's CRM and Plane's
 2. **Module navigation leaks into the app's navigation.** A project's Work items / Cycles / Modules / Views / Pages are sidebar rows *and* tabs on the project page. CRM objects are sidebar rows *and* a 10-tab segmented control on the CRM page. The Projects list page repeats Active cycles / Views / Drafts as header links. The same destination appears two or three times.
 3. **Words collide.** "Workspace" is the sidebar item for the workspace's settings *and* the label of the CRM objects section. "Tasks" is New Dawn's list *and* a CRM object. "Home" (Plane) and "Today" (New Dawn) are both front pages. "Inbox" sits under Projects but reads as the app's inbox. "Views" appears four times (Projects rail, project tab, CRM views, header link).
 4. **Too many control rows before content.** A project's Work items page stacks: status segmented → 8 tabs → layout segmented + Group by + Order by + Display → Filters row → the list. Four rows of controls.
-5. **The toolbar search says "Search meetings" on every page**, including People and Work items. The page title block is "Projects / Home", while the page says "Good afternoon, Tien Nguyen".
-6. **Page headers follow three grammars.** Eyebrow "VIFC" (the workspace, already shown by the badge) on most pages; "PROJECT · BBDR" on a project; "MONDAY 9 NOVEMBER" on Today. Primary actions sit sometimes in the header, sometimes in the control row, sometimes both.
+5. **The toolbar search says "Search meetings" on every page**, including People and Work items. The page title block is "Projects / Home", while the page says "Good afternoon, Khoa Pham".
+6. **Page headers follow three grammars.** Eyebrow "Contoso" (the workspace, already shown by the badge) on most pages; "PROJECT · BCDR" on a project; "MONDAY 9 NOVEMBER" on Today. Primary actions sit sometimes in the header, sometimes in the control row, sometimes both.
 7. **Segmented controls carry 8–10 options** (CRM objects, project parts, Workspace settings). Apple's segmented control is for 2–5 choices.
 
 What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM Sans, capsule controls, ghost sections, the Record pill, ⌘K, the AI marker, the dossier rhythm, modules on/off per workspace (D-059).
@@ -32,10 +32,10 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 
 ```
 ┌──────────────┬──────────────────┬─────────────────────────────────────────────────┐
-│ ● ● ●        │  ‹ ›  Projects / Block B defects repair     [Search work items]  ● Record │
-│  [VIFC logo] ├──────────────────┼─────────────────────────────────────────────────┤
-│              │ ‹ All projects   │  PROJECT · BBDR                                   │
-│  Today     2 │                  │  Block B defects repair          [Active|On hold|Done] ⋯ │
+│ ● ● ●        │  ‹ ›  Projects / Block C defects repair     [Search work items]  ● Record │
+│[Contoso logo]├──────────────────┼─────────────────────────────────────────────────┤
+│              │ ‹ All projects   │  PROJECT · BCDR                                   │
+│  Today     2 │                  │  Block C defects repair          [Active|On hold|Done] ⋯ │
 │  Meetings    │  Overview        │  Investigation · Core drilling plan agreed · by 20 Nov    │
 │  Live        │  Work items    ● │                                                   │
 │  Tasks     2 │  Cycles          │  [List|Board|Calendar|Table|Timeline]  State ▾  Manual ▾  Display  [New work item] │
@@ -44,8 +44,8 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 │  CRM       8 │  Pages           │  ● Backlog 0  +                                   │
 │              │  Intake          │  ┌───────────────────────────────────────────┐    │
 │  FAVORITES   │  Archives        │  │ No work items yet — press N, or type one  │    │
-│  ★ Block B   │  Settings        │  └───────────────────────────────────────────┘    │
-│  ★ Keppel    │                  │                                                   │
+│  ★ Block C   │  Settings        │  └───────────────────────────────────────────┘    │
+│  ★ Initech   │                  │                                                   │
 │              │                  │                                                   │
 │  ⚙ Settings  │                  │                                                   │
 │  ⟨⟨ Collapse │                  │                                                   │
@@ -72,7 +72,7 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 ### 3.3 Projects module
 - **Rail (workspace level)**: Overview (was Plane's "Home": greeting, quick links, recents, stickies) · Your work · Inbox · Drafts · Views · Analytics · Active cycles · Archives; then group **PROJECTS**: each project (emoji/mark + name, star to pin), "+ New project" as the last row. Plane's "Customize navigation" (hide rows) stays, as the rail's ✎.
 - **Rail (inside a project)**: head "‹ All projects" + project name; rows Overview · Work items · Cycles · Modules · Views · Pages · Intake (as the project's features say) · Archives · Settings. The project page loses its 8-tab segmented control; the route keeps `?tab=` so links and favorites don't break.
-- **Project header**: eyebrow "PROJECT · BBDR", title, meta line, the status segmented (3 choices) and ⋯ at the right. Then **one control row**: layout segmented · Group by · Order by · Display · primary action. Filters set show as chips under it with "Save as a view" and "Export" in the ⋯.
+- **Project header**: eyebrow "PROJECT · BCDR", title, meta line, the status segmented (3 choices) and ⋯ at the right. Then **one control row**: layout segmented · Group by · Order by · Display · primary action. Filters set show as chips under it with "Save as a view" and "Export" in the ⋯.
 - The Projects list page loses its header links (Active cycles, Views, Drafts) — they are rail rows. Its own control row: search · network · sort · archived · cards/list.
 - **Inbox** is Plane's notices and stays inside Projects; Today already counts it. Its route moves to `/projects/inbox` (a redirect from `/inbox` stays).
 - A work item's own window (D-074) has no rail.
@@ -92,7 +92,7 @@ What is right and stays: Apple glass shell, Majoris palette and type (D-033), DM
 ### 3.6 Page grammar — components in `kernel/shell/`
 - `PageHeader`: eyebrow · title · meta · `actions` slot (one primary, others in ⋯). Every page uses it; the 17 hand-written headers go.
 - `ControlRow`: view switcher (segmented ≤ 5) · filters · sort · ⋯ · primary action; `FilterChips` under it. Used by Meetings, Projects list, Work items, CRM tables, Archives, Analytics, Inbox.
-- Eyebrow rule: the module or parent ("MEETINGS", "PROJECT · BBDR", "PEOPLE"), never the workspace name (the badge shows it); Today keeps its date.
+- Eyebrow rule: the module or parent ("MEETINGS", "PROJECT · BCDR", "PEOPLE"), never the workspace name (the badge shows it); Today keeps its date.
 - Segmented controls hold 2–5 choices. More → rail, select or ⋯ menu.
 - Empty states are ghost cards with one sentence (as the Inbox already does); no page starts with two ghost columns and an input row above the fold (Projects Overview's quick links form moves into "Add link" in its card).
 

@@ -49,7 +49,7 @@ pnpm tauri dev          # first build takes a few minutes; a window titled New D
 git init && git add -A && git commit -m "chore: scaffold New Dawn"
 ```
 
-7. Copy the four VIFC logo SVGs from OneDrive → "VIFC Space / Brand Guideline / Logo" into `brands/vifc/logo/` (names listed in `brands/vifc/README.md`).
+7. Copy the four logo SVGs from the brand's guideline folder into `brands/vifc/logo/` (names listed in `brands/vifc/README.md`).
 
 ## First Claude Code session
 

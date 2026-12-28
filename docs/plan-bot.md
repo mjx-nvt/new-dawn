@@ -38,14 +38,14 @@ New Dawn stays a desktop app, and you still attend the online meeting yourself o
 - For the Teams desktop app, paste the link ("Copy meeting link").
 
 **While recording**, the record pill has a second, small status:
-- Notetaker joining → **waiting to be admitted** (a notification: "Admit Tien's notetaker in Meet" — usually you, in your own window) → in the meeting · 6 people → left.
+- Notetaker joining → **waiting to be admitted** (a notification: "Admit Khoa's notetaker in Meet" — usually you, in your own window) → in the meeting · 6 people → left.
 - Recording itself starts at once, as today; the notetaker catches up when admitted.
 - "Show notetaker" brings its window forward (a sign-in, a stuck screen).
 - Stop ends both.
 
-**In the meeting**, the notetaker joins as "Tien's notetaker · New Dawn", with its camera and microphone off and its sound muted on this Mac (no echo). Once admitted it turns on captions in its own view and posts a short consent message in the chat:
+**In the meeting**, the notetaker joins as "Khoa's notetaker · New Dawn", with its camera and microphone off and its sound muted on this Mac (no echo). Once admitted it turns on captions in its own view and posts a short consent message in the chat:
 
-> Hi — I'm Tien's notetaker (New Dawn). I'm recording audio for Tien's meeting notes; the recording stays on Tien's computer. / Xin chào — tôi là trợ lý ghi chép của Tien (New Dawn)…
+> Hi — I'm Khoa's notetaker (New Dawn). I'm recording audio for Khoa's meeting notes; the recording stays on Khoa's computer. / Xin chào — tôi là trợ lý ghi chép của Khoa (New Dawn)…
 
 It leaves when you press Stop, when the meeting ends, when it is removed, or after 60 s alone.
 
@@ -156,6 +156,6 @@ Upkeep: when Meet or Teams change their pages, the notetaker's script needs a fi
 1. **Accept the companion notetaker** and its rule-3 exception (its browser loads Meet and Teams pages), turning D-005 into "the Mac always records; a notetaker goes with it when you send one"? (Proposed: yes.)
 2. **Browser**: your installed Chrome with its own profile (proposed), or a downloaded Chrome for Testing (about 200 MB)?
 3. **Zoom**: stays today's recording (proposed)?
-4. **Name and message**: "Tien's notetaker · New Dawn" plus the bilingual message (proposed), or your wording?
+4. **Name and message**: "Khoa's notetaker · New Dawn" plus the bilingual message (proposed), or your wording?
 5. **Signed-in notetaker**, optional, for organisations that refuse anonymous guests (proposed: yes; a dedicated account is better than your own)?
 6. **Link from your browser's front tab** (needs the Automation permission once), or clipboard and paste only?

@@ -34,7 +34,7 @@ _2026-12-26 · **decisions taken the same day (§11)** · the schema sketch in �
 - The owner's title is stored per workspace in the registry (`owner_title`).
 
 **Minutes are DOCX.**
-- The engine is a home-made template filler (`kernel/export/docx.rs`, using `zip` and `quick-xml`). It fills a base DOCX that was derived from the VIFC template; `rebrand.rs` regex-swaps its colours, fonts and logo.
+- The engine is a home-made template filler (`kernel/export/docx.rs`, using `zip` and `quick-xml`). It fills a base DOCX that was derived from the Contoso template; `rebrand.rs` regex-swaps its colours, fonts and logo.
 - One `.docx` exists per meeting type.
 - PDF is made by driving Word, else LibreOffice, else Pages.
 - Exports go to `<ws>/exports/`.
@@ -76,7 +76,7 @@ _2026-12-26 · **decisions taken the same day (§11)** · the schema sketch in �
 | Before | After |
 |---|---|
 | Workspaces (one DB each), a current workspace, a switcher | **One library** (`library.db`): everything in one place, searched together |
-| A workspace as the "which company is this" answer | **Tags**: coloured labels ("VIFC", "Majoris", "Personal"), each attached to a brand. **A meeting has one tag.** Projects carry one too; **people show the tags of the meetings they're in**. Filter lists by tag; Today shows everything |
+| A workspace as the "which company is this" answer | **Tags**: coloured labels ("Contoso", "Majoris", "Personal"), each attached to a brand. **A meeting has one tag.** Projects carry one too; **people show the tags of the meetings they're in**. Filter lists by tag; Today shows everything |
 | A brand pack per workspace (files) | **Brands**, app-wide like email signatures: several, one default; logo, colours, fonts, header, footer, your name and title as it appears on documents |
 | A meeting in a workspace | A meeting with **one tag**; the tag's **brand** is the minutes' brand (changeable per minutes) |
 | Meeting types per workspace, each pointing at a DOCX | **Meeting types**, app-wide: name, language (and later the summary's structure) — no template |
@@ -136,7 +136,7 @@ Tags replace workspaces as the answer to "what is this about". They don't fence 
 
 ```
 ┌ Minutes ───────────────────────────────────────────────────────────────┐
-│ Brand [● VIFC Fintech Hub ▾]   Labels [EN · VI ▾]   [Regenerate…] [Export PDF] [Email…] │
+│ Brand [● Contoso Fintech Hub ▾] Labels [EN · VI ▾]  [Regenerate…] [Export PDF] [Email…] │
 │ ┌──────────── A4 page 1 ─────────────┐ ┌──────────── A4 page 2 ────────┐ │
 │ │ [logo]      slogan EN / slogan VI   │ │ [logo]                         │ │
 │ │ MEETING MINUTES · BIÊN BẢN HỌP      │ │ 3. Discussion …                │ │
@@ -263,7 +263,7 @@ Earlier versions go in `minutes_version` (meeting_id, doc_json, saved_at, reason
 **5.2 What the owner sees.** First launch of the new version:
 
 > **New Dawn now keeps everything in one library**
-> Your 3 workspaces — VIFC, Majoris, SMIFC — become tags, and their brands become brands. Nothing is deleted: your old data stays where it is, and a safety copy is made first. [Upgrade now] [Quit]
+> Your 3 workspaces — Contoso, Majoris, Fabrikam — become tags, and their brands become brands. Nothing is deleted: your old data stays where it is, and a safety copy is made first. [Upgrade now] [Quit]
 
 - **During:** a progress list, one row per workspace and step.
 - **After:** "Done — 412 meetings, 1,830 people, 96 tasks… moved". This links to the report. If people may be duplicates across your workspaces, the report says so and opens the review.
@@ -317,7 +317,7 @@ FTS rows are not copied. The `transcript_segment`/`summary` inserts run their tr
 
 **Step 8 — agent guides.**
 - The primary workspace's guides become the guides, in `library/agents/`.
-- The other workspaces' guides, if different, are kept in `library/legacy/<slug>/agents/` and listed in the report: "VIFC's Summary guide differed — open to compare".
+- The other workspaces' guides, if different, are kept in `library/legacy/<slug>/agents/` and listed in the report: "Contoso's Summary guide differed — open to compare".
 
 **Step 9 — check.**
 - `PRAGMA integrity_check` and `foreign_key_check`.
@@ -377,7 +377,7 @@ If any step fails, the partial file is deleted, the old app data is untouched, a
 - **Content that used the workspace name** uses the meeting's main tag or brand organisation instead:
   - minutes `Sender`;
   - the email subject;
-  - summary and naming prompts ("for VIFC").
+  - summary and naming prompts ("for Contoso").
 - **The owner's title** (`profile::owner(hub, slug)`, 19 sites) comes from the minutes' brand, else none.
 - **Fan-out loops** become single calls:
   - startup, Today, the lessons sweep, automations, workflow ticks, embeddings, the speaker scan, storage, retention and backup;
@@ -389,7 +389,7 @@ If any step fails, the partial file is deleted, the old app data is untouched, a
 **6.3 The mechanical cleanup**, in later builds, one module per commit and compiler-checked:
 - remove `slug` from commands → regenerate `bindings.ts` → remove it from the bridge functions and query keys → callers;
 - order: meetings, tasks, people/vocabulary, CRM records/views/layouts/navigation, PM (the biggest, 138 commands), workflows, API, inbox/mailbox, the rest;
-- 59 test call sites of `hub.create_workspace("VIFC","test")` → `Library::open_temp()`.
+- 59 test call sites of `hub.create_workspace("Contoso","test")` → `Library::open_temp()`.
 
 ---
 
@@ -460,7 +460,7 @@ Unchanged: every existing table (append-only). `document_template` and the meeti
 
 | Build | Scope | Done when |
 |---|---|---|
-| **Spikes** (dev only, ~1 day) | (a) `newdawn-pdf`: 3-page sample with brand fonts → PDF; check exact A4, vector text, embedded fonts, no blank pages; compare with NSPrintOperation and Chrome. (b) Pagination prototype in TipTap on a real 90-minute meeting's minutes. (c) The upgrade on dev data (majoris + vifc) end to end | PDF route chosen; pagination holds; dev upgrade report clean |
+| **Spikes** (dev only, ~1 day) | (a) `newdawn-pdf`: 3-page sample with brand fonts → PDF; check exact A4, vector text, embedded fonts, no blank pages; compare with NSPrintOperation and Chrome. (b) Pagination prototype in TipTap on a real 90-minute meeting's minutes. (c) The upgrade on dev data (majoris + contoso) end to end | PDF route chosen; pagination holds; dev upgrade report clean |
 | **0.13.0 One library** | The upgrade (§5) with its screen, copy, report and people review. The slug shim (§6.1). Tags (tables, settings pane, chips and filter on Meetings, Today and ⌘K; tags in the Start and Import dialogs). Brands as data (migrated from packs, Settings → Brands with the current fields). Workspace UI removed (switcher, ⌘1–9, menu, wizard, Workspace page → Settings panes). Content uses tag or brand names. **Minutes stay DOCX for this one build**, rendered with the brand chosen from the main tag, so nothing regresses | Rehearsed on the production copy (§5.6.3) and reviewed by the owner |
 | **0.13.1 Minutes in HTML** | Minutes model, generation, canvas with live pagination, brand picker, versions, Export PDF (helper), Print, Copy as rich text, Mail draft with the PDF. Brands editor complete (header, footer rich text, fonts bundled and uploaded, signature, labels, live preview). DOCX engine and templates retired | A real meeting's minutes look right in all three label modes and two brands; PDF equals canvas |
 | **0.13.2 Clean slate** | The mechanical slug removal (§6.3) module by module; tag filters on Tasks (via the meeting), Projects, People, CRM companies; "Tidy storage" (optional: move old files into `library/`, rewrite paths, journal) | No `slug` left outside the upgrade code; `check` and tests green |
