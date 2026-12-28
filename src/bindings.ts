@@ -5316,7 +5316,7 @@ export type Series = {
 	values: (number | null)[],
 };
 
-export type SettingsTab = "general" | "accounts" | "entities" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "about";
+export type SettingsTab = "general" | "accounts" | "entities" | "types" | "people" | "vocabulary" | "agents" | "models" | "backup" | "storage" | "advanced" | "about";
 
 export type Share = {
 	key: string,

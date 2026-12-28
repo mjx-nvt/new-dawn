@@ -22,6 +22,7 @@ pub enum SettingsTab {
     Models,
     Backup,
     Storage,
+    Advanced,
     About,
 }
 
@@ -38,6 +39,7 @@ impl SettingsTab {
             Self::Backup => "backup",
             Self::Storage => "storage",
             Self::Models => "models",
+            Self::Advanced => "advanced",
             Self::About => "about",
         }
     }
