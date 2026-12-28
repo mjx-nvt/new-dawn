@@ -29,7 +29,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; group: string }[] 
   { id: "agents", label: "Agents", group: "Meetings" },
   { id: "backup", label: "Backup", group: "App" },
   { id: "storage", label: "Storage", group: "App" },
-  { id: "models", label: "Models", group: "AI on this Mac" },
+  { id: "models", label: "Models", group: "AI" },
   { id: "about", label: "About", group: "" },
 ];
 

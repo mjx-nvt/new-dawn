@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::error::AppError;
 use crate::events::{OllamaPullFinished, OllamaPullProgress};
+use crate::kernel::ai::cloud;
 use crate::kernel::ai::log::{self as ai_log, AiLogEntry};
 use crate::kernel::ai::queue::{AiQueue, Lane, Task, Turn};
 use crate::kernel::ai::resources;
@@ -146,6 +147,8 @@ pub struct OllamaStatus {
     pub installed: Vec<InstalledModel>,
     /// The embedding model for search by meaning is pulled (D-053).
     pub embed_installed: bool,
+    /// The cloud model text jobs run on instead ("Claude Opus 5.5"), None on this Mac (D-107).
+    pub cloud_model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -255,6 +258,7 @@ pub async fn status() -> OllamaStatus {
         model: model.clone(),
         installed: Vec::new(),
         embed_installed: false,
+        cloud_model: cloud::text_model().map(|m| cloud::label(&m)),
     };
     let Ok(client) = client(Duration::from_secs(2)) else {
         return down();
@@ -286,6 +290,7 @@ pub async fn status() -> OllamaStatus {
                 model,
                 installed,
                 embed_installed,
+                cloud_model: cloud::text_model().map(|m| cloud::label(&m)),
             }
         }
         Err(_) => down(),
@@ -552,11 +557,12 @@ pub struct ChatReply {
 }
 
 /// What one streamed call gave.
-struct Streamed {
-    content: String,
-    tool_calls: Vec<ToolCall>,
-    prompt_tokens: u32,
-    output_tokens: u32,
+#[derive(Debug)]
+pub struct Streamed {
+    pub content: String,
+    pub tool_calls: Vec<ToolCall>,
+    pub prompt_tokens: u32,
+    pub output_tokens: u32,
 }
 
 /// A feature's turn with the text model: holds the AI queue so nothing else runs meanwhile; a long
@@ -574,6 +580,10 @@ pub struct TextSession<'a> {
     num_ctx: u32,
     keep_alive: &'static str,
     silence_limit: Duration,
+    /// Claude or Gemini instead of Ollama, when the owner chose one (D-107).
+    cloud: Option<cloud::Target>,
+    /// A cloud model's effort ("low" … "high"); None: high when thinking is asked, else low.
+    effort: Option<&'static str>,
 }
 
 /// Waits for a turn in `lane`, checks Ollama, and unloads Whisper (never two models at once).
@@ -588,6 +598,13 @@ pub async fn session<'a>(
     task: Task,
 ) -> Result<TextSession<'a>> {
     let turn = resources::acquire(app, lane, task).await;
+    // In Claude or Gemini mode every text job goes there, the agent's own model aside (D-107);
+    // nothing is loaded on the Mac for it.
+    if let Some(target) = cloud::target(&app.state::<crate::kernel::hub::Hub>())? {
+        let mut session = session_on(turn, pool, meeting_id, target.model.clone()).await;
+        session.cloud = Some(target);
+        return Ok(session);
+    }
     let ollama = status().await;
     if !ollama.running {
         bail!(AppError::new(
@@ -627,7 +644,9 @@ pub async fn session_on<'a>(
     meeting_id: Option<&str>,
     model: String,
 ) -> TextSession<'a> {
-    only_loaded(&model).await;
+    if !model.starts_with("claude-") && !model.starts_with("gemini-") {
+        only_loaded(&model).await;
+    }
     TextSession {
         turn,
         pool,
@@ -638,6 +657,8 @@ pub async fn session_on<'a>(
         num_ctx: NUM_CTX,
         keep_alive: KEEP_ALIVE,
         silence_limit: SILENCE_LIMIT,
+        cloud: None,
+        effort: None,
     }
 }
 
@@ -680,7 +701,16 @@ impl<'a> TextSession<'a> {
             num_ctx: NUM_CTX,
             keep_alive: KEEP_ALIVE,
             silence_limit: SILENCE_LIMIT,
+            cloud: None,
+            effort: None,
         }
+    }
+
+    /// The same session on a cloud model (the comparison runs, D-107).
+    pub fn on_cloud(mut self, target: cloud::Target) -> Self {
+        self.model = target.model.clone();
+        self.cloud = Some(target);
+        self
     }
 }
 
@@ -688,6 +718,17 @@ impl TextSession<'_> {
     /// The model this session talks to.
     pub fn model(&self) -> &str {
         &self.model
+    }
+
+    /// Whether this session reads a whole meeting in one call (Claude Opus or Sonnet, Gemini) rather
+    /// than in windows (the Mac's model, Claude Haiku), D-107.
+    pub fn reads_whole(&self) -> bool {
+        self.cloud.is_some() && cloud::reads_whole(&self.model)
+    }
+
+    /// Whether this session talks to Claude or Gemini.
+    pub fn is_cloud(&self) -> bool {
+        self.cloud.is_some()
     }
 
     /// A higher lane waits for the AI: a long run should `make_way` at its next checkpoint.
@@ -700,7 +741,9 @@ impl TextSession<'_> {
     pub async fn make_way(&mut self) {
         if self.turn.wanted() {
             self.turn.make_way().await;
-            only_loaded(&self.model).await;
+            if self.cloud.is_none() {
+                only_loaded(&self.model).await;
+            }
         }
     }
 
@@ -723,6 +766,13 @@ impl TextSession<'_> {
         self
     }
 
+    /// A cloud model's effort for the calls that follow (None: from each request's `think`). The
+    /// Mac's model ignores it.
+    pub fn set_effort(&mut self, effort: Option<&'static str>) -> &mut Self {
+        self.effort = effort;
+        self
+    }
+
     /// Context window for the calls that follow; set it before the first (live asks less, so the
     /// fast model fits beside Whisper).
     pub fn set_num_ctx(&mut self, num_ctx: u32) -> &mut Self {
@@ -736,7 +786,19 @@ impl TextSession<'_> {
         &self,
         request: Request,
         cancel: &AtomicBool,
-        mut on_token: impl FnMut(u32),
+        on_token: impl FnMut(u32) + Send,
+    ) -> Result<Completion> {
+        self.complete_as(request, None, cancel, on_token).await
+    }
+
+    /// `complete`, the answer held to a JSON `schema` (Ollama's `format`, Claude's and Gemini's
+    /// structured output).
+    pub async fn complete_as(
+        &self,
+        request: Request,
+        schema: Option<&serde_json::Value>,
+        cancel: &AtomicBool,
+        mut on_token: impl FnMut(u32) + Send,
     ) -> Result<Completion> {
         if cancel.load(Ordering::Relaxed) {
             bail!(AppError::new("cancelled", "Summary cancelled"));
@@ -745,7 +807,7 @@ impl TextSession<'_> {
         let messages = serde_json::to_value(&request.messages)?;
         // Dropping the call on Cancel closes the connection, which stops Ollama too.
         let result = tokio::select! {
-            result = self.stream(messages, None, request.think, request.max_tokens, cancel, &mut on_token) => result,
+            result = self.call(messages, None, request.think, request.max_tokens, schema, cancel, &mut on_token) => result,
             () = cancelled(cancel) => Err(AppError::new("cancelled", "Summary cancelled").into()),
         };
         let overflow = self.overflowed(&result).await;
@@ -766,7 +828,7 @@ impl TextSession<'_> {
     pub async fn chat(&self, messages: Vec<serde_json::Value>, tools: &serde_json::Value, max_tokens: u32) -> Result<ChatReply> {
         let started = Instant::now();
         let cancel = AtomicBool::new(false);
-        let result = self.stream(serde_json::Value::Array(messages), Some(tools), false, max_tokens, &cancel, &mut |_| {}).await;
+        let result = self.call(serde_json::Value::Array(messages), Some(tools), false, max_tokens, None, &cancel, &mut |_| {}).await;
         let overflow = self.overflowed(&result).await;
         self.log("complete", started, &result, overflow).await;
         if overflow {
@@ -781,6 +843,9 @@ impl TextSession<'_> {
     /// Ollama truncates an over-long prompt silently: a full context counts as an overflow, the
     /// token counts kept in the log row that explains it.
     async fn overflowed(&self, result: &Result<Streamed>) -> bool {
+        if self.cloud.is_some() {
+            return false; // a cloud model says so itself, and its context is a million tokens
+        }
         let num_ctx = self.num_ctx.min(caps(&self.model).await.context);
         matches!(result, Ok(c) if c.prompt_tokens + 16 >= num_ctx)
     }
@@ -819,12 +884,35 @@ impl TextSession<'_> {
         }
     }
 
+    /// One call, to the cloud model when the session has one, else to Ollama.
+    #[allow(clippy::too_many_arguments)]
+    async fn call(
+        &self,
+        messages: serde_json::Value,
+        tools: Option<&serde_json::Value>,
+        think: bool,
+        max_tokens: u32,
+        schema: Option<&serde_json::Value>,
+        cancel: &AtomicBool,
+        on_token: &mut (impl FnMut(u32) + Send),
+    ) -> Result<Streamed> {
+        match &self.cloud {
+            Some(target) => {
+                let effort = self.effort.unwrap_or(if think { "high" } else { "low" });
+                cloud::call(target, &messages, tools, effort, max_tokens, schema, on_token).await
+            }
+            None => self.stream(messages, tools, think, max_tokens, schema, cancel, on_token).await,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn stream(
         &self,
         messages: serde_json::Value,
         tools: Option<&serde_json::Value>,
         think: bool,
         max_tokens: u32,
+        schema: Option<&serde_json::Value>,
         cancel: &AtomicBool,
         on_token: &mut impl FnMut(u32),
     ) -> Result<Streamed> {
@@ -870,6 +958,9 @@ impl TextSession<'_> {
         });
         if let Some(tools) = tools {
             body["tools"] = tools.clone();
+        }
+        if let Some(schema) = schema {
+            body["format"] = schema.clone();
         }
         let response = client(self.silence_limit)?
             .post(format!("{BASE}/api/chat"))

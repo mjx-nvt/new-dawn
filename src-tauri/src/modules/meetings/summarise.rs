@@ -702,6 +702,10 @@ pub const CHECKPOINT: &str = "summarising.json";
 /// template reads them instead of the transcript, unless the owner asks for a fresh reading.
 pub const KEPT: &str = "windows.json";
 
+/// Estimated tokens of transcript in one window when Claude Haiku reads it (D-107): a 1-hour
+/// meeting in two windows rather than six to eight.
+const HAIKU_WINDOW: u32 = 8000;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Checkpoint {
     /// How the run was asked for, so a resume asks the same.
@@ -1003,6 +1007,9 @@ pub async fn trial(
     let people = people::list(&pool).await?;
     let guide = agents::guide(Path::new(&library), Agent::Summary);
     let examples = owner_examples(&pool, &meeting).await.unwrap_or_default();
+    if crate::kernel::ai::cloud::text_model().is_some() {
+        bail!(AppError::invalid("Model checks compare models on this Mac — choose “On this Mac” in Settings → Models first"));
+    }
     let mut session = ollama::session(
         app,
         pool.clone(),
@@ -1069,12 +1076,16 @@ async fn run(
     let feeds_tasks =
         meeting.tasks_at.is_none() && super::summary(&pool, &meeting.id).await?.is_none();
     // What each stage usually takes, for the time-left estimate in the UI.
-    let model = agents::model_for(&pool, Agent::Summary)
-        .await
-        .unwrap_or_else(ollama::model);
-    // A summary call, and a window of the pipeline: its items, who does them, its points (D-105).
+    let cloud = crate::kernel::ai::cloud::text_model();
+    let model = match &cloud {
+        Some(model) => model.clone(),
+        None => agents::model_for(&pool, Agent::Summary).await.unwrap_or_else(ollama::model),
+    };
+    // A summary call, and a window of the pipeline: its items, who does them, its points (D-105);
+    // a model that reads the whole meeting makes one call (D-107).
     let call = agents::typical(&pool, "summary", &model).await;
-    let window = (call.0 * super::extract::CALLS_PER_WINDOW, 0);
+    let per_window = if cloud.as_deref().is_some_and(crate::kernel::ai::cloud::reads_whole) { 1 } else { super::extract::CALLS_PER_WINDOW };
+    let window = (call.0 * per_window, 0);
     let typical = [
         call,
         agents::typical(&pool, "naming", &model).await,
@@ -1187,7 +1198,9 @@ async fn run(
             String::new()
         });
         let style = style(&guide, &examples);
-        let knobs = super::extract::Knobs { think: deep, ..Default::default() };
+        // Claude Haiku reads the windowed way too, in windows four times as long (D-107).
+        let window = if session.is_cloud() { HAIKU_WINDOW } else { super::extract::Knobs::default().window };
+        let knobs = super::extract::Knobs { think: deep, window, ..Default::default() };
         let names: Vec<String> = people.iter().map(|p| format!("{}|{}", p.name, p.aliases.join("|"))).collect();
         let key = fingerprint(&format!(
             "{}\0{}\0{}\0{}",
@@ -1211,21 +1224,29 @@ async fn run(
             place.windows = done.to_vec();
             place.save(&checkpoint);
         };
-        let mut doc = super::extract::summarise(
-            &mut session,
-            &style,
-            &segments,
-            owner_name,
-            &people,
-            notes,
-            &template,
-            &knobs,
-            &cancel,
-            &report,
-            &mut windows,
-            &mut saved,
-        )
-        .await?
+        let mut doc = if session.reads_whole() {
+            // Claude Opus or Sonnet, Gemini Flash: the whole meeting in one call (D-107).
+            session.set_effort(Some(if deep { "high" } else { "medium" }));
+            let read = super::extract::oneread::summarise(&session, &style, &segments, owner_name, &people, notes, &template, &cancel, &report).await;
+            session.set_effort(None);
+            read?
+        } else {
+            super::extract::summarise(
+                &mut session,
+                &style,
+                &segments,
+                owner_name,
+                &people,
+                notes,
+                &template,
+                &knobs,
+                &cancel,
+                &report,
+                &mut windows,
+                &mut saved,
+            )
+            .await?
+        }
         .doc;
         place.windows = windows;
         place.attempts = 0;

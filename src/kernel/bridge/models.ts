@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { commands, events, type AppError, type ModelInfo, type SpeechJob } from "../../bindings";
+import { commands, events, type AppError, type CloudSettings, type ModelInfo, type Provider, type SpeechJob } from "../../bindings";
 import { unwrap } from "./unwrap";
 
 export type { ModelInfo, SpeechJob };
@@ -91,4 +91,51 @@ export function useSetSpeechModel() {
     mutationFn: (v: { job: SpeechJob; model: string | null }) => unwrap(commands.setSpeechModel(v.job, v.model)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SPEECH_CHOICES_KEY }),
   });
+}
+
+// ---- where the text jobs run (D-107) ----
+
+export type { CloudSettings, Provider };
+
+const CLOUD_KEY = ["cloud-settings"] as const;
+
+/** On this Mac, Claude or Gemini, the Claude model, and which keys are kept. */
+export function useCloudSettings() {
+  return useQuery({ queryKey: CLOUD_KEY, queryFn: () => unwrap(commands.cloudSettings()) });
+}
+
+function useCloudMutation<V>(run: (v: V) => Promise<CloudSettings>) {
+  const queryClient = useQueryClient();
+  return useMutation<CloudSettings, AppError, V>({
+    mutationFn: run,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(CLOUD_KEY, settings);
+      // The summary buttons follow the choice (they wait for Ollama only on this Mac).
+      void queryClient.invalidateQueries({ queryKey: ["ollama-status"] });
+    },
+  });
+}
+
+/** Checks a key with the provider and keeps it; "" removes it. */
+export function useSaveCloudKey() {
+  return useCloudMutation(({ provider, key }: { provider: Provider; key: string }) => unwrap(commands.saveCloudKey(provider, key)));
+}
+
+export function useChooseAiProvider() {
+  return useCloudMutation(({ provider, claudeModel }: { provider: Provider; claudeModel?: string }) =>
+    unwrap(commands.chooseAiProvider(provider, claudeModel ?? null)),
+  );
+}
+
+/** "Claude Opus 5.5" for "claude-opus-5-5", "Gemini 3.8 Flash" for "gemini-3.8-flash"; a local model as it is. */
+export function modelLabel(model: string): string {
+  const brand = model.startsWith("claude-") ? "Claude" : model.startsWith("gemini-") ? "Gemini" : null;
+  if (!brand) return model;
+  const words: string[] = [];
+  for (const part of model.slice(brand.length + 1).split("-")) {
+    const last = words[words.length - 1];
+    if (last && /^\d+$/.test(part) && /^[\d.]+$/.test(last)) words[words.length - 1] = `${last}.${part}`;
+    else words.push(part.charAt(0).toUpperCase() + part.slice(1));
+  }
+  return `${brand} ${words.join(" ")}`;
 }

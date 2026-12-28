@@ -69,4 +69,21 @@
 }
 .addField { flex: 1; }
 
+/* Settings → Models → Where your AI runs: the key field and its buttons (D-107). */
+.keyForm {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .hint { margin-top: var(--space-2); max-width: 76ch; }
+
+/* The consent sheet's paragraphs: what leaves the Mac, what never does. */
+.consent {
+  max-width: 60ch;
+  font-size: var(--t-md);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.consent strong { color: var(--ink); font-weight: 600; }

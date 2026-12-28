@@ -69,6 +69,7 @@ export default function AgentsPanel() {
             onReset={() => reset.mutate(g.agent)}
             installed={installed}
             appModel={ollama.data?.model ?? ""}
+            cloudModel={ollama.data?.cloud_model ?? null}
             onModel={(model) => setModel.mutate({ agent: g.agent, model })}
           />
         ))
@@ -95,6 +96,7 @@ function AgentCard({
   onReset,
   installed,
   appModel,
+  cloudModel,
   onModel,
 }: {
   guide: AgentGuide;
@@ -103,6 +105,8 @@ function AgentCard({
   onReset: () => void;
   installed: string[];
   appModel: string;
+  /** Claude or Gemini runs every agent but Live (D-107): no model per agent then. */
+  cloudModel: string | null;
   onModel: (model: string | null) => void;
 }) {
   const [draft, setDraft] = useState(guide.guide);
@@ -128,7 +132,9 @@ function AgentCard({
         </p>
       </div>
       <div className={styles.modelRow}>
-        {guide.agent === "naming" || guide.agent === "tasks" ? (
+        {cloudModel && guide.agent !== "live" ? (
+          <p className="fieldHint">Runs on {cloudModel}, like every agent but Live (Settings → Models → Where your AI runs).</p>
+        ) : guide.agent === "naming" || guide.agent === "tasks" ? (
           <p className="fieldHint">Runs inside the summary, on the Summary agent's model (switching models mid-run costs seconds).</p>
         ) : (
           <label className={styles.model}>

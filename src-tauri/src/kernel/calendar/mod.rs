@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use chrono::Utc;
 use serde::Serialize;
 use specta::Type;
@@ -136,43 +136,15 @@ fn links_path(root: &Path) -> PathBuf {
 }
 
 fn read_links(root: &Path) -> Result<HashMap<String, String>> {
-    match std::fs::read_to_string(links_path(root)) {
-        Ok(text) => Ok(serde_json::from_str(&text).context("calendar-links.json isn't readable")?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
-        Err(e) => Err(e).context("calendar-links.json isn't readable"),
-    }
+    crate::kernel::owner_file::read(&links_path(root))
 }
-
-/// Written whole, owner-only (0600), through a temporary file.
-fn write_links(root: &Path, links: &HashMap<String, String>) -> Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let path = links_path(root);
-    let temp = path.with_extension("json.tmp");
-    let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temp)?;
-    file.write_all(serde_json::to_string_pretty(links)?.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&temp, &path)?;
-    Ok(())
-}
-
-/// One change to the links file at a time (an add and a replace together would lose one).
-static LINKS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn save_link(root: &Path, id: &str, link: &str) -> Result<()> {
-    let _one = LINKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut links = read_links(root)?;
-    links.insert(id.to_owned(), link.to_owned());
-    write_links(root, &links)
+    crate::kernel::owner_file::put(&links_path(root), id, link)
 }
 
 fn drop_link(root: &Path, id: &str) -> Result<()> {
-    let _one = LINKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut links = read_links(root)?;
-    if links.remove(id).is_some() {
-        write_links(root, &links)?;
-    }
-    Ok(())
+    crate::kernel::owner_file::remove(&links_path(root), id)
 }
 
 // ---- reading ----

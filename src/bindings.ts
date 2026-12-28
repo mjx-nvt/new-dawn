@@ -9,6 +9,12 @@ export const commands = {
 	glassStatus: () => typedError<GlassStatus, AppError>(__TAURI_INVOKE("glass_status")),
 	openSettings: (tab: SettingsTab) => typedError<null, AppError>(__TAURI_INVOKE("open_settings", { tab })),
 	listModels: () => typedError<ModelInfo[], AppError>(__TAURI_INVOKE("list_models")),
+	/**  Where the text jobs run: this Mac, Claude or Gemini (D-107), and which keys are kept. */
+	cloudSettings: () => typedError<CloudSettings, AppError>(__TAURI_INVOKE("cloud_settings")),
+	/**  Checks a provider's API key with a free call and keeps it (owner-only file); "" removes it. */
+	saveCloudKey: (provider: Provider, key: string) => typedError<CloudSettings, AppError>(__TAURI_INVOKE("save_cloud_key", { provider, key })),
+	/**  The owner's choice of where text jobs run, and the Claude model. */
+	chooseAiProvider: (provider: Provider, claudeModel: string | null) => typedError<CloudSettings, AppError>(__TAURI_INVOKE("choose_ai_provider", { provider, claudeModel })),
 	/**  Starts (or resumes) a download in the background; progress and the result arrive as events. */
 	startModelDownload: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("start_model_download", { id })),
 	cancelModelDownload: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_model_download", { id })),
@@ -81,7 +87,7 @@ export const commands = {
 	 *  file was attached.
 	 */
 	openSummaryInMail: (meetingId: string) => typedError<boolean, AppError>(__TAURI_INVOKE("open_summary_in_mail", { meetingId })),
-	ollamaStatus: () => typedError<OllamaStatus, AppError>(__TAURI_INVOKE("ollama_status")),
+	ollamaStatus: () => typedError<OllamaStatus_Serialize, AppError>(__TAURI_INVOKE("ollama_status")),
 	openOllamaApp: () => typedError<null, AppError>(__TAURI_INVOKE("open_ollama_app")),
 	/**
 	 *  Starts downloading a model through Ollama (`None` = the selected one); progress arrives as
@@ -90,7 +96,7 @@ export const commands = {
 	pullOllamaModel: (model: string | null) => typedError<null, AppError>(__TAURI_INVOKE("pull_ollama_model", { model })),
 	removeOllamaModel: (model: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_ollama_model", { model })),
 	/**  The text model for every summary from now on. */
-	selectOllamaModel: (model: string) => typedError<OllamaStatus, AppError>(__TAURI_INVOKE("select_ollama_model", { model })),
+	selectOllamaModel: (model: string) => typedError<OllamaStatus_Serialize, AppError>(__TAURI_INVOKE("select_ollama_model", { model })),
 	/**  Drops the text model from memory now. */
 	unloadOllamaModel: () => typedError<null, AppError>(__TAURI_INVOKE("unload_ollama_model")),
 	/**  The meeting types, the default first (a first one is made if there are none). */
@@ -1476,6 +1482,13 @@ export type Clarity =
 "uncertain" | 
 /**  Not translated: several voices at once or a weak signal. */
 "unclear";
+
+export type CloudSettings = {
+	provider: Provider,
+	claude_model: string,
+	has_claude_key: boolean,
+	has_gemini_key: boolean,
+};
 
 /**  A column of the file and the field it fills. */
 export type ColumnMap = ColumnMap_Serialize | ColumnMap_Deserialize;
@@ -3632,7 +3645,9 @@ export type OllamaPullProgress = {
 	total_mb: number,
 };
 
-export type OllamaStatus = {
+export type OllamaStatus = OllamaStatus_Serialize | OllamaStatus_Deserialize;
+
+export type OllamaStatus_Deserialize = {
 	running: boolean,
 	/**  The selected model is pulled. */
 	model_installed: boolean,
@@ -3642,6 +3657,22 @@ export type OllamaStatus = {
 	installed: InstalledModel[],
 	/**  The embedding model for search by meaning is pulled (D-053). */
 	embed_installed: boolean,
+	/**  The cloud model text jobs run on instead ("Claude Opus 5.5"), None on this Mac (D-107). */
+	cloud_model?: string | null,
+};
+
+export type OllamaStatus_Serialize = {
+	running: boolean,
+	/**  The selected model is pulled. */
+	model_installed: boolean,
+	/**  The selected model. */
+	model: string,
+	/**  Every text model Ollama has, for the picker (embedding models aren't text models). */
+	installed: InstalledModel[],
+	/**  The embedding model for search by meaning is pulled (D-053). */
+	embed_installed: boolean,
+	/**  The cloud model text jobs run on instead ("Claude Opus 5.5"), None on this Mac (D-107). */
+	cloud_model: string | null,
 };
 
 /**  Settings → Entities → Edit: the entity's page, with its brand, in the main window (D-103). */
@@ -4940,6 +4971,9 @@ export type ProposedWork_Serialize = {
 	/**  A state proposal's state. */
 	state_id: string | null,
 };
+
+/**  Where the text jobs run. */
+export type Provider = "local" | "claude" | "gemini";
 
 /**
  *  What a list asks for. The filter is Twenty-shaped JSON: `{"and": [...]}`, `{"or": [...]}`,

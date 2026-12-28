@@ -22,6 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::TranscriptSegment;
+
+pub mod oneread;
 use super::summarise::{
     ActionItem, Attendee, Decision, OpenIssue, Section, SectionKind, SummaryDoc, SummaryStage, Topic,
     action_items_markdown, estimate_tokens, mend_brackets, not_discussed, same_person, speaker_label,
@@ -1545,7 +1547,10 @@ mod eval_tests {
     /// the summary, the time and the calls. Knobs: NEWDAWN_EVAL_WINDOW, _OVERLAP, _THINK (0/1), _TEMP, _EXAMPLE (0/1).
     /// NEWDAWN_EVAL_TEMPLATE=<built-in id> writes in that template (Standard by default); the
     /// windows read are kept in `parts.json` and reused, as a re-run does (0.13.4), unless
-    /// NEWDAWN_EVAL_REREAD=1.
+    /// NEWDAWN_EVAL_REREAD=1. On a cloud model (D-107): NEWDAWN_EVAL_CLOUD=<claude-opus-5-5 |
+    /// claude-sonnet-5-5 | claude-haiku-5-5 | gemini-3.8-flash>, NEWDAWN_EVAL_KEYS=<the dev app's
+    /// cloud-keys.json> (the key stays in that file), NEWDAWN_EVAL_EFFORT=<low | medium | high> for a
+    /// one read; its tokens are recorded.
     #[test]
     #[ignore]
     fn eval_pipeline() {
@@ -1564,7 +1569,18 @@ mod eval_tests {
             temperature: knob("NEWDAWN_EVAL_TEMP", defaults.temperature),
             example: knob("NEWDAWN_EVAL_EXAMPLE", u8::from(defaults.example)) == 1,
         };
-        let model = super::super::eval::use_model();
+        let cloud = std::env::var("NEWDAWN_EVAL_CLOUD").ok().filter(|m| !m.is_empty());
+        let keys = std::env::var("NEWDAWN_EVAL_KEYS").ok().map(PathBuf::from);
+        let effort: &'static str = match std::env::var("NEWDAWN_EVAL_EFFORT").as_deref() {
+            Ok("low") => "low",
+            Ok("high") => "high",
+            _ => "medium",
+        };
+        let model = match &cloud {
+            Some(m) => m.clone(),
+            None => super::super::eval::use_model(),
+        };
+        let knobs = if cloud.is_some() && std::env::var("NEWDAWN_EVAL_WINDOW").is_err() { Knobs { window: 8000, ..knobs } } else { knobs };
         let template_id = std::env::var("NEWDAWN_EVAL_TEMPLATE").unwrap_or_else(|_| "standard".to_owned());
         let template = super::super::templates::builtins().into_iter().find(|b| b.id == template_id).expect("a built-in template").template;
         let reread = knob("NEWDAWN_EVAL_REREAD", 0u8) == 1;
@@ -1588,7 +1604,12 @@ mod eval_tests {
                 let segments = super::super::transcript(&pool, &id).await.unwrap();
                 let meeting = super::super::get(&pool, &id).await.unwrap();
                 let mut session = ollama::TextSession::for_test(queue.acquire(Lane::Foreground, Task::new("eval")).await, pool.clone());
+                if let Some(m) = &cloud {
+                    let target = crate::kernel::ai::cloud::Target::for_eval(m, keys.as_deref().expect("set NEWDAWN_EVAL_KEYS")).unwrap();
+                    session = session.on_cloud(target);
+                }
                 session.patient();
+                let since = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
                 let cancel = AtomicBool::new(false);
                 let started = std::time::Instant::now();
                 let notes = meeting.notes_md.clone().unwrap_or_default();
@@ -1599,11 +1620,22 @@ mod eval_tests {
                 let (report, mut saved) = (&|_, _, _, _| {}, |parts: &[Part]| {
                     std::fs::write(&kept, serde_json::to_vec(parts).unwrap()).unwrap();
                 });
-                let result = summarise(&mut session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, &knobs, &cancel, report, &mut done, &mut saved).await;
+                let result = if session.reads_whole() {
+                    session.set_effort(Some(effort));
+                    oneread::summarise(&session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, &cancel, report).await
+                } else {
+                    summarise(&mut session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, &knobs, &cancel, report, &mut done, &mut saved).await
+                };
                 let seconds = started.elapsed().as_secs_f64();
+                let tokens: (Option<i64>, Option<i64>) = sqlx::query_as("SELECT SUM(prompt_tokens), SUM(output_tokens) FROM ai_log WHERE created_at >= ?")
+                    .bind(&since)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap_or((None, None));
                 let record = match result {
                     Ok(x) => serde_json::json!({
                         "variant": variant, "template": template_id, "model": model, "knobs": knobs, "seconds": seconds, "calls": x.calls,
+                        "effort": session.reads_whole().then_some(effort), "tokens_in": tokens.0, "tokens_out": tokens.1,
                         "items": x.items, "points": x.points, "dropped": x.dropped, "dropped_points": x.dropped_points,
                         "dropped_sentences": x.dropped_sentences, "summary": x.doc,
                     }),

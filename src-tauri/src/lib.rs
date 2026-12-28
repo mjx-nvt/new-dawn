@@ -15,6 +15,7 @@ mod events;
 mod kernel {
     pub mod bot;
     pub mod ai {
+        pub mod cloud;
         pub mod days;
         pub mod live;
         pub mod log;
@@ -41,6 +42,7 @@ mod kernel {
     pub mod hub;
     pub mod menu;
     pub mod notify;
+    pub mod owner_file;
     pub mod permissions;
     pub mod profile;
     pub mod csv;
@@ -147,6 +149,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::glass::glass_status,
             commands::window::open_settings,
             commands::models::list_models,
+            commands::models::cloud_settings,
+            commands::models::save_cloud_key,
+            commands::models::choose_ai_provider,
             commands::models::start_model_download,
             commands::models::cancel_model_download,
             commands::models::delete_model,
@@ -766,6 +771,10 @@ pub fn run() {
                 if let Some(model) = hub.app_setting(kernel::ai::ollama::MODEL_SETTING).await? {
                     kernel::ai::ollama::use_model(&model);
                 }
+                kernel::ai::cloud::load(
+                    hub.app_setting(kernel::ai::cloud::PROVIDER_SETTING).await?.as_deref(),
+                    hub.app_setting(kernel::ai::cloud::CLAUDE_MODEL_SETTING).await?.as_deref(),
+                );
                 let idle = hub
                     .app_setting(kernel::ai::whisper::IDLE_UNLOAD_SETTING)
                     .await?;

@@ -1,12 +1,18 @@
 [package]
 name = "new-dawn"
-version = "0.13.4"
+version = "0.13.5"
 description = "New Dawn — a local-first personal workspace for people who work across several companies."
 authors = ["Tien Nguyen"]
 edition = "2024"
-rust-version = "1.87"
+rust-version = "1.94.1"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+# rust-version 1.94.1 (the `anthropic` crate needs it, D-107) turned on two style suggestions for
+# newer syntax (let-chains, `as_chunks`); the code written before keeps its nested ifs.
+[lints.clippy]
+collapsible_if = "allow"
+chunks_exact_to_as_chunks = "allow"
 
 [lib]
 # The `_lib` suffix keeps the lib name unique from the bin name (Windows quirk).
@@ -79,6 +85,7 @@ chrono-tz = "0.10"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSNotification", "NSOperation", "NSString", "block2"] }
 block2 = "0.6"
+anthropic = "0.5.0"
 
 # ── Added per phase (see docs/playbook.md). Keep this list honest: add a crate
 #    in the prompt that first needs it, and check its current API on docs.rs. ──

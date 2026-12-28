@@ -17,6 +17,10 @@
 # file that downloads (HTTPS GET, calendar.google.com / outlook.office365.com / outlook.live.com /
 # outlook.office.com only, checked in code); ics.rs and mod.rs only read Meet/Teams/Zoom links in the
 # calendar text and hold test fixtures. reqwest is used in fetch.rs alone (checked below).
+# Fourth exception (D-107): Claude or Gemini, only when the owner chooses one in Settings → Models
+# with their own key. Only kernel/ai/cloud/ may reach them: claude.rs through the official SDK (the
+# `anthropic` crate, which knows api.anthropic.com itself), gemini.rs at
+# generativelanguage.googleapis.com. Both checked below.
 # Not a request: the entity footer editor (D-103) adds https:// to a link the owner types for the
 # printed minutes; New Dawn never opens it (openOnClick off).
 set -euo pipefail
@@ -33,10 +37,16 @@ violations=$(grep -rnE 'https?://' --include='*.rs' --include='*.ts' --include='
   | grep -vE '^src-tauri/src/kernel/bot/session\.rs:[0-9]+:.*(format!\("https://\{bare\}"\)|Platform::of\()' \
   | grep -vE '^src/modules/entities/FooterEditor\.tsx:[0-9]+:.*`https://\$\{url\}`' \
   | grep -vE '^src-tauri/src/kernel/calendar/(fetch|ics|mod)\.rs:' \
+  | grep -vE '^src-tauri/src/kernel/ai/cloud/gemini\.rs:[0-9]+:.*"https://generativelanguage\.googleapis\.com/' \
   || true)
 
 if grep -lE 'reqwest' src-tauri/src/kernel/calendar/*.rs | grep -vqE '/fetch\.rs$'; then
   echo "❌ Only kernel/calendar/fetch.rs may download a calendar (D-104)."
+  exit 1
+fi
+
+if grep -rlE 'anthropic::|generativelanguage\.googleapis' src-tauri/src | grep -vqE '^src-tauri/src/kernel/ai/cloud/'; then
+  echo "❌ Only kernel/ai/cloud/ may talk to Claude or Gemini (D-107)."
   exit 1
 fi
 

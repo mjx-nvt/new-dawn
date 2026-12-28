@@ -1,3 +1,43 @@
+# Last Build — Choose your AI: on this Mac, Claude or Gemini · release 0.13.5
+_2026-12-28 · plan `docs/plan-0.13.5.md` (draft v3, your "Yes go, build it"); D-107_
+
+## What changed
+- **Settings → Models → Where your AI runs**: one choice for every text job — **On this Mac** (the default, unchanged), **Claude** or **Gemini**. Nothing falls back from one to another.
+  - **Claude**: pick Opus 5.5 (default), Sonnet 5.5 or Haiku 5.5; paste an API key from the Claude Console → **Check and save** (a test call first; the key is then kept on this Mac only); **Use Claude**.
+  - **Gemini**: Gemini 3.8 Flash; a key from Google AI Studio, checked the same way; **Use Gemini**.
+  - Switching shows what is sent (the transcript text, your notes, the people's names) and what never leaves (audio, voices, recordings; transcription, who spoke and Live translation stay here). Gemini adds the free-key note.
+  - **What it costs** sits beside each key: Claude is billed to the Console account, not the subscription — Max, Ultra and Team include monthly API credits to claim once on claude.ai; Gemini is free within Google's limits.
+  - Removing the key of the provider in use switches back to this Mac.
+- **Pipelines**: Opus, Sonnet and Flash read a whole meeting in one call (`extract/oneread.rs`) and the code checks it as before. Haiku reads it in 8k-token windows with the existing pipeline. On this Mac nothing changed.
+- **Live translation, transcription, voices, the owner's voice and Apple's translation always stay on this Mac.**
+- The summary says "Written by Claude Opus 5.5" (or the model used). Settings → Agents shows one model for all agents but Live in a cloud mode. Model checks run only in On this Mac mode.
+- Errors say what to fix: a wrong key ("… didn't accept the API key — check it in Settings → Models"), the provider's own reason for no credits or a refusal, offline. Gemini's rate limit waits as Google asks (up to 4 tries).
+- **From the architecture review**: Claude tool chats (assistant, CRM, inbox, projects, workflows) send each reply back whole, thinking included (Opus 5.5 can't turn thinking off, and round 2 would have failed); an unanswered tool call in a stored thread is answered "Not run."; Gemini's thought signatures match in order, it follows no redirects, doesn't wait out a day's quota, and gives up on a request silent for 5 minutes; a damaged keys file reads as empty; the Claude model select shows its errors; the model checks say "choose On this Mac" before anything else. The owner-only secrets file code is one helper (`kernel/owner_file.rs`) for the calendar links and the keys.
+- **Under the hood**: `kernel/ai/cloud/{mod,claude,gemini}.rs` behind `TextSession`; the official `anthropic` crate 0.5 (Rust 1.94.1 minimum; two new clippy lints allowed); keys in `cloud-keys.json` (0600); rule 3's fourth exception enforced by `check-localhost-only.sh`; CLAUDE.md, `ai-engine.md` §13.
+
+## Checked
+- `cargo test --lib` 252 passed (27 ignored), `cargo clippy --all-targets -D warnings`, `pnpm tsc --noEmit`, the localhost check (and its new guard fails on a probe file outside `cloud/`); `architect-reviewer` (one must-fix and nine smaller items, all but the label copy in `bridge/models.ts` fixed).
+- Dev app, light and dark: Settings → Models in each view (On this Mac, Claude, Gemini); a made-up key for each provider gives its "didn't accept the API key" message and writes no `cloud-keys.json`.
+
+## Measured (D-107 has the tables)
+- **Live keys, made-up words** (`cloud_live`, ignored test): Opus, Sonnet, Haiku and Gemini Flash each pass the key test, an answer in a schema and a two-round tool chat (the case the architecture review caught: Claude's thinking is now sent back with tool results).
+- **Your 9 meetings** (copies in the dev eval folder), against qwen3.5:4b's summaries from the same windows, one blind Sonnet fact-checker round:
+  - Opus 5.5: 32 s and $0.14 a meeting; 0.11 unsupported sentences a meeting (qwen 3.11); to-dos 100 % real (qwen 64 %), owner right 95 % (qwen 66 %); 8 to-dos a meeting against qwen's 28, the same share of the reference to-dos found (0.51–0.54 vs 0.52–0.57).
+  - Sonnet 5.5: 24 s, $0.05; 0.33 unsupported; to-dos 98 % real; finds fewer (recall 0.40–0.44).
+  - Haiku 5.5: 26 s, under a cent; 1.00 unsupported; to-dos 83 % real; 21 a meeting.
+  - Gemini Flash: works (key, schema, tool chat) but **not measured on your meetings**: the key's billing wasn't confirmed (plan D6). Google was overloaded during the test (503s, a one-word answer in 84 s).
+- One Opus read came back with no items for a 54-minute meeting; such a read is now asked once more.
+
+## Manual steps
+- None to keep working as before: On this Mac stays the default. To use Claude or Gemini, add a key in Settings → Models.
+
+## Not checked
+- Reduce Transparency (can't be toggled from the harness).
+- Gemini Flash on real meetings (above).
+- A summary written by Claude inside the dev app's UI end to end (the same code ran in the eval; the Settings screens and errors were checked in the app).
+
+---
+
 # Last Build — Templates: one shape for the summary and the minutes · release 0.13.4
 _2026-12-28 · plan `docs/plan-0.13.4.md` (your "go", D1–D8 as recommended; D3: existing types become Standard with signatures); D-106_
 

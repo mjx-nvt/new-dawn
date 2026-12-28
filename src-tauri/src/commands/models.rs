@@ -4,6 +4,7 @@ use crate::kernel::ai::whisper::{self, WhisperEngine};
 use crate::kernel::hub::Hub;
 
 use crate::error::AppError;
+use crate::kernel::ai::cloud::{self, CloudSettings, Provider};
 use crate::kernel::ai::models::{self, ModelInfo, ModelStore, SpeechChoice, SpeechJob};
 use crate::kernel::ai::queue::{Activity, AiQueue};
 use crate::kernel::ai::resources::{self, AiPolicy};
@@ -164,4 +165,25 @@ pub async fn set_meeting_reference(
     on: bool,
 ) -> Result<(), AppError> {
     Ok(model_check::set_reference(&hub.pool()?, &meeting_id, on).await?)
+}
+
+/// Where the text jobs run: this Mac, Claude or Gemini (D-107), and which keys are kept.
+#[tauri::command]
+#[specta::specta]
+pub fn cloud_settings(hub: State<'_, Hub>) -> Result<CloudSettings, AppError> {
+    Ok(cloud::settings(&hub)?)
+}
+
+/// Checks a provider's API key with a free call and keeps it (owner-only file); "" removes it.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_cloud_key(hub: State<'_, Hub>, provider: Provider, key: String) -> Result<CloudSettings, AppError> {
+    Ok(cloud::save_key(&hub, provider, &key).await?)
+}
+
+/// The owner's choice of where text jobs run, and the Claude model.
+#[tauri::command]
+#[specta::specta]
+pub async fn choose_ai_provider(hub: State<'_, Hub>, provider: Provider, claude_model: Option<String>) -> Result<CloudSettings, AppError> {
+    Ok(cloud::choose(&hub, provider, claude_model.as_deref()).await?)
 }

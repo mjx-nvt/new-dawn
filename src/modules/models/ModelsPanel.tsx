@@ -17,6 +17,7 @@ import { useAiPolicy, useSetAiPolicy } from "../../kernel/bridge/activity";
 import type { AppError } from "../../kernel/bridge/unwrap";
 import MenuButton from "../../kernel/shell/MenuButton";
 import styles from "./ModelsPanel.module.css";
+import CloudChoice from "./CloudChoice";
 import ModelCheckSection from "./ModelCheck";
 import TextModels from "./TextModels";
 import { useOllamaPull } from "../../kernel/bridge/onboarding";
@@ -35,13 +36,16 @@ export function SpeechModels() {
   return <ModelList models={models.data ?? []} progress={progress} errors={errors} loading={models.isPending} />;
 }
 
-/** Settings → Models: the text model (Ollama) and the local Whisper and VAD models. */
+/** Settings → Models: where the text jobs run (this Mac, Claude or Gemini, D-107), the text model
+ *  (Ollama) and the local Whisper and VAD models. */
 export default function ModelsPanel() {
   return (
     <>
+      <CloudChoice />
+
       <section className="section">
-        <h2 className="sectionTitle">Text model</h2>
-        <p className="sectionSubtitle">Writes the summaries, through Ollama on this Mac</p>
+        <h2 className="sectionTitle">Text model on this Mac</h2>
+        <p className="sectionSubtitle">Writes the summaries when they run on this Mac, and Live's translation always, through Ollama</p>
         <TextModels />
       </section>
 

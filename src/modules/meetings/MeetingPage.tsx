@@ -78,7 +78,7 @@ export default function MeetingPage() {
 
   const m = meeting.data;
   const busy = !m || m.status === "recording" || m.status === "transcribing" || m.status === "summarising";
-  const ollamaReady = !!ollama.data?.running && !!ollama.data.model_installed;
+  const ollamaReady = !!ollama.data?.cloud_model || (!!ollama.data?.running && !!ollama.data.model_installed);
   const showTab = (next: MeetingTab) => void navigate({ to: "/meetings/$meetingId", params: { meetingId }, search: { tab: next }, replace: true });
   const error = lastError ?? retranscribe.error ?? summarise.error;
 

@@ -28,6 +28,7 @@ import { CheckIcon, SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
 import AiProgress, { SummaryBar, useNow } from "./AiProgress";
 import { useAgents } from "../../kernel/bridge/agents";
+import { modelLabel } from "../../kernel/bridge/models";
 import { useProfile } from "../../kernel/bridge/profile";
 import AttendeesBlock from "./AttendeesBlock";
 import NamesSheet from "./NamesSheet";
@@ -52,7 +53,8 @@ export default function SummaryTab({ meeting, lang, onLang }: { meeting: Meeting
   const profile = useProfile();
   // The Summary agent's own model, or the app's (the backend falls back to it when the agent's is gone).
   const agentModel = agents.data?.find((g) => g.agent === "summary")?.model;
-  const ollamaReady = !!ollama.data?.running && (ollama.data.model_installed || ollama.data.installed.some((m) => m.name === agentModel));
+  // Claude or Gemini need no Ollama (D-107).
+  const ollamaReady = !!ollama.data?.cloud_model || (!!ollama.data?.running && (ollama.data.model_installed || ollama.data.installed.some((m) => m.name === agentModel)));
   // The newest problem wins: a fresh start attempt clears an older job error and vice versa.
   const error = summarise.error ?? lastError ?? summary.error;
   // `reread`: read the transcript again; without it a re-run rewrites from the last reading.
@@ -202,7 +204,7 @@ function Sections({ meeting, view, busy, canRun, onRun, lang, otherLang, onLang 
       <div className={styles.sectionsHead}>
         <p className="fieldHint aiMark">
           <SparkleIcon />
-          {edited ? `Edited ${formatWhen(view.edited_at ?? view.updated_at)} · written by ${view.model ?? "Qwen"}` : `Written by ${view.model ?? "Qwen"} · ${formatWhen(view.updated_at)}`}
+          {edited ? `Edited ${formatWhen(view.edited_at ?? view.updated_at)} · written by ${modelLabel(view.model ?? "Qwen")}` : `Written by ${modelLabel(view.model ?? "Qwen")} · ${formatWhen(view.updated_at)}`}
           {view.doc.template && ` · ${view.doc.template}`}
         </p>
         <MenuButton

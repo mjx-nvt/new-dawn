@@ -91,6 +91,65 @@ _2026-11-02_
 
 ---
 
+## D-107 — Choose your AI: on this Mac, Claude or Gemini, one at a time
+_2026-12-28 (0.13.5)_
+
+**Context**: the owner asked to "be a bit open for the use of AI": Claude and Gemini as choices, with a note for Max subscribers, learning from Meetily. Their revisions: one exclusive choice (Local is local only, Claude is Claude only, Gemini is Gemini only), a pipeline per choice (keep qwen3.5:4b's; a simpler one for Opus and Sonnet, a separate one for the weaker Haiku; Gemini Flash only, tuned for it), and Live translation unchanged on this Mac. Plan `docs/plan-0.13.5.md` (D1–D6, "Yes go, build it").
+
+**Decision**:
+- **One choice, app-wide** (Settings → Models → Where your AI runs): On this Mac (the default) | Claude | Gemini. It's the registry setting `ai_provider` (+ `claude_model`), read at launch into `kernel/ai/cloud::MODE`; no migration. Nothing falls back from one to another: a cloud failure stops the job with the provider's reason.
+- **What never leaves the Mac, in every mode**: transcription (Whisper), voices (FluidAudio), the owner's voice, Apple's translation, and **Live translation**, whose session always goes to Ollama (D2).
+- **One choke point**: `TextSession` (`kernel/ai/ollama.rs`). `ollama::session` asks `cloud::target` and, in Claude or Gemini mode, sends every call there; the 11 modules don't change. Cloud jobs still take the one queue turn but never load or unload Ollama. `ai_log` gets the model, tokens and time, never content.
+- **Claude** (D1): Opus 5.5 (default), Sonnet 5.5 or Haiku 5.5, one model for everything, through the official `anthropic` crate (0.5, beta; `rust-version` 1.87 → 1.94.1, with two clippy lints the bump turned on allowed rather than rewriting old code). Adaptive thinking with effort set explicitly, structured output (`output_config.format`), streaming, no temperature; the server-side refusal fallback (`fallbacks: "default"`) on Opus and Sonnet (Haiku has none).
+- **Gemini**: `gemini-3.8-flash` only, by REST (no official Rust SDK): `streamGenerateContent` over SSE, `responseJsonSchema`, `thinkingLevel`, thought signatures echoed back on tool turns; 429 and 5xx retried after the wait Google asks for (4 tries, at most 90 s each).
+- **A pipeline per model**: Opus, Sonnet and Flash read the whole meeting in **one call** (`modules/meetings/extract/oneread.rs`) — the numbered transcript, the people, the notes and the template in; every item with its line, exact quote, owner and deadline, and the template's sections out, in one schema. The same checks as D-105 then build the summary (quotes in their line, deadlines only as said, owners canonical or Unassigned). Haiku runs the windowed pipeline (D-105/D-106) with 8k-token windows instead of 2k. On this Mac nothing changes.
+- **Tool chats on Claude** (the assistant, CRM, inbox, projects, workflows): each reply that called tools is kept whole in the session, thinking included, and sent back unchanged with the results. The API requires that when the model thinks first, and Opus 5.5 can't turn thinking off. A call left without its result in a stored thread is answered "Not run.", since Claude refuses a history with an unanswered tool use. Gemini's thought signatures go back matched in order.
+- **Keys** in `cloud-keys.json` beside the library, 0600, written through a temp file: never a database, backup, log, `ai_log` or the Keychain (the app is ad-hoc signed). It shares `kernel/owner_file.rs` with the calendar links (D-104); a damaged file reads as empty, so the owner can paste again instead of being stuck. A key is saved only after a test call (Claude: `models.retrieve`; Gemini: a GET on the model); removing the key of the provider in use switches back to this Mac.
+- **Consent at each switch**: switching to Claude or Gemini shows a sheet with what goes to Anthropic or Google (the transcript text, your notes, the people's names — for every text job) and what never does (the audio, the voices, the recordings); Gemini adds that a free key's data may be used to improve Google's products.
+- **The billing notes** beside the key (as of 2026-12-28): Claude is billed to the Claude Console account, not the subscription; Max, Ultra and Team plans include monthly API credits ($100 / $200 / up to $500) to claim once on claude.ai; Pro and Free pay per use. Gemini is free within Google's limits, a few cents a meeting with billing on.
+- **Rule 3** gains its fourth exception: only `kernel/ai/cloud/` reaches `api.anthropic.com` (through the SDK) and `generativelanguage.googleapis.com`; `check-localhost-only.sh` fails if `anthropic::` or that host appears anywhere else.
+- **Per-agent model selects** stay for On this Mac only (D3); in a cloud mode Settings → Agents says every agent but Live runs on the chosen model. The model checks (`trial`) compare models on this Mac only.
+
+**Measured** (2026-12-28; the 9 production meetings, copies in the dev eval folder, Standard template; Claude at effort medium; qwen3.5:4b's summary from the same windows as D-106, judged again in this round)
+- **Time, cost** a meeting (tokens from `ai_log`; prices of 2026-12-28):
+
+  | | time (max) | tokens in / out | cost |
+  |---|---|---|---|
+  | qwen3.5:4b on this Mac | 287 s (D-106) | — | — |
+  | Opus 5.5, one read | 32 s (46 s) | 16.8k / 3.6k | $0.14 |
+  | Sonnet 5.5, one read | 24 s (127 s) | 16.8k / 1.5k | $0.05 |
+  | Haiku 5.5, 8k windows | 26 s (37 s) | 37.6k / 5.7k | $0.007 |
+
+  $100 of Max API credit is about 700 meetings on Opus.
+- **A blind Sonnet fact-checker** per 3 meetings, every written sentence (overview, discussion) and every to-do of the four in one shuffled pool, the same strict prompt as D-106 plus "is this to-do a real follow-up, and is its owner right":
+
+  | | unsupported sentences | a meeting | to-dos a meeting | real | owner right (of real) |
+  |---|---|---|---|---|---|
+  | qwen3.5:4b | 28 of 110 | 3.11 | 27.8 | 64 % | 66 % |
+  | Opus 5.5 | 1 of 150 | 0.11 | 8.2 | 100 % | 95 % |
+  | Sonnet 5.5 | 3 of 170 | 0.33 | 7.2 | 98 % | 91 % |
+  | Haiku 5.5 | 9 of 150 | 1.00 | 21.1 | 83 % | 84 % |
+
+  qwen's 3.11 is higher than D-106's 2.0 for the same summaries: another round and judge prompt (the reason a baseline is judged in the same round).
+- **Against the Sonnet references** (`scripts/eval/score.py`, bge-m3 matching; tune / held-back meetings): to-do precision qwen 0.40 / 0.27, Opus 0.95 / 0.78, Sonnet 0.83 / 0.83, Haiku 0.57 / 0.38; recall qwen 0.57 / 0.52, Opus 0.51 / 0.54, Sonnet 0.40 / 0.44, Haiku 0.60 / 0.67; owner right qwen 0.38 / 0.30, Opus 0.72 / 0.60. Decisions recall: qwen 0.10 / 0.00, Opus 0.53 / 0.38. Open questions stay rare in every model's summary (recall ≤ 0.29). The references and the judge are Sonnet, which may favour Claude's wording; the judge saw no model names.
+- **So**: Opus meets the plan (under a minute, fewer unsupported sentences, better to-do precision); Sonnet is close at a third of the cost but finds fewer to-dos; Haiku is more accurate than qwen but lists many more to-dos than are real. Nothing was tuned: effort medium and 8k windows stand.
+- **Once in 9 Opus runs** the one read came back with no items for a 54-minute meeting (its second read found 23): a meeting of 40 lines or more read back empty is now read once more.
+- **Gemini 3.8 Flash**: the key test, a schema answer and a two-round tool chat work (the generateContent fields `responseJsonSchema` and `thinkingConfig.thinkingLevel` are accepted). Google answered "high demand" (503) or held requests 90 s+ during the test (a one-word answer took 84 s). **Not measured on the meetings**: the key's billing wasn't confirmed, and on a free key Google may use what's sent (plan D6). The one read on Flash is the same code as on Opus; its accuracy on the meetings is the gap, to measure once a billing-enabled key is confirmed.
+
+**Rejected**:
+- a cloud model per agent or a mix of providers: the owner asked for one choice, and a mix makes "what left my Mac" hard to say;
+- Live translation in the cloud: it's good on this Mac, and a round trip per line is slower;
+- keeping the windows on Opus: a 1-hour meeting is about 15k tokens of a 1M window, and one call is faster, cheaper per meeting and has nothing to keep;
+- the Keychain: ad-hoc signing asks for the password at every launch (D-104's reason);
+- an OpenAI-compatible shim for both: each provider's own features (structured output, refusal fallback, thought signatures) would be lost.
+
+**Means for future work**:
+- A new Claude model is one line in `CLAUDE_MODELS` and its label; whether it reads whole or in windows is `cloud::reads_whole`.
+- If the Rust SDK leaves beta with breaking changes, only `cloud/claude.rs` moves.
+- Prices change (Gemini Flash doubles on 1 Jan 2027): the notes beside the key are the place to update.
+
+---
+
 ## D-106 — Templates: a meeting type shapes the summary and the minutes alike
 _2026-12-28 (0.13.4)_
 
