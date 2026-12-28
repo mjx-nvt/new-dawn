@@ -203,7 +203,10 @@ def known(mid, variant):
     """The owner's own tasks from this meeting that they ticked done in the library: known real.
     Returns (ticked, found, found and given to the owner)."""
     import sqlite3
-    db = sqlite3.connect(f"file:{os.path.join(E, 'prod-1227', 'library.db')}?mode=ro", uri=True)
+    path = os.path.join(E, "prod-1227", "library.db")
+    if not os.path.exists(path):  # a made-up set: no library of real ticks
+        return (0, 0, 0)
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     meta = json.load(open(os.path.join(E, "m", mid, "meta.json")))
     titles = [t for (t,) in db.execute("SELECT title FROM task WHERE meeting_id LIKE ? AND done_at IS NOT NULL AND deleted_at IS NULL AND owner IN ('', ?)", (mid + "%", meta.get("owner", "")))]
     run = run_items(mid, variant)

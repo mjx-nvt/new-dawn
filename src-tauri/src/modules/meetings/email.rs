@@ -52,6 +52,12 @@ pub fn subject_line(label: &str, title: &str, held_on: &str) -> String {
 /// discussion topics with their substance — more detail than the overview), decisions, action
 /// items, sign-off. Returns (subject, Markdown body).
 pub fn render(doc: &SummaryDoc, ctx: &EmailContext) -> (String, String) {
+    render_with(doc, ctx, &[])
+}
+
+/// `render` with the key points the summary's one read wrote for the email (D-108), checked like
+/// its sentences; none → the summary's own highlights and topics.
+pub fn render_with(doc: &SummaryDoc, ctx: &EmailContext, key_points: &[String]) -> (String, String) {
     let vi = ctx.language == Language::Vi;
     let mut body = String::from(if vi {
         "Kính gửi anh chị,\n\n"
@@ -71,8 +77,9 @@ pub fn render(doc: &SummaryDoc, ctx: &EmailContext) -> (String, String) {
             display_date(ctx.held_on)
         )
     });
-    let mut points: Vec<String> = doc.highlights.iter().map(|h| format!("- {h}")).collect();
-    for t in &doc.discussion {
+    let own = key_points.is_empty();
+    let mut points: Vec<String> = if own { &doc.highlights[..] } else { key_points }.iter().map(|h| format!("- {h}")).collect();
+    for t in doc.discussion.iter().filter(|_| own) {
         let detail = t
             .points
             .iter()

@@ -17,7 +17,7 @@ const BILLING: Record<"claude" | "gemini", string> = {
   claude:
     "Billed to your Claude Console account, not your Claude subscription. Max, Ultra and Team plans include monthly API credits ($100 / $200 / up to $500): claim them once on claude.ai → Settings → Billing → API credits, then use a key from that Console organization. Pro and Free plans pay per use.",
   gemini:
-    "Free within Google's limits, but on a free key Google may use what you send to improve its products. With billing turned on it isn't used that way, and a meeting costs a few cents.",
+    "A free key allows up to about 20 meetings a day (Google's 20 requests, counted from midnight Pacific time), and Google may use what you send to improve its products. With billing turned on it isn't used that way, and a meeting costs a few cents.",
 };
 
 const WHERE_KEY: Record<"claude" | "gemini", string> = {

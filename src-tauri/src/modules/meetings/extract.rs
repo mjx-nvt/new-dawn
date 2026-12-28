@@ -173,6 +173,8 @@ pub struct Extracted {
     pub dropped_points: Vec<String>,
     pub dropped_sentences: Vec<String>,
     pub calls: u32,
+    /// The follow-up agents' answers, when the one read gave them (D-108).
+    pub follow: Option<oneread::Follow>,
 }
 
 /// The calls a window usually takes (items, who does them when the words don't say, points), for
@@ -1037,13 +1039,18 @@ fn figures(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_ascii_digit()).filter(|d| !d.is_empty()).map(str::to_owned).collect()
 }
 
-/// Capitalised words past a sentence's first: the names a sentence uses.
+/// Capitalised words past each sentence's first: the names a text uses ("Sarah's" is Sarah).
 fn names_in(text: &str) -> Vec<String> {
-    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .filter(|w| !w.is_empty())
-        .skip(1)
-        .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().count() >= 3)
-        .map(people::fold)
+    text.split(['.', '!', '?', ':', ';', '\n'])
+        .flat_map(|sentence| {
+            sentence
+                .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+                .filter(|w| !w.is_empty())
+                .skip(1)
+                .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().count() >= 3)
+                .map(|w| people::fold(w.strip_suffix("'s").unwrap_or(w)))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
@@ -1335,6 +1342,9 @@ mod tests {
         assert_eq!(into.overview, "Lan starts the pilot. It runs in January.");
         assert_eq!(into.custom, ["", "- The pilot may slip.\n- The plan may be late.", "Minh sends the plan."]);
         assert_eq!(dropped, ["It goes to Bob.", "It goes to Zed."]);
+        // A name's possessive is the name; a later sentence's first word isn't a name.
+        assert!(grounded("The plan is Minh's. Whether Lan starts in January is open.", &heard));
+        assert!(!grounded("The plan is Bob's.", &heard));
         assert!(compose_prompt(Some(3), Some(5), &[&as_list], true).contains("\"c1\": Risks: What could go wrong. A list of at most 2"));
     }
 
@@ -1479,6 +1489,100 @@ mod eval_tests {
     use crate::kernel::ai::queue::{AiQueue, Lane, Task};
     use crate::modules::people;
 
+    /// Made-up meetings, for a provider whose free tier may learn from what it reads (D-107):
+    /// `NEWDAWN_EVAL_SEED=<a folder with people.json and m/<8 hex>/script.json> NEWDAWN_EVAL_ROOT=<a
+    /// new folder> cargo test eval_seed -- --ignored --nocapture` makes a library of them with
+    /// their speakers named, for `eval_export` and `eval_pipeline`. people.json: `{"owner":
+    /// {"name"}, "people": [{"name", "title", "organisation", "aliases"}]}`; a script: `{"held_on":
+    /// "YYYY-MM-DD", "start": "HH:MM" (Vietnam time), "title", "language": "auto|vi|en", "lines":
+    /// [{"at": "mm:ss", "who": <the owner, a person or "Speaker N">, "lang": "vi|en", "text"}]}`.
+    #[test]
+    #[ignore]
+    fn eval_seed() {
+        use crate::kernel::ai::whisper::{Language, Segment};
+        use super::super::{MeetingStatus, NewMeeting, Speaker};
+        let seed = PathBuf::from(std::env::var("NEWDAWN_EVAL_SEED").expect("set NEWDAWN_EVAL_SEED"));
+        let root = PathBuf::from(std::env::var("NEWDAWN_EVAL_ROOT").expect("set NEWDAWN_EVAL_ROOT"));
+        assert!(!root.exists(), "a new folder");
+        let read = |path: PathBuf| -> serde_json::Value { serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap() };
+        let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+        let cast = read(seed.join("people.json"));
+        let owner = text(&cast["owner"]["name"]);
+        tauri::async_runtime::block_on(async {
+            let hub = crate::kernel::hub::Hub::open(root).await.unwrap();
+            hub.registry().set_setting("owner_name", &owner).await.unwrap();
+            assert!(hub.open_library().await.unwrap());
+            let pool = hub.pool().unwrap();
+            let mut ids = std::collections::HashMap::new();
+            for p in cast["people"].as_array().unwrap() {
+                let aliases = p["aliases"].as_array().map(|a| a.iter().map(text).collect()).unwrap_or_default();
+                let input = people::PersonInput { id: None, name: text(&p["name"]), title: text(&p["title"]), organisation: text(&p["organisation"]), aliases };
+                ids.insert(text(&p["name"]), people::save(&pool, input).await.unwrap().id);
+            }
+            let mut dirs: Vec<PathBuf> = std::fs::read_dir(seed.join("m")).unwrap().flatten().map(|e| e.path()).filter(|d| d.join("script.json").exists()).collect();
+            dirs.sort();
+            for dir in dirs {
+                let script = read(dir.join("script.json"));
+                let id = format!("{}-0000-7000-8000-000000000000", dir.file_name().unwrap().to_str().unwrap());
+                let held = format!("{} {}", text(&script["held_on"]), script["start"].as_str().unwrap_or("09:00"));
+                let held = chrono::NaiveDateTime::parse_from_str(&held, "%Y-%m-%d %H:%M").unwrap().and_utc().timestamp() - 7 * 3600;
+                let lang = |v: &serde_json::Value| serde_json::from_value::<Language>(v.clone()).ok();
+                let title = text(&script["title"]);
+                let new = NewMeeting { id: &id, meeting_type_id: None, title: &title, held_at_unix: held, language: lang(&script["language"]).unwrap_or_default(), audio_path: "", status: MeetingStatus::Recorded };
+                super::super::create(&pool, new).await.unwrap();
+                let lines = script["lines"].as_array().unwrap();
+                let start = |l: &serde_json::Value| {
+                    let (m, s) = l["at"].as_str().unwrap().split_once(':').unwrap();
+                    (m.parse::<u32>().unwrap() * 60 + s.parse::<u32>().unwrap()) * 1000
+                };
+                let segments: Vec<Segment> = lines
+                    .iter()
+                    .enumerate()
+                    .map(|(k, l)| {
+                        let next = lines.get(k + 1).map_or(start(l) + 4000, start);
+                        Segment { start_ms: start(l), end_ms: next.min(start(l) + 15_000), text: text(&l["text"]), lang: lang(&l["lang"]) }
+                    })
+                    .collect();
+                let who: Vec<String> = lines.iter().map(|l| text(&l["who"])).collect();
+                let speakers: Vec<Option<Speaker>> = who.iter().map(|w| (*w == owner).then_some(Speaker::You)).collect();
+                let duration = segments.last().map_or(0, |s| s.end_ms);
+                super::super::save_lines(&pool, &id, &segments, &[], &speakers, duration).await.unwrap();
+                // Everyone else is a voice of the meeting: named when they're a person, "Speaker N"
+                // keeps its N.
+                let mut voices: std::collections::HashMap<&String, u32> = std::collections::HashMap::new();
+                for (seq, w) in who.iter().enumerate().filter(|(_, w)| **w != owner) {
+                    if !voices.contains_key(w) {
+                        let unnamed = w.strip_prefix("Speaker ").and_then(|n| n.parse::<u32>().ok());
+                        let n = unnamed.unwrap_or_else(|| (1..).find(|n| !voices.values().any(|v| v == n) && !who.contains(&format!("Speaker {n}"))).unwrap());
+                        voices.insert(w, n);
+                        let person = ids.get(w);
+                        sqlx::query(
+                            "INSERT INTO meeting_speaker (id, meeting_id, n, person_id, owner, state, print, model) VALUES (?, ?, ?, ?, 0, ?, x'', 'seed')",
+                        )
+                        .bind(format!("{id}-{n}"))
+                        .bind(&id)
+                        .bind(n)
+                        .bind(person)
+                        .bind(if person.is_some() { "named" } else { "unknown" })
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                    }
+                    let n = voices[w];
+                    sqlx::query("UPDATE transcript_segment SET speaker_id = ? WHERE meeting_id = ? AND seq = ?")
+                        .bind(format!("{id}-{n}"))
+                        .bind(&id)
+                        .bind(seq as u32)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                }
+                eprintln!("{}: {} lines, {} voices", &id[..8], segments.len(), voices.len());
+            }
+            hub.close_all().await;
+        });
+    }
+
     /// The one-model comparison's inputs (D-105): `NEWDAWN_EVAL_ROOT=<a copy of a data folder>
     /// NEWDAWN_EVAL_OUT=<a folder> cargo test eval_export -- --ignored --nocapture` writes, for each
     /// transcribed meeting of the copy, `<out>/<first 8 of its id>/` with `transcript.txt` (the
@@ -1622,7 +1726,13 @@ mod eval_tests {
                 });
                 let result = if session.reads_whole() {
                     session.set_effort(Some(effort));
-                    oneread::summarise(&session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, &cancel, report).await
+                    // The follow-ups' part too, with the bundled guides (D-108).
+                    let asks = oneread::Asks {
+                        naming: crate::modules::agents::Agent::Naming.default_guide().to_owned(),
+                        email: crate::modules::agents::Agent::Email.default_guide().to_owned(),
+                        tasks: crate::modules::agents::Agent::Tasks.default_guide().to_owned(),
+                    };
+                    oneread::summarise(&session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, Some(&asks), &cancel, report).await
                 } else {
                     summarise(&mut session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, &knobs, &cancel, report, &mut done, &mut saved).await
                 };
@@ -1637,7 +1747,7 @@ mod eval_tests {
                         "variant": variant, "template": template_id, "model": model, "knobs": knobs, "seconds": seconds, "calls": x.calls,
                         "effort": session.reads_whole().then_some(effort), "tokens_in": tokens.0, "tokens_out": tokens.1,
                         "items": x.items, "points": x.points, "dropped": x.dropped, "dropped_points": x.dropped_points,
-                        "dropped_sentences": x.dropped_sentences, "summary": x.doc,
+                        "dropped_sentences": x.dropped_sentences, "summary": x.doc, "follow": x.follow,
                     }),
                     Err(err) => serde_json::json!({ "variant": variant, "model": model, "seconds": seconds, "error": format!("{err:#}") }),
                 };

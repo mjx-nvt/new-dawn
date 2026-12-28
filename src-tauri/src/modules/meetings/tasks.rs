@@ -6,7 +6,7 @@
 //! (`summarise::run`; older summaries aren't scanned) and only while `meeting.tasks_at` is
 //! unset; later items are added with "Add to Tasks".
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
@@ -30,6 +30,8 @@ use crate::modules::tasks::{self as store, TaskOrigin};
 const MAX_ITEMS: usize = 25;
 /// The reason an item the rules found shows in Tasks.
 const BY_NAME: &str = "Assigned to you in the action items.";
+/// The reason for an item the summary's one read gave the owner (Claude or Gemini, D-108).
+const BY_READ: &str = "The summary's read of the meeting gives it to you.";
 
 /// Whose an action item is, by the rules.
 #[derive(Debug, PartialEq, Eq)]
@@ -196,7 +198,9 @@ fn parts(owner: &str) -> Vec<String> {
 /// After a summary is saved: the owner's action items become tasks and are linked, and the links
 /// are saved with the summary (a tick, not an edit). Only while the meeting hasn't fed Tasks yet,
 /// and only items with no task that aren't done. The rules' tasks are saved before the agent is
-/// asked, so a failed call can't lose them. `people`: the people memory.
+/// asked, so a failed call can't lose them. `people`: the people memory. `decided`: the items (by
+/// `fold`ed text) the summary's one read says are the owner's own (Claude or Gemini): the items the
+/// rules can't place are settled by it, with no call.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn find(
     session: &TextSession<'_>,
@@ -208,6 +212,7 @@ pub(super) async fn find(
     people: &[Person],
     segments: &[TranscriptSegment],
     cancel: &AtomicBool,
+    decided: Option<&HashSet<String>>,
 ) -> Result<()> {
     let mut made = 0;
     if let Some(owner) = owner.filter(|_| meeting.tasks_at.is_none()) {
@@ -225,8 +230,11 @@ pub(super) async fn find(
             }
         }
         made += create(pool, meeting, doc, &who, &yes).await?;
-        maybe.truncate(MAX_ITEMS);
-        if !maybe.is_empty() {
+        if let Some(mine) = decided {
+            let picks: Vec<_> = maybe.iter().filter(|&&i| mine.contains(&fold(&doc.action_items[i].item))).map(|&i| (i, BY_READ.to_owned(), None)).collect();
+            made += create(pool, meeting, doc, &who, &picks).await?;
+        } else if !maybe.is_empty() {
+            maybe.truncate(MAX_ITEMS);
             match ask(
                 session, folder, meeting, doc, &who, owner, &maybe, segments, cancel,
             )
@@ -901,6 +909,7 @@ mod tests {
                 &[],
                 &[],
                 &cancel,
+                None,
             )
             .await
             .unwrap();
@@ -918,6 +927,7 @@ mod tests {
                 &[],
                 &[],
                 &cancel,
+                None,
             )
             .await
             .unwrap();
@@ -982,6 +992,7 @@ mod tests {
                 &[],
                 &[],
                 &cancel,
+                None,
             )
             .await
             .unwrap();
@@ -1116,6 +1127,7 @@ mod live_tests {
                 &[],
                 &transcript,
                 &cancel,
+                None,
             )
             .await
             .unwrap();

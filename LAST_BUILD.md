@@ -1,3 +1,41 @@
+# Last Build — One call per meeting on Claude and Gemini; Gemini's free tier · release 0.13.6
+_2026-12-28 · your answers: "One call per meeting", "Stop with a clear message"; D-108_
+
+## What changed
+- **One call per meeting on Claude Opus / Sonnet and Gemini Flash.** The summary's one read now also answers the three agents that used to follow it with calls of their own: which to-dos are yours, the names to confirm, and the cover email. Your Naming, Email and Tasks guides go into its instructions as written. On Gemini's free tier that is about 20 meetings a day instead of 5–6; on Claude, fewer calls per meeting.
+  - The name check still runs its own rules and adds the read's names (only names the summary uses; never a known person as they are, you included).
+  - The email is the rendered note with the read's key points: each point passes the same check as the summary's sentences, and the greeting, decisions, action items and sign-off come from the checked summary. No points left → the rendered note as before (no extra call).
+  - To-dos the owner rules can't place are settled by the read.
+  - Haiku and On this Mac are unchanged.
+- **Gemini's free tier, handled**:
+  - A used-up day stops at once: "Gemini's daily limit for this key is used up — it comes back in about N h. To go on now, choose “On this Mac” in Settings → Models."
+  - A "high demand" answer that arrives as the stream's first event is now retried like any other busy answer. It used to fail at once.
+  - Still busy after 4 tries: "Gemini is overloaded right now — try again in a few minutes."
+  - Settings → Models → Gemini → What it costs: "A free key allows up to about 20 meetings a day (Google's 20 requests, counted from midnight Pacific time)…"
+- **The sentence check** (all pipelines): a name's possessive ("Sarah's") now counts as the name, and a capitalised word starting a later sentence no longer counts as one; the one read also counts the people list's organisations as heard. On your 9 meetings the old check had dropped 1.4 good Opus sentences a meeting.
+- **Eval**: an ignored `eval_seed` test makes a library from made-up meetings (`people.json` + `m/<id>/script.json`) for runs that must not send real meetings anywhere; `score.py` works on such a set.
+
+## Checked
+- `cargo test --lib` 253 passed (28 ignored), `cargo clippy --all-targets -D warnings`, `pnpm tsc --noEmit`, the localhost check.
+- `architect-reviewer`: one must-fix (the read's email went out unchecked → now key points only, checked, the rest from the checked summary), three should-fix (the read's names filtered to the summary's own; the time-left estimate; a short wait on a day's quota read "in about 1 h") and three smaller (Settings says "up to about 20"; a read without a names list counts as not checked; the 25-item cap only for the separate tasks call) — all fixed.
+- Dev app, light: Settings → Models in the Gemini view renders as before (the changed sentence sits below the fixed window's fold; see Not checked).
+
+## Measured (D-108 has the table)
+- A made-up set of 4 bilingual meetings (27–58 min) with answer keys, in the dev eval folder.
+- Opus with the follow-ups in its read: the same to-dos (98 % found), more decisions (72 % → 89 %), about 20 s more per meeting in place of 2–3 more calls; the to-dos it marks yours held every real one checked; 6 of meeting 1's email key points passed the check.
+- Gemini accepts the larger answer (Flash-Lite, 13–14 s).
+- Gemini 3.8 Flash answered 1 of 4 meetings (92 % found, all real, owners 91 % right). Google was overloaded, then the measurement used up the day's 20 requests. **Flash on the other three and Flash with the follow-ups are still to measure** (after 15:00 the next day).
+
+## Manual steps
+- None.
+
+## Not checked
+- The new sentence in Settings → Models → What it costs on screen (below the Settings window's fold; the harness can't scroll that window), and dark mode for it.
+- Reduce Transparency.
+- A full summary through the dev app's UI on Claude or Gemini (the same code ran in the eval).
+
+---
+
 # Last Build — Choose your AI: on this Mac, Claude or Gemini · release 0.13.5
 _2026-12-28 · plan `docs/plan-0.13.5.md` (draft v3, your "Yes go, build it"); D-107_
 

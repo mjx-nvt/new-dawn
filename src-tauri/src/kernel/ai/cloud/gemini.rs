@@ -165,7 +165,7 @@ pub async fn call(
     let body = body(messages, tools, effort, max_tokens, schema, signed);
     let client = client()?;
     let mut tries = 0;
-    let response = loop {
+    let mut reply = loop {
         tries += 1;
         let response = client
             .post(format!("{API}/{model}:streamGenerateContent?alt=sse"))
@@ -175,21 +175,41 @@ pub async fn call(
             .await
             .map_err(offline)?;
         let status = response.status();
-        if status.is_success() {
-            break response;
-        }
-        let wait = retry_after(&response);
-        let text = response.text().await.unwrap_or_default();
+        let (code, wait, text) = if status.is_success() {
+            match read(response, on_token).await? {
+                Ok(reply) => break reply,
+                // Busy also comes as the stream's first event.
+                Err(text) => (error_code(&text), None, text),
+            }
+        } else {
+            let wait = retry_after(&response);
+            (status.as_u16(), wait, response.text().await.unwrap_or_default())
+        };
         // A day's quota used up doesn't come back in a minute: no waiting for it.
-        let retry = (status.as_u16() == 429 && !text.contains("PerDay")) || status.is_server_error();
+        let retry = (code == 429 && !per_day(&text)) || (500..600).contains(&code);
         if retry && tries < TRIES {
             let wait = wait.or_else(|| asked_wait(&text)).unwrap_or(Duration::from_secs(5 << tries)).min(Duration::from_secs(90));
-            tracing::info!("Gemini answered {status}; trying again in {} s", wait.as_secs());
+            tracing::info!("Gemini answered {code}; trying again in {} s", wait.as_secs());
             tokio::time::sleep(wait).await;
             continue;
         }
-        return Err(failure(status.as_u16(), &text));
+        return Err(failure(code, &text));
     };
+    match reply.finish.as_str() {
+        "MAX_TOKENS" => bail!(AppError::new("output_truncated", "The answer hit its length limit before finishing")),
+        "SAFETY" | "PROHIBITED_CONTENT" | "RECITATION" | "BLOCKLIST" | "SPII" => reply.blocked = true,
+        _ => {}
+    }
+    if reply.blocked {
+        bail!(AppError::new("cloud_refused", "Gemini declined to answer this one"));
+    }
+    let out = Streamed { content: reply.content.trim().to_owned(), tool_calls: reply.tool_calls, prompt_tokens: reply.prompt_tokens, output_tokens: reply.output_tokens };
+    Ok((out, reply.signed))
+}
+
+/// The streamed reply; `Err(the error event)` when the stream opens with one (nothing came yet, so
+/// it can be asked again).
+async fn read(response: reqwest::Response, on_token: &mut (dyn FnMut(u32) + Send)) -> Result<std::result::Result<Reply, String>> {
     let mut stream = response.bytes_stream();
     let (mut buffer, mut reply, mut events) = (Vec::new(), Reply::default(), 0u32);
     while let Some(bytes) = stream.next().await {
@@ -202,23 +222,28 @@ pub async fn call(
             };
             let chunk: Value = serde_json::from_str(data.trim()).map_err(|e| anyhow::anyhow!("reading Gemini's reply: {e}"))?;
             if chunk.get("error").is_some() {
-                return Err(failure(0, &chunk.to_string()));
+                let text = chunk.to_string();
+                if events == 0 {
+                    return Ok(Err(text));
+                }
+                return Err(failure(error_code(&text), &text));
             }
             take(&chunk, &mut reply);
             events += 1;
             on_token(events);
         }
     }
-    match reply.finish.as_str() {
-        "MAX_TOKENS" => bail!(AppError::new("output_truncated", "The answer hit its length limit before finishing")),
-        "SAFETY" | "PROHIBITED_CONTENT" | "RECITATION" | "BLOCKLIST" | "SPII" => reply.blocked = true,
-        _ => {}
-    }
-    if reply.blocked {
-        bail!(AppError::new("cloud_refused", "Gemini declined to answer this one"));
-    }
-    let out = Streamed { content: reply.content.trim().to_owned(), tool_calls: reply.tool_calls, prompt_tokens: reply.prompt_tokens, output_tokens: reply.output_tokens };
-    Ok((out, reply.signed))
+    Ok(Ok(reply))
+}
+
+/// The HTTP code an error body carries (`{"error": {"code": 503, …}}`), 0 without one.
+fn error_code(body: &str) -> u16 {
+    serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"]["code"].as_u64()).map_or(0, |c| c as u16)
+}
+
+/// The day's requests are used up (the free tier's 20 a day on Flash), not the minute's.
+fn per_day(body: &str) -> bool {
+    body.contains("PerDay") || body.to_lowercase().contains("per day")
 }
 
 /// A free call that needs a working key: the model's card.
@@ -263,8 +288,14 @@ fn failure(status: u16, body: &str) -> anyhow::Error {
         || error["code"] == "authentication";
     let (code, message) = if bad_key {
         ("cloud_key", "Gemini didn't accept the API key — check it in Settings → Models".to_owned())
+    } else if status == 429 && per_day(body) {
+        // Its wait runs to Google's midnight (Pacific time).
+        let when = asked_wait(body).filter(|w| w.as_secs() >= 3600).map_or("tomorrow".to_owned(), |w| format!("in about {} h", w.as_secs().div_ceil(3600)));
+        ("cloud_quota", format!("Gemini's daily limit for this key is used up — it comes back {when}. To go on now, choose “On this Mac” in Settings → Models."))
     } else if status == 429 {
         ("cloud_busy", format!("Gemini's limit was reached — try again later. ({said})"))
+    } else if status >= 500 {
+        ("cloud_busy", format!("Gemini is overloaded right now — try again in a few minutes. ({said})"))
     } else {
         ("cloud_error", format!("Gemini: {said}"))
     };
@@ -323,5 +354,15 @@ mod tests {
         let busy = failure(429, r#"{"error":{"code":429,"message":"Quota exceeded","details":[{"retryDelay":"13s"}]}}"#);
         assert!(busy.downcast_ref::<AppError>().is_some_and(|e| e.code == "cloud_busy"));
         assert_eq!(asked_wait(r#"{"error":{"details":[{"retryDelay":"13s"}]}}"#), Some(Duration::from_secs(13)));
+        // The free tier's day, as Gemini words it: no retry, and when it comes back.
+        let day = r#"{"error":{"code":429,"message":"Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier.","details":[{"retryDelay":"76300s"}]}}"#;
+        assert!(per_day(day));
+        let day = failure(429, day);
+        let day = day.downcast_ref::<AppError>().unwrap();
+        assert_eq!(day.code, "cloud_quota");
+        assert!(day.message.contains("in about 22 h"));
+        assert!(!per_day(r#"{"error":{"code":429,"message":"Quota exceeded","details":[{"retryDelay":"13s"}]}}"#));
+        // Busy as the stream's first event is asked again; its code is read from the event.
+        assert_eq!(error_code(r#"{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"#), 503);
     }
 }

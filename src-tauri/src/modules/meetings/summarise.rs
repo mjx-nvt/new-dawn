@@ -1086,12 +1086,14 @@ async fn run(
     let call = agents::typical(&pool, "summary", &model).await;
     let per_window = if cloud.as_deref().is_some_and(crate::kernel::ai::cloud::reads_whole) { 1 } else { super::extract::CALLS_PER_WINDOW };
     let window = (call.0 * per_window, 0);
+    // That read answers the naming, email and tasks agents too: no calls of their own (D-108).
+    let follows = per_window > 1;
     let typical = [
         call,
-        agents::typical(&pool, "naming", &model).await,
-        agents::typical(&pool, "email", &model).await,
+        if follows { agents::typical(&pool, "naming", &model).await } else { (0, 0) },
+        if follows { agents::typical(&pool, "email", &model).await } else { (0, 0) },
         // Only a meeting that feeds Tasks asks the tasks agent.
-        if feeds_tasks {
+        if feeds_tasks && follows {
             agents::typical(&pool, "tasks", &model).await
         } else {
             (0, 0)
@@ -1224,10 +1226,17 @@ async fn run(
             place.windows = done.to_vec();
             place.save(&checkpoint);
         };
-        let mut doc = if session.reads_whole() {
-            // Claude Opus or Sonnet, Gemini Flash: the whole meeting in one call (D-107).
+        let extracted = if session.reads_whole() {
+            // Claude Opus or Sonnet, Gemini Flash: the whole meeting in one call (D-107), the
+            // follow-up agents' answers in it too (D-108).
+            let folder = Path::new(&library);
+            let asks = super::extract::oneread::Asks {
+                naming: agents::guide(folder, Agent::Naming),
+                email: agents::guide(folder, Agent::Email),
+                tasks: agents::guide(folder, Agent::Tasks),
+            };
             session.set_effort(Some(if deep { "high" } else { "medium" }));
-            let read = super::extract::oneread::summarise(&session, &style, &segments, owner_name, &people, notes, &template, &cancel, &report).await;
+            let read = super::extract::oneread::summarise(&session, &style, &segments, owner_name, &people, notes, &template, Some(&asks), &cancel, &report).await;
             session.set_effort(None);
             read?
         } else {
@@ -1246,8 +1255,8 @@ async fn run(
                 &mut saved,
             )
             .await?
-        }
-        .doc;
+        };
+        let (mut doc, follow) = (extracted.doc, extracted.follow);
         place.windows = windows;
         place.attempts = 0;
         let model_name = session.model().to_owned();
@@ -1310,9 +1319,8 @@ async fn run(
         session.for_agent("naming");
         // The owner counts as known: never a name to confirm.
         let known = people::with_owner(people, owner.as_ref());
-        let naming =
-            super::naming::review(&session, folder, &meeting, &doc, &known, &segments, &cancel)
-                .await;
+        let answered = follow.as_ref().map(|f| f.names.clone().ok_or_else(|| anyhow::anyhow!("the summary's read gave no names list")));
+        let naming = super::naming::review(&session, folder, &meeting, &doc, &known, &segments, &cancel, answered).await;
         let count = naming.suspects.len();
         let json = if count == 0 {
             None
@@ -1325,7 +1333,14 @@ async fn run(
         make_way(&mut session, &report).await;
         report(SummaryStage::Email, 0, 0, 0);
         session.for_agent("email");
-        match email::compose(&session, folder, &doc, &ctx, &cancel).await {
+        // The one read's key points in the rendered note, else the agent's email; a read without
+        // points keeps the rendered note rather than spend a call (D-108).
+        let composed = match &follow {
+            Some(f) if f.email_points.is_empty() => Err(anyhow::anyhow!("the summary's read wrote no key points that pass the checks")),
+            Some(f) => Ok(email::render_with(&doc, &ctx, &f.email_points)),
+            None => email::compose(&session, folder, &doc, &ctx, &cancel).await,
+        };
+        match composed {
             Ok((subject, body)) => {
                 if let Err(err) = super::save_email(&pool, &meeting.id, &subject, &body).await {
                     tracing::warn!("could not save the email: {err:#}");
@@ -1349,6 +1364,7 @@ async fn run(
             &known,
             &segments,
             &cancel,
+            follow.as_ref().map(|f| &f.mine),
         )
         .await
         {
@@ -2149,7 +2165,7 @@ mod eval_tests {
             session.for_agent("naming");
             let started = Instant::now();
             let naming = super::super::naming::review(
-                &session, folder, meeting, &doc, &known, segments, &cancel,
+                &session, folder, meeting, &doc, &known, segments, &cancel, None,
             )
             .await;
             seconds.insert("naming".into(), json!(started.elapsed().as_secs_f64()));
@@ -2169,6 +2185,7 @@ mod eval_tests {
                 &known,
                 segments,
                 &cancel,
+                None,
             )
             .await;
             seconds.insert("tasks".into(), json!(started.elapsed().as_secs_f64()));

@@ -200,18 +200,22 @@ pub fn candidates(
         .collect()
 }
 
-#[derive(Deserialize)]
-struct AiSuspect {
+/// A name the model says the owner should confirm (the naming agent's answer, or the summary's one
+/// read on Claude or Gemini, D-108).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct AiSuspect {
     #[serde(default)]
-    name: String,
+    pub name: String,
     #[serde(default)]
-    suggestion: String,
+    pub suggestion: String,
     #[serde(default)]
-    reason: String,
+    pub reason: String,
 }
 
 /// Deterministic candidates, then the naming agent (guide + fixed rules) reviews every name
 /// with the transcript lines where it appears and may add suspects or improve a suggestion.
+/// `answered`: the names the summary's one read already flagged (Claude or Gemini; an error when
+/// its answer had no list): no call then.
 #[allow(clippy::too_many_arguments)]
 pub async fn review(
     session: &TextSession<'_>,
@@ -221,6 +225,7 @@ pub async fn review(
     people: &[Person],
     segments: &[TranscriptSegment],
     cancel: &AtomicBool,
+    answered: Option<Result<Vec<AiSuspect>>>,
 ) -> NamingReview {
     let mut suspects = candidates(doc, people, segments);
     let checked_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
@@ -232,12 +237,22 @@ pub async fn review(
             ai_checked: false,
         };
     }
-    let ai = ask(session, folder, meeting, &names, people, segments, cancel).await;
+    // Answered already in the summary's one read: no call of its own.
+    let ai = match answered {
+        Some(found) => found,
+        None => ask(session, folder, meeting, &names, people, segments, cancel).await,
+    };
     let ai_checked = match ai {
         Ok(found) => {
             for s in found {
                 let key = people::fold(&s.name);
                 if key.is_empty() || s.suggestion.trim().is_empty() {
+                    continue;
+                }
+                // Only the summary's own names, and never a known person kept as they are (the
+                // owner included): the read may name others, or spell one as it heard it.
+                let listed = names.iter().any(|(n, _, _)| people::fold(n) == key);
+                if !listed || (people::find(people, &s.name).is_some() && people::fold(&s.suggestion) == key) {
                     continue;
                 }
                 match suspects

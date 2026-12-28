@@ -91,6 +91,33 @@ _2026-11-02_
 
 ---
 
+## D-108 — One call per meeting on Claude and Gemini; Gemini's free tier stops cleanly
+_2026-12-28_
+
+**Context**: the owner keeps Gemini on a free key (Google may learn from what a free key sends, so the tests use only made-up meetings). Google's own error confirms the free tier's 20 generate requests a day on gemini-3.8-flash ("3.7 Flash" counts against the same quota), counted from midnight Pacific time. On a busy day a free key also gets "high demand" (503), sometimes as the first event of a stream that already opened, or a request held silent for minutes. A meeting made 3–4 calls (the one read, then the naming review, the email note and the tasks question): 5–6 meetings a day.
+
+**Decision — the one read answers the follow-ups too** (the owner's choice): on Opus, Sonnet and Flash (`extract/oneread.rs`), the read's answer also carries `mine` on each item (the owner must do it themselves), `names` (names to confirm) and `email_points` (the cover email's key points); the owner's Naming, Email and Tasks guides go into its instructions as written. After the summary is saved, the naming review takes those names — only the summary's own names, never a known person kept as they are (the owner included), and its own rules still run; a read without a names list counts as not checked. The email is the rendered note with the read's key points: each point passes the same check as the summary's sentences (names and figures heard), and the greeting, decisions, action items and sign-off come from the checked summary (the architecture review: a model-written email could carry an item the checks had dropped); no points left → the rendered note as before, no extra call. The to-dos the rules can't place are settled by `mine` (keyed as the checks write an item's text). The time-left estimate stops counting the three calls. Haiku and this Mac don't change; the model-check harness keeps its separate calls.
+
+**Decision — Gemini out of room: stop and say so** (the owner's choice, over falling back to Flash-Lite or this Mac): a used-up day isn't retried and reads "Gemini's daily limit for this key is used up — it comes back in about N h. To go on now, choose On this Mac"; a busy answer that arrives as the stream's first event is retried like a 503; still busy after 4 tries: "Gemini is overloaded right now — try again in a few minutes". Settings says a free key allows up to about 20 meetings a day (the CRM, Projects, assistant and inbox agents share the same 20).
+
+**Measured** on a made-up set (`eval/fake-1228` in the dev data, never the repo: 4 bilingual meetings of 27–58 minutes written with answer keys and traps, made into a library by the ignored `eval_seed` test):
+
+| | to-dos found | to-dos real | owner right | per meeting |
+|---|---|---|---|---|
+| Opus 5.5 | 98 % | 77 % | 93 % | 39 s, 1 call |
+| Opus 5.5, follow-ups in the read | 98 % | 79 % | 95 % | 60 s, 1 call (was 3–4) |
+| Gemini 3.8 Flash (1 meeting answered) | 92 % | 100 % | 91 % | 61 s |
+| Gemini 3.5 Flash-Lite (2 meetings) | 68 % | 95 % | 89 % | 6 s |
+| qwen3.5:4b on this Mac | 81 % | 46 % | 55 % | 216 s, 9–19 calls |
+
+The read with the follow-ups found more decisions on Opus (72 % → 89 %); its owner's to-dos held every real one in the meetings checked, plus one plausible extra each; with the check fixed, 6 key points of meeting 1's email passed it. Gemini accepts the larger answer shape (Flash-Lite answered it in 13–14 s). Flash on the other three meetings and Flash with the follow-ups: not measured yet — the measurement itself used up the day's 20.
+
+**The check, fixed on the way**: a name's possessive ("Sarah's") never matched, and a capitalised word starting a later sentence ("… open. Whether …") counted as a name; the one read also counts the people list's organisations as heard. On the 9 real meetings this had cost Opus 1.4 sentences a meeting. Figures stay strict: a figure must be heard as digits (the made-up transcripts first spelled numbers out, which Whisper doesn't; they were rewritten in digits).
+
+**Not chosen**: Flash-Lite as a fallback (its own quota and fast, but fewer to-dos and most decisions missed, and overloaded too that day); Gemma 4 on the same key (it refuses a thinking level: another request shape); a shorter silence limit (a good 3.7 Flash answer took 300 s).
+
+**For later**: Settings → Agents shows the summary's run only for a cloud meeting (the follow-ups make no calls of their own).
+
 ## D-107 — Choose your AI: on this Mac, Claude or Gemini, one at a time
 _2026-12-28 (0.13.5)_
 
