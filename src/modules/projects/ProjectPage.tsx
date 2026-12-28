@@ -1,4 +1,7 @@
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import ProjectMeetings from "./ProjectMeetings";
+import ProjectEmails from "./ProjectEmails";
+import { useProjectEmails } from "../../kernel/bridge/inbox";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useEntities, useSetProjectEntity } from "../../kernel/bridge/entities";
 import { useArchivePmProject, usePmProject } from "../../kernel/bridge/pm";
@@ -43,7 +46,7 @@ export default function ProjectPage() {
   const f = pm?.features;
   useVisitPm("project", projectId);
   // The project's parts are the rail's rows (D-089, D-090); `parts` says which this project has.
-  const parts = ["overview", "items", ...(f?.cycles ? ["cycles"] : []), ...(f?.modules ? ["modules"] : []), ...(f?.views ? ["views"] : []), ...(f?.pages ? ["pages"] : []), ...(f?.intake ? ["intake"] : []), "archives", "settings"];
+  const parts = ["overview", "items", "emails", ...(f?.cycles ? ["cycles"] : []), ...(f?.modules ? ["modules"] : []), ...(f?.views ? ["views"] : []), ...(f?.pages ? ["pages"] : []), ...(f?.intake ? ["intake"] : []), "archives", "settings"];
   const tab = parts.find((t) => t === wanted) ?? "overview";
   // A tab of its own: the list's group, order and peek are the Work items tab's.
   const showTab = (t: string) => void navigate({ to: "/projects/$projectId", params: { projectId }, search: t === "overview" ? {} : { tab: t }, replace: true });
@@ -54,6 +57,7 @@ export default function ProjectPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const d = dossier.data;
   const p = d?.project;
+  const emailCount = useProjectEmails(projectId).data?.length ?? 0;
   usePageTitle(p?.name);
   const save = (patch: ProjectPatch) => p && update.mutate({ id: p.id, patch });
   const error = dossier.error ?? plane.error ?? update.error ?? remove.error ?? archive.error ?? setEntity.error;
@@ -110,7 +114,7 @@ export default function ProjectPage() {
             <p id="delete-project-title" className={styles.confirmTitle}>
               Delete “{p.name}”?
             </p>
-            <p className="fieldHint">Its risks, decisions, notes, history and waiting updates go with it, and its Plane side — states, labels, estimates, work items, cycles, modules and pages. Its meetings stay.</p>
+            <p className="fieldHint">Its risks, decisions, notes, history and waiting updates go with it, and its Plane side — states, labels, estimates, work items, cycles, modules and pages. Its meetings stay, in no project.{emailCount ? ` Its ${emailCount} email${emailCount === 1 ? "" : "s"} go too (the copies in New Dawn's mailbox stay).` : ""}</p>
           </div>
           <div className={styles.confirmActions}>
             <button type="button" className="btn btnGhost btnCompact" autoFocus onClick={() => setConfirmDelete(false)}>
@@ -130,6 +134,7 @@ export default function ProjectPage() {
 
       {tab === "settings" && pm && <ProjectSettings project={pm} section={section} />}
       {tab === "items" && pm && <WorkItems project={pm} />}
+      {tab === "emails" && pm && p && <ProjectEmails projectId={projectId} identifier={pm.identifier} closed={!!pm.archived_at || p.status === "done"} />}
       {tab === "archives" && pm && <Archived projectId={pm.id} />}
       {tab === "views" && pm && <Views project={pm} />}
       {tab === "cycles" && pm && <Cycles project={pm} />}
@@ -163,23 +168,7 @@ export default function ProjectPage() {
         <Items items={p?.decisions} noun="decision" busy={update.isPending} onChange={(decisions) => save({ decisions })} />
       </section>
 
-      <section className="section">
-        <h2 className="sectionTitle">Meetings</h2>
-        {d?.meetings.length ? (
-          <ul className={styles.items}>
-            {d.meetings.map((m) => (
-              <li key={m.id} className={styles.item}>
-                <Link to="/meetings/$meetingId" params={{ meetingId: m.id }} search={{ tab: "summary" }} className={styles.link}>
-                  {m.title}
-                </Link>
-                <span className="fieldHint">{formatWhen(m.held_on)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Ghosts text="Not yet captured — the meetings that touch it show here" />
-        )}
-      </section>
+      <ProjectMeetings projectId={projectId} meetings={d?.meetings} />
 
       <section className="section">
         <h2 className="sectionTitle">History</h2>

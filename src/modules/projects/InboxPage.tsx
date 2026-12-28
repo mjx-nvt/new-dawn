@@ -7,6 +7,8 @@ import { sentence, useWho } from "./items/items";
 import ItemView from "./items/ItemView";
 import styles from "./Inbox.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
+import { useEmails } from "../../kernel/bridge/inbox";
+import InboxEmails from "./InboxEmails";
 
 const route = getRouteApi("/shell/projects/inbox");
 
@@ -99,11 +101,45 @@ function Row({ notice: n, open, m, onOpen }: { notice: Notice; open: boolean; m:
   );
 }
 
-/** Plane's Inbox (D-075): what agents and automations did on work items you follow, your
+/** Projects → Inbox (D-110): two tabs — Emails (New Dawn's mailbox and the emails you give it,
+ *  D-056) and Notices (Plane's, D-075). `tab` is URL state: none = Emails, "notices" or
+ *  "mentions" = Notices. */
+export default function InboxPage() {
+  const search = route.useSearch();
+  const navigate = useNavigate();
+  const notices = search.tab === "notices" || search.tab === "mentions";
+  const unreadEmails = (useEmails().data ?? []).filter((e) => !e.read_at).length;
+  const counts = useNoticeCounts().data;
+  const unreadNotices = (counts?.all ?? 0) + (counts?.mentions ?? 0);
+  return (
+    <div className="page">
+      <PageHeader
+        eyebrow="Projects"
+        title="Inbox"
+        meta={
+          notices
+            ? "What agents and automations do on work items you follow, your mentions and due-date reminders — here only, never mailed."
+            : "What you forward to New Dawn's mailbox and the emails you give it — filed into their projects, read with AI when you ask."
+        }
+      />
+      <div className="segmented" role="tablist" aria-label="Inbox">
+        <button type="button" role="tab" aria-selected={!notices} onClick={() => void navigate({ to: "/projects/inbox", search: {}, replace: true })}>
+          Emails{unreadEmails ? ` · ${unreadEmails}` : ""}
+        </button>
+        <button type="button" role="tab" aria-selected={notices} onClick={() => void navigate({ to: "/projects/inbox", search: { tab: "notices" }, replace: true })}>
+          Notices{unreadNotices ? ` · ${unreadNotices}` : ""}
+        </button>
+      </div>
+      {notices ? <Notices /> : <InboxEmails />}
+    </div>
+  );
+}
+
+/** Plane's notices (D-075): what agents and automations did on work items you follow, your
  *  mentions and due-date reminders — All and Mentions, each with its unread count; shown by
  *  unread, snoozed or archived; filtered by assigned, created or subscribed; read, snoozed,
  *  archived; a notice opens its work item beside the list. Everything is URL state. */
-export default function InboxPage() {
+function Notices() {
   const search = route.useSearch();
   const navigate = useNavigate();
   const mentions = search.tab === "mentions";
@@ -119,11 +155,10 @@ export default function InboxPage() {
     set({ filter: next.length ? next.join(",") : undefined });
   };
   return (
-    <div className="page">
-      <PageHeader eyebrow="Projects" title="Inbox" meta="What agents and automations do on work items you follow, your mentions and due-date reminders — here only, never mailed." />
+    <>
       <div className={styles.bar}>
         <div className="segmented" role="tablist" aria-label="Inbox">
-          <button type="button" role="tab" aria-selected={!mentions} onClick={() => set({ tab: undefined, item: undefined, notice: undefined })}>
+          <button type="button" role="tab" aria-selected={!mentions} onClick={() => set({ tab: "notices", item: undefined, notice: undefined })}>
             All{counts?.all ? ` · ${counts.all}` : ""}
           </button>
           <button type="button" role="tab" aria-selected={mentions} onClick={() => set({ tab: "mentions", item: undefined, notice: undefined })}>
@@ -195,6 +230,6 @@ export default function InboxPage() {
           )}
         </section>
       </div>
-    </div>
+    </>
   );
 }

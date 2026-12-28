@@ -84,6 +84,8 @@ pub struct Waiting {
     pub commitments: u32,
     /// Tasks proposed from emails.
     pub email_tasks: u32,
+    /// Emails New Dawn's mailbox brought that the owner hasn't opened (D-110).
+    pub emails: u32,
     /// The CRM agent's proposals (D-072).
     pub crm: u32,
 }
@@ -126,6 +128,7 @@ async fn read(pool: &SqlitePool, day: NaiveDate, start: WeekStart, muted: &[crat
         "SELECT (SELECT count(*) FROM project_update WHERE status = 'proposed' AND project_id NOT IN (SELECT project_id FROM pm_project WHERE archived_at IS NOT NULL)) AS updates, \
          (SELECT count(*) FROM commitment WHERE status = 'proposed') AS commitments, \
          (SELECT count(*) FROM email_task WHERE status = 'proposed') AS email_tasks, \
+         (SELECT count(*) FROM email_item WHERE read_at IS NULL) AS emails, \
          (SELECT count(*) FROM crm_proposal WHERE status = 'proposed') AS crm",
     )
     .fetch_one(pool)
@@ -136,6 +139,9 @@ async fn read(pool: &SqlitePool, day: NaiveDate, start: WeekStart, muted: &[crat
     if !modules.projects {
         projects.clear();
         waiting.updates = 0;
+        // The Inbox and its emails are Projects' (D-110).
+        waiting.email_tasks = 0;
+        waiting.emails = 0;
     }
     // Not won yet (the stages' last option is "won", Twenty's Customer — the owner may rename
     // it), to close within 30 days, or past its date within 90; the ones to come first.

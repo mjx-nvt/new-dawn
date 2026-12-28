@@ -4,13 +4,14 @@
 
 import { currentFormats, dayIn, dayString, daysIntoWeek, formatDay } from "../../kernel/format/format.ts";
 
-export const STATUS_FILTERS = ["all", "needs_transcript", "needs_summary", "done", "failed"] as const;
+export const STATUS_FILTERS = ["all", "needs_transcript", "needs_summary", "done", "unsent", "failed"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
   all: "All statuses",
   needs_transcript: "Needs transcript",
   needs_summary: "Needs summary",
   done: "Summarised",
+  unsent: "Minutes not sent",
   failed: "Failed",
 };
 
@@ -30,6 +31,9 @@ export interface Listed {
   status: string;
   meeting_type_id: string | null;
   entity_id: string | null;
+  /** D-110: the owner's tick and the meeting's one project. */
+  minutes_sent_at: string | null;
+  project_id: string | null;
 }
 
 export interface Filters {
@@ -38,6 +42,8 @@ export interface Filters {
   type: string;
   /** "" = all, "none" = meetings without an entity, else an entity id (D-097). */
   entity: string;
+  /** "" = all, "none" = meetings in no project, else a project id (D-110). */
+  project: string;
   when: WhenFilter;
   sort: Sort;
 }
@@ -136,7 +142,7 @@ export function parseDateQuery(query: string, now = new Date()): { range: DateRa
   return { range: null, rest: q };
 }
 
-function matchesStatus(status: string, filter: StatusFilter): boolean {
+function matchesStatus(status: string, sentAt: string | null, filter: StatusFilter): boolean {
   switch (filter) {
     case "all":
       return true;
@@ -146,6 +152,8 @@ function matchesStatus(status: string, filter: StatusFilter): boolean {
       return status === "transcribed" || status === "summarising";
     case "done":
       return status === "summarised";
+    case "unsent":
+      return status === "summarised" && sentAt == null;
     case "failed":
       return status === "failed";
   }
@@ -175,9 +183,10 @@ export function applyFilters<M extends Listed>(meetings: M[], filters: Filters, 
   };
   const kept = meetings.filter(
     (m) =>
-      matchesStatus(m.status, filters.status) &&
+      matchesStatus(m.status, m.minutes_sent_at, filters.status) &&
       (filters.type === "" || (filters.type === "none" ? !m.meeting_type_id : m.meeting_type_id === filters.type)) &&
       (filters.entity === "" || (filters.entity === "none" ? !m.entity_id : m.entity_id === filters.entity)) &&
+      (!filters.project || (filters.project === "none" ? !m.project_id : m.project_id === filters.project)) &&
       inRange(m, when) &&
       inRange(m, dateRange),
   );

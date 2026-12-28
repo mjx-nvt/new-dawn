@@ -23,21 +23,27 @@ assert.deepEqual(p("Market review"), [null, null, "Market review"], "not March")
 assert.deepEqual(p("decision log"), [null, null, "decision log"], "not December");
 assert.deepEqual(p("Octo"), ["Thu Oct 01 2026", "Sun Nov 01 2026", ""]);
 
-const m = (title: string, iso: string, status = "summarised", duration_ms: number | null = 60_000, meeting_type_id: string | null = null) => ({
+const m = (title: string, iso: string, status = "summarised", duration_ms: number | null = 60_000, meeting_type_id: string | null = null, minutes_sent_at: string | null = null, project_id: string | null = null) => ({
   title,
   held_on: iso,
   status,
   duration_ms,
   meeting_type_id,
+  entity_id: null,
+  minutes_sent_at,
+  project_id,
 });
-const list = [m("B", "2026-10-24T03:00:00.000Z"), m("A", "2026-10-01T03:00:00.000Z", "transcribed", 120_000, "t1"), m("C", "2025-12-05T03:00:00.000Z", "failed")];
-const base = { status: "all" as const, type: "", when: "all" as const, sort: "newest" as const };
-assert.deepEqual(applyFilters(list, base, null, now).map((x) => x.title), ["B", "A", "C"]);
-assert.deepEqual(applyFilters(list, { ...base, sort: "title" }, null, now).map((x) => x.title), ["A", "B", "C"]);
-assert.deepEqual(applyFilters(list, { ...base, sort: "longest" }, null, now).map((x) => x.title), ["A", "B", "C"]);
+const list = [m("B", "2026-10-24T03:00:00.000Z", "summarised", 60_000, null, null, "p1"), m("A", "2026-10-01T03:00:00.000Z", "transcribed", 120_000, "t1"), m("C", "2025-12-05T03:00:00.000Z", "failed"), m("D", "2026-10-02T03:00:00.000Z", "summarised", 60_000, null, "2026-10-03T03:00:00.000Z", "p1")];
+const base = { status: "all" as const, type: "", entity: "", project: "", when: "all" as const, sort: "newest" as const };
+assert.deepEqual(applyFilters(list, { ...base, status: "unsent" }, null, now).map((x) => x.title), ["B"], "summarised and not ticked");
+assert.deepEqual(applyFilters(list, { ...base, project: "p1" }, null, now).map((x) => x.title), ["B", "D"]);
+assert.deepEqual(applyFilters(list, { ...base, project: "none" }, null, now).map((x) => x.title), ["A", "C"]);
+assert.deepEqual(applyFilters(list, base, null, now).map((x) => x.title), ["B", "D", "A", "C"]);
+assert.deepEqual(applyFilters(list, { ...base, sort: "title" }, null, now).map((x) => x.title), ["A", "B", "C", "D"]);
+assert.deepEqual(applyFilters(list, { ...base, sort: "longest" }, null, now).map((x) => x.title), ["A", "B", "D", "C"]);
 assert.deepEqual(applyFilters(list, { ...base, status: "needs_summary" }, null, now).map((x) => x.title), ["A"]);
-assert.deepEqual(applyFilters(list, { ...base, type: "none" }, null, now).map((x) => x.title), ["B", "C"]);
-assert.deepEqual(applyFilters(list, { ...base, when: "30d" }, null, now).map((x) => x.title), ["B", "A"]);
+assert.deepEqual(applyFilters(list, { ...base, type: "none" }, null, now).map((x) => x.title), ["B", "D", "C"]);
+assert.deepEqual(applyFilters(list, { ...base, when: "30d" }, null, now).map((x) => x.title), ["B", "D", "A"]);
 assert.deepEqual(applyFilters(list, base, parseDateQuery("Dec 2025", now).range, now).map((x) => x.title), ["C"]);
 
 assert.equal(groupLabel("2026-10-24T03:00:00.000Z", now), "Today");

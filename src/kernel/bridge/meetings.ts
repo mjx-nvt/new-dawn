@@ -282,3 +282,38 @@ export function useSetMeetingType(meetingId: string) {
     },
   });
 }
+
+/** After a meeting's tick or project changed: every list that shows it (D-110). */
+function useMeetingChanged() {
+  const queryClient = useQueryClient();
+  return (meetingId: string) => {
+    void queryClient.invalidateQueries({ queryKey: keys.meetings() });
+    void queryClient.invalidateQueries({ queryKey: keys.meeting(meetingId) });
+    void queryClient.invalidateQueries({ queryKey: ["minutes-to-send"] });
+    void queryClient.invalidateQueries({ queryKey: ["projects"] });
+    void queryClient.invalidateQueries({ queryKey: ["project"] });
+  };
+}
+
+/** Minutes sent: the owner's tick (D-110). */
+export function useSetMinutesSent() {
+  const changed = useMeetingChanged();
+  return useMutation({
+    mutationFn: ({ meetingId, sent }: { meetingId: string; sent: boolean }) => unwrap(commands.setMinutesSent(meetingId, sent)),
+    onSettled: (_data, _error, { meetingId }) => changed(meetingId),
+  });
+}
+
+/** Summarised in the last 30 days and not ticked as sent, oldest first: Today and the sidebar. */
+export function useMinutesToSend() {
+  return useQuery({ queryKey: ["minutes-to-send"], queryFn: () => unwrap(commands.minutesToSend()), refetchInterval: 60_000 });
+}
+
+/** The meeting's one project, or none (D-110). */
+export function useSetMeetingProject() {
+  const changed = useMeetingChanged();
+  return useMutation({
+    mutationFn: ({ meetingId, projectId }: { meetingId: string; projectId: string | null }) => unwrap(commands.setMeetingProject(meetingId, projectId)),
+    onSettled: (_data, _error, { meetingId }) => changed(meetingId),
+  });
+}

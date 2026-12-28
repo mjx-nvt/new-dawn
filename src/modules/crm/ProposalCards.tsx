@@ -59,7 +59,7 @@ function Card({ p, plural }: { p: CrmProposal; plural: (singular: string) => str
           ) : (
             <>
               the email{" "}
-              <Link to="/email" className={styles.link}>
+              <Link to="/projects/inbox" search={{}} className={styles.link}>
                 “{p.source_title || "No subject"}”
               </Link>
             </>

@@ -14,7 +14,6 @@ export function useModuleShortcuts() {
       () => navigate({ to: "/meetings", search: {} }),
       () => navigate({ to: "/live", search: {} }),
       () => navigate({ to: "/tasks" }),
-      () => navigate({ to: "/email" }),
       ...(modules.projects ? [() => navigate({ to: "/projects", search: {} })] : []),
       ...(modules.crm ? [() => navigate({ to: "/crm", search: { tab: "people" } })] : []),
     ];

@@ -43,7 +43,7 @@ export default function Commitments({ items, showWho, empty }: { items: Commitme
               {c.email_item_id ? (
                 <>
                   from the email{" "}
-                  <Link to="/email" className={styles.link}>
+                  <Link to="/projects/inbox" search={{}} className={styles.link}>
                     “{c.email_subject || "No subject"}”
                   </Link>
                 </>

@@ -21,6 +21,9 @@
 # with their own key. Only kernel/ai/cloud/ may reach them: claude.rs through the official SDK (the
 # `anthropic` crate, which knows api.anthropic.com itself), gemini.rs at
 # generativelanguage.googleapis.com. Both checked below.
+# Fifth exception (D-110): New Dawn's own mailbox. kernel/mail/imap.rs alone opens a TLS connection,
+# to imap.gmail.com:993 (IMAP over TLS, not a URL), with the owner's address and app password, when
+# the app opens, every 15 minutes, on wake and on Refresh. Checked below.
 # Not a request: the entity footer editor (D-103) adds https:// to a link the owner types for the
 # printed minutes; New Dawn never opens it (openOnClick off).
 set -euo pipefail
@@ -47,6 +50,11 @@ fi
 
 if grep -rlE 'anthropic::|generativelanguage\.googleapis' src-tauri/src | grep -vqE '^src-tauri/src/kernel/ai/cloud/'; then
   echo "❌ Only kernel/ai/cloud/ may talk to Claude or Gemini (D-107)."
+  exit 1
+fi
+
+if grep -rlE 'tokio_rustls|TcpStream::connect|imap\.gmail\.com' src-tauri/src | grep -vqE '^src-tauri/src/kernel/mail/imap\.rs$'; then
+  echo "❌ Only kernel/mail/imap.rs may open a connection to the mailbox (D-110)."
   exit 1
 fi
 

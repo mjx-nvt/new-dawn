@@ -1,3 +1,4 @@
+import { useEmailsSync } from "../bridge/inbox";
 import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { isMainWindow } from "../bridge/app";
@@ -103,6 +104,7 @@ export default function AppLayout() {
 
   useProfileSync();
   useTranscriptionSync();
+  useEmailsSync();
   useRecorderSync();
   useSummarySync();
   // The calendars are read as the main window loads, and kept current (D-104).

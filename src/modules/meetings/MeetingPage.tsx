@@ -31,6 +31,8 @@ import { EntityPicker } from "../../kernel/shell/EntityChip";
 import SummaryTab from "./SummaryTab";
 import TranscriptView from "./TranscriptView";
 import { usePageTitle } from "../../kernel/shell/pageTitle";
+import MinutesSentTick from "./MinutesSentTick";
+import ProjectPicker from "./ProjectPicker";
 
 const route = getRouteApi("/shell/meetings/$meetingId");
 
@@ -129,8 +131,10 @@ export default function MeetingPage() {
               <span className={styles.fact}>{LANGUAGE_LABEL[m.language]}</span>
               <StatusChip status={m.status} />
               <MeetingEntity meeting={m} />
+              {modules.projects && <ProjectPicker meetingId={m.id} projectId={m.project_id} />}
               {<TypePicker meeting={m} />}
               {<FormatPicker meeting={m} />}
+              {m.status === "summarised" && <MinutesSentTick meetingId={m.id} sentAt={m.minutes_sent_at} />}
               {m.reference && (
                 <span className="chip" title="Model checks compare models with this meeting's transcript and summary">
                   Reference

@@ -49,7 +49,7 @@ export default function Proposals({ updates, readOnly = false }: { updates: Proj
               {u.email_item_id ? (
                 <>
                   the email{" "}
-                  <Link to="/email" className={styles.link}>
+                  <Link to="/projects/inbox" search={{}} className={styles.link}>
                     “{u.email_subject || "No subject"}”
                   </Link>
                 </>

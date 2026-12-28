@@ -1,3 +1,5 @@
+import { useProjects } from "../../kernel/bridge/projects";
+import { ALL_MODULES, useModules } from "../../kernel/bridge/modules";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useCalendarAccounts, useRefreshCalendars, useUpcomingMeetings, type CalendarAccount, type UpcomingMeeting } from "../../kernel/bridge/calendar";
@@ -36,6 +38,8 @@ export default function UpcomingMeetings({ soon = false }: { soon?: boolean }) {
   const refresh = useRefreshCalendars();
   const entities = useEntities();
   const types = useMeetingTypes();
+  const projects = useProjects();
+  const modules = useModules().data ?? ALL_MODULES;
   const recorder = useRecorderStatus().data ?? null;
   const now = useClock();
   const until = soon ? tomorrowNoon(now) : Infinity;
@@ -71,6 +75,7 @@ export default function UpcomingMeetings({ soon = false }: { soon?: boolean }) {
               account={connected.find((a) => a.id === m.account_id)}
               entities={entities.data ?? []}
               types={types.data ?? []}
+              project={modules.projects ? projects.data?.find((p) => p.id === m.project_id)?.name : undefined}
               recorder={recorder}
               now={now}
             />
@@ -113,6 +118,7 @@ function UpcomingRow({
   account,
   entities,
   types,
+  project,
   recorder,
   now,
 }: {
@@ -120,6 +126,8 @@ function UpcomingRow({
   account: CalendarAccount | undefined;
   entities: Entity[];
   types: MeetingTypeSummary[];
+  /** Its series' project (D-110): the meeting recorded from it joins it. */
+  project?: string;
   recorder: RecorderStatus | null;
   now: number;
 }) {
@@ -171,6 +179,11 @@ function UpcomingRow({
         {start.error && <p className={styles.error}>{start.error.message}</p>}
       </div>
       <span className="chip">{PLATFORM[meeting.platform] ?? meeting.platform}</span>
+      {project && (
+        <span className="chip" title="Its series' project: the meeting recorded from it joins it">
+          {project}
+        </span>
+      )}
       {allowed.length > 1 ? (
         <select className="input" aria-label={`Entity for ${meeting.title}`} value={entity?.id ?? ""} onChange={(e) => setPicked(e.target.value)}>
           {allowed.map((e) => (

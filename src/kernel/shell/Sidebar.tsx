@@ -6,8 +6,10 @@ import { useWaitingCommitments } from "../bridge/crm";
 import { ALL_MODULES, useModules } from "../bridge/modules";
 import { useNoticeCounts } from "../bridge/notices";
 import { useProjects } from "../bridge/projects";
+import { useMinutesToSend } from "../bridge/meetings";
+import { useEmails } from "../bridge/inbox";
 import Favorites from "./Favorites";
-import { CodeIcon, CollapseIcon, LiveIcon, MailIcon, MeetingsIcon, PeopleIcon, ProjectsIcon, SettingsIcon, TasksIcon, TodayIcon } from "./icons";
+import { CodeIcon, CollapseIcon, LiveIcon, MeetingsIcon, PeopleIcon, ProjectsIcon, SettingsIcon, TasksIcon, TodayIcon } from "./icons";
 import styles from "./Sidebar.module.css";
 
 interface Props {
@@ -34,7 +36,10 @@ export default function Sidebar({ hidden, iconsOnly, onToggleIcons }: Props) {
   const owed = useWaitingCommitments().data?.length ?? 0; // commitments waiting for you
   const modules = useModules().data ?? ALL_MODULES; // which modules are on (D-059)
   const notices = useNoticeCounts().data;
-  const projectsNeed = (useProjects().data ?? []).reduce((n, p) => n + p.waiting, 0) + (notices?.all ?? 0) + (notices?.mentions ?? 0);
+  // Unread emails are the Projects Inbox's too (D-110).
+  const unreadEmails = (useEmails().data ?? []).filter((e) => !e.read_at).length;
+  const projectsNeed = (useProjects().data ?? []).reduce((n, p) => n + p.waiting, 0) + (notices?.all ?? 0) + (notices?.mentions ?? 0) + unreadEmails;
+  const unsent = useMinutesToSend().data?.length ?? 0; // minutes not ticked as sent (D-110)
 
   return (
     <nav className={iconsOnly ? `${styles.sidebar} ${styles.rail}` : styles.sidebar} inert={hidden} aria-label="Sidebar">
@@ -44,8 +49,9 @@ export default function Sidebar({ hidden, iconsOnly, onToggleIcons }: Props) {
         <Link to="/today" className={styles.item} activeProps={{ className: styles.active }} title={tip("Today")}>
           {label("Today", <TodayIcon />)}
         </Link>
-        <Link to="/meetings" search={{}} className={styles.item} activeProps={{ className: styles.active }} title={tip("Meetings")}>
+        <Link to="/meetings" search={{}} className={styles.item} activeProps={{ className: styles.active }} title={tip("Meetings", unsent)} aria-label={unsent ? `Meetings, ${unsent} with minutes to send` : undefined}>
           {label("Meetings", <MeetingsIcon />)}
+          {count(unsent)}
         </Link>
         <Link to="/live" search={{}} className={styles.item} activeProps={{ className: styles.active }} title={tip("Live")}>
           {label("Live", <LiveIcon />)}
@@ -53,9 +59,6 @@ export default function Sidebar({ hidden, iconsOnly, onToggleIcons }: Props) {
         <Link to="/tasks" className={styles.item} activeProps={{ className: styles.active }} title={tip("Tasks", due)} aria-label={due ? `Tasks, ${due} due` : undefined}>
           {label("Tasks", <TasksIcon />)}
           {count(due)}
-        </Link>
-        <Link to="/email" className={styles.item} activeProps={{ className: styles.active }} title={tip("Email")}>
-          {label("Email", <MailIcon />)}
         </Link>
         {modules.projects && (
           <Link to="/projects" search={{}} activeOptions={{ includeSearch: false }} className={styles.item} activeProps={{ className: styles.active }} title={tip("Projects", projectsNeed)} aria-label={projectsNeed ? `Projects, ${projectsNeed} waiting for you` : undefined}>

@@ -217,7 +217,7 @@ function Row({ task, entities }: { task: TaskView; entities: Entity[] }) {
               </Link>
             )}
             {fromEmail && (
-              <Link to="/email" className={styles.meeting}>
+              <Link to="/projects/inbox" search={{}} className={styles.meeting}>
                 {task.reason}
               </Link>
             )}

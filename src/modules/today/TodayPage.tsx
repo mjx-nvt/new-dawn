@@ -11,6 +11,9 @@ import styles from "./Today.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
 import UpcomingMeetings from "../meetings/UpcomingMeetings";
 import { FinishSetup } from "../onboarding/Readiness";
+import { useMinutesToSend } from "../../kernel/bridge/meetings";
+import MinutesSentTick from "../meetings/MinutesSentTick";
+import { formatWhen } from "../meetings/format";
 
 type Meeting = Today["meetings"][number];
 
@@ -33,7 +36,9 @@ export default function TodayPage() {
   const opportunities = d?.opportunities ?? [];
   const commitments = d?.commitments ?? [];
   const meetings = d?.meetings ?? [];
-  const waiting = d && d.waiting.updates + d.waiting.commitments + d.waiting.email_tasks + d.waiting.crm + d.work.requests + d.work.unread > 0 ? [d] : [];
+  const waiting = d && d.waiting.updates + d.waiting.commitments + d.waiting.email_tasks + d.waiting.emails + d.waiting.crm + d.work.requests + d.work.unread > 0 ? [d] : [];
+  const toSend = useMinutesToSend();
+  const unsent = toSend.data ?? [];
   const week = { monday: "Monday to Sunday", sunday: "Sunday to Saturday", saturday: "Saturday to Friday" }[currentFormats().weekStart];
   const more = d ? d.open_commitments - d.commitments.length : 0;
   // A section's line when it has nothing: only once the page was read.
@@ -65,6 +70,19 @@ export default function TodayPage() {
         ))}
       </Section>
 
+      <Section title="Minutes to send" subtitle="Summarised in the last 30 days — tick each once its minutes have gone out" empty={toSend.isSuccess ? "All minutes sent" : toSend.isError ? "Couldn't be read" : "Loading…"} count={unsent.length}>
+        {unsent.map((m) => (
+          <div key={m.id} className={styles.row}>
+            <MinutesSentTick meetingId={m.id} sentAt={m.minutes_sent_at} compact />
+            <Link to="/meetings/$meetingId" params={{ meetingId: m.id }} search={{ tab: "minutes" }} className={styles.rowLink}>
+              <Row title={m.title} meta={[formatWhen(m.held_on), entityOf(m.entity_id)?.name].filter(Boolean).join(" · ")}>
+                <span className={styles.side}>Open the minutes</span>
+              </Row>
+            </Link>
+          </div>
+        ))}
+      </Section>
+
       <Section title="Waiting for you" subtitle="Proposals to apply or dismiss, Intake's requests, the Inbox's unread" empty={empty("Nothing waiting for you")} count={waiting.length}>
         {waiting.map((d) => (
           <div key="waiting" className={styles.waiting}>
@@ -78,8 +96,13 @@ export default function TodayPage() {
                 {plural(d.waiting.commitments, "commitment")}
               </Link>
             )}
+            {d.waiting.emails > 0 && (
+              <Link to="/projects/inbox" search={{}} className={styles.link}>
+                {plural(d.waiting.emails, "new email")}
+              </Link>
+            )}
             {d.waiting.email_tasks > 0 && (
-              <Link to="/email" className={styles.link}>
+              <Link to="/projects/inbox" search={{}} className={styles.link}>
                 {plural(d.waiting.email_tasks, "task from an email", "tasks from emails")}
               </Link>
             )}
@@ -89,7 +112,7 @@ export default function TodayPage() {
               </Link>
             )}
             {d.work.unread > 0 && (
-              <Link to="/projects/inbox" search={{}} className={styles.link}>
+              <Link to="/projects/inbox" search={{ tab: "notices" }} className={styles.link}>
                 {d.work.unread} unread in Inbox
               </Link>
             )}

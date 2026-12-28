@@ -552,7 +552,7 @@ async fn agent(app: &AppHandle, id: &str, email: &Email) -> Result<()> {
     drop(session);
     // An answer that can't be read is an error, not "nothing to do": the email isn't kept, so
     // it can be read again.
-    let found = parse(&answer.content, &email).ok_or_else(|| {
+    let found = parse(&answer.content, email).ok_or_else(|| {
         AppError::new(
             "ai_unreadable",
             "The model's answer couldn't be read — try Read with AI again",

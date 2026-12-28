@@ -27,7 +27,6 @@ import HomePage from "./modules/projects/HomePage";
 import YourWorkPage from "./modules/projects/YourWorkPage";
 import CrmPage from "./modules/crm/CrmPage";
 import RecordPage from "./modules/crm/record/RecordPage";
-import EmailPage from "./modules/email/EmailPage";
 import TodayPage from "./modules/today/TodayPage";
 import ModuleSettingsPage, { MODULE_SETTINGS_TABS, type ModuleSettingsTab } from "./modules/module-settings/ModuleSettingsPage";
 import ShellMockup from "./modules/dev/ShellMockup";
@@ -69,6 +68,7 @@ const meetingsRoute = createRoute({
     ...(STATUS_FILTERS.includes(search.status as never) && search.status !== "all" ? { status: search.status as MeetingsSearch["status"] } : {}),
     ...(typeof search.type === "string" && search.type ? { type: search.type } : {}),
     ...(typeof search.entity === "string" && search.entity ? { entity: search.entity } : {}),
+    ...(typeof search.project === "string" && search.project ? { project: search.project } : {}),
     ...(WHEN_FILTERS.includes(search.when as never) && search.when !== "all" ? { when: search.when as MeetingsSearch["when"] } : {}),
     ...(SORTS.includes(search.sort as never) && search.sort !== "newest" ? { sort: search.sort as MeetingsSearch["sort"] } : {}),
   }),
@@ -351,11 +351,13 @@ const personRedirect = createRoute({
 });
 
 // Emails you give New Dawn to read: tasks, project updates, commitments (D-056).
+// The Email page became Projects → Inbox → Emails (D-110): old links land there.
 const emailRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/email",
-  component: EmailPage,
-  staticData: { title: "Email" },
+  beforeLoad: () => {
+    throw redirect({ to: "/projects/inbox", search: {} });
+  },
 });
 
 const moduleSettingsRoute = createRoute({

@@ -6611,6 +6611,8 @@ export type Waiting = {
 	commitments: number,
 	/**  Tasks proposed from emails. */
 	email_tasks: number,
+	/**  Emails New Dawn's mailbox brought that the owner hasn't opened (D-110). */
+	emails: number,
 	/**  The CRM agent's proposals (D-072). */
 	crm: number,
 };

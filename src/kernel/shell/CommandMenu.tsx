@@ -154,7 +154,7 @@ export default function CommandMenu({ open, mode, initialQuery, onClose, onToggl
             ["All projects", () => void navigate({ to: "/projects" })],
           ] as [string, () => void][])
         : []),
-      ["Email", () => void navigate({ to: "/email" })],
+      ...(modules.projects ? ([["Inbox: emails", () => void navigate({ to: "/projects/inbox", search: {} })]] as [string, () => void][]) : []),
       ["Settings", () => void openSettings("general")],
       ["Meeting types", () => void openSettings("types")],
       ["People: names and spellings", () => void openSettings("people")],

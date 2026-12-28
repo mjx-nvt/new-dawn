@@ -1,0 +1,36 @@
+.lead { margin-top: var(--space-3); max-width: 76ch; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+.result { margin-top: var(--space-4); }
+
+.list { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); list-style: none; }
+.slot { height: 72px; border-radius: var(--radius-card); }
+.row { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4) var(--space-5); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.subject { font-size: var(--t-md); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.link { color: var(--primary-text); font-weight: 500; }
+
+/* The tasks the email asks of you, under it. */
+.proposals { list-style: none; display: flex; flex-direction: column; margin-top: var(--space-2); }
+.proposal { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; border-top: 0.5px solid var(--hair); }
+.proposalText { flex: 1; min-width: 0; }
+.item { font-size: var(--t-md); font-weight: 500; color: var(--ink); }
+.due { color: var(--ink-2); font-weight: 400; }
+.evidence { margin-top: var(--space-1); padding-left: var(--space-3); border-left: 2px solid var(--hair); font-size: var(--t-sm); color: var(--ink-2); font-style: italic; }
+.proposalActions { display: flex; gap: var(--space-2); }
+
+/* D-110: an email's subject opens its text; unread ones carry a dot; a note says why it waits. */
+.open { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.unread { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.note { font-size: var(--t-sm); color: var(--status-warning); }
+.text { margin-top: var(--space-2); padding: var(--space-3) var(--space-4); max-height: 40vh; overflow: auto; white-space: pre-wrap; font-size: var(--t-sm); line-height: 1.6; color: var(--ink-2); background: var(--surface-2); border-radius: var(--radius-control); user-select: text; }
+.rowActions { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-5); }
+.spacer { flex: 1; }
+
+/* A project's conversations: a head that opens its emails. */
+.conversation { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-5); }
+.conversationHead { display: flex; align-items: center; gap: var(--space-3); }
+.emails { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.address { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 500; color: var(--ink); user-select: text; }
+.drop { outline: 2px dashed var(--primary); outline-offset: 4px; border-radius: var(--radius-card); }

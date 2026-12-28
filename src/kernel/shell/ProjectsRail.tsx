@@ -1,6 +1,7 @@
 import { useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 import { useNoticeCounts } from "../bridge/notices";
+import { useEmails, useProjectEmails } from "../bridge/inbox";
 import { usePmProjects, type PmProject } from "../bridge/pm";
 import { usePmHiddenNavigation, useSetPmNavigation } from "../bridge/pmHome";
 import { usePmIntakeCount } from "../bridge/pmIntake";
@@ -40,7 +41,9 @@ function AllProjectsRail({ projects, compact }: { projects: PmProject[]; compact
   const hidden = usePmHiddenNavigation().data ?? [];
   const setNav = useSetPmNavigation();
   const notices = useNoticeCounts().data;
-  const unread = (notices?.all ?? 0) + (notices?.mentions ?? 0);
+  // The Inbox holds the emails too (D-110).
+  const unreadEmails = (useEmails().data ?? []).filter((e) => !e.read_at).length;
+  const unread = (notices?.all ?? 0) + (notices?.mentions ?? 0) + unreadEmails;
   const waiting = (useProjects().data ?? []).reduce((n, p) => n + p.waiting, 0);
   const [customizing, setCustomizing] = useState(false);
   const shown = (key: string) => !hidden.includes(key);
@@ -92,10 +95,12 @@ function AllProjectsRail({ projects, compact }: { projects: PmProject[]; compact
 function ProjectRail({ project: p, onItem, tab, compact }: { project: PmProject; onItem: boolean; tab: string | undefined; compact: boolean }) {
   const f = p.features;
   const intake = usePmIntakeCount(p.id, !!f.intake).data ?? 0;
+  const newEmails = (useProjectEmails(p.id).data ?? []).filter((e) => !e.read_at).length;
   const open = onItem ? "items" : (tab ?? "overview");
   const parts: [string, string, number][] = [
     ["overview", "Overview", 0],
     ["items", "Work items", 0],
+    ["emails", "Emails", newEmails],
     ...(f.cycles ? ([["cycles", "Cycles", 0]] as [string, string, number][]) : []),
     ...(f.modules ? ([["modules", "Modules", 0]] as [string, string, number][]) : []),
     ...(f.views ? ([["views", "Views", 0]] as [string, string, number][]) : []),

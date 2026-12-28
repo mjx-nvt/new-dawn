@@ -454,4 +454,38 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[tokio::test]
+    async fn a_meeting_joins_its_series_project_unless_one_was_chosen() {
+        let root = std::env::temp_dir().join(format!("nd-series-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&root).unwrap();
+        let hub = crate::kernel::hub::Hub::open(root.clone()).await.unwrap();
+        hub.open_library().await.unwrap();
+        let pool = hub.pool().unwrap();
+        sqlx::query("INSERT INTO project (id, name, status) VALUES ('p1', 'Site', 'active')").execute(&pool).await.unwrap();
+        for (id, day) in [("m1", "2026-12-01"), ("m2", "2026-12-08"), ("m3", "2026-12-15"), ("m4", "2026-12-15")] {
+            sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES (?, 'Weekly', ?)").bind(id).bind(day).execute(&pool).await.unwrap();
+        }
+        let project = |id: &'static str| {
+            let pool = pool.clone();
+            async move { sqlx::query_as::<_, (Option<String>, Option<String>)>("SELECT project_id, project_by FROM meeting WHERE id = ?").bind(id).fetch_one(&pool).await.unwrap() }
+        };
+        // The first of a series has nothing to follow.
+        link_meeting(&pool, "m1", "weekly@x.com@2026-12-01T09:00").await.unwrap();
+        assert_eq!(project("m1").await, (None, None));
+        sqlx::query("UPDATE meeting SET project_id = 'p1', project_by = 'you' WHERE id = 'm1'").execute(&pool).await.unwrap();
+        // The next follows it (a uid may hold an @).
+        link_meeting(&pool, "m2", "weekly@x.com@2026-12-08T09:00").await.unwrap();
+        assert_eq!(project("m2").await, (Some("p1".into()), Some("series".into())));
+        // Another series doesn't.
+        link_meeting(&pool, "m3", "weekly@x.co@2026-12-15T09:00").await.unwrap();
+        assert_eq!(project("m3").await, (None, None));
+        // The owner's choice, even "no project", wins.
+        sqlx::query("UPDATE meeting SET project_by = 'you' WHERE id = 'm4'").execute(&pool).await.unwrap();
+        link_meeting(&pool, "m4", "weekly@x.com@2026-12-15T09:00").await.unwrap();
+        assert_eq!(project("m4").await, (None, Some("you".into())));
+        drop(pool);
+        drop(hub);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

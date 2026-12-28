@@ -1,0 +1,21 @@
+/* Minutes sent (D-110): a box and its words, as quiet as the facts beside it. */
+.tick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+}
+.tick > input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.sent {
+  color: var(--ink-3);
+}
