@@ -49,3 +49,50 @@
   font-size: var(--t-sm);
   color: var(--status-negative);
 }
+
+/* The Speakers panel (D-109): one row per voice. */
+.panel { margin-bottom: var(--space-4); }
+.panel .bar { margin-bottom: 0; }
+.speakers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+}
+.voices { list-style: none; display: flex; flex-direction: column; }
+.voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 0.5px solid var(--hair);
+}
+.voice:last-child { border-bottom: 0; }
+.ignored .voiceName,
+.ignored .dot { opacity: 0.45; }
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.voiceName {
+  min-width: 120px;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.voiceName:hover { text-decoration: underline; }
+.voiceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.voiceActions :global(.input) { width: 180px; }
+.voice .error { flex-basis: 100%; }

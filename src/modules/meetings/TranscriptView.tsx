@@ -6,7 +6,7 @@ import { SparkleIcon } from "../../kernel/shell/icons";
 import { columnTitles, directionOf, lastTranslated, layoutLines, type LineLayout, type SpeakerLabel } from "../live/lines";
 import { formatClock, pendingEnglish } from "./format";
 import styles from "./TranscriptView.module.css";
-import { toName, VoiceCard, VoicesBar } from "./Voices";
+import { lineLabel, SpeakersPanel, VoiceCard, voiceColour } from "./Voices";
 import WaveformPlayer, { SKIP_MS } from "./WaveformPlayer";
 
 /** The lines' size: the Live page's A−/A+ steps (--t-md, --t-lg, --t-xl). */
@@ -103,11 +103,11 @@ export default function TranscriptView({ meeting, startMs, textSize = "md" }: { 
     if (play) seek(s.start_ms);
   }
 
-  /** From the voices to name: the line where the voice speaks longest, heard from its start. */
+  /** From the Speakers panel: the voice's card on the line where it speaks longest (▶ Listen plays it). */
   function pickVoice(v: MeetingSpeaker) {
     const own = linesOf(v.id);
     const at = own.find((x) => x.start_ms <= v.sample_start_ms && v.sample_start_ms < x.end_ms) ?? own[0];
-    if (at) openVoice(at.seq, true);
+    if (at) openVoice(at.seq, false);
   }
 
   /** ▶ Hear the voice: its longest turn, then the player stops. */
@@ -180,7 +180,16 @@ export default function TranscriptView({ meeting, startMs, textSize = "md" }: { 
           })()}
         </p>
       )}
-      {!live && <VoicesBar meeting={meeting} speakers={speakers.data} hasLines={segments.length > 0} locked={locked} onPick={pickVoice} />}
+      {!live && (
+        <SpeakersPanel
+          meeting={meeting}
+          speakers={speakers.data}
+          hasLines={segments.length > 0}
+          locked={locked}
+          onPick={pickVoice}
+          onHear={meeting.audio_path && !recording ? hear : undefined}
+        />
+      )}
       {english && (
         <TranscriptHeads columns={columnTitles(direction)}>
           <TranslationNote live={live} />
@@ -195,8 +204,8 @@ export default function TranscriptView({ meeting, startMs, textSize = "md" }: { 
             return (
               <li key={s.seq} data-start={s.start_ms} className={rowClass(layout[i], english, current?.seq === s.seq)}>
                 <Gutter
-                  label={layout[i].label}
-                  primary={voice ? toName(voice) : layout[i].label === "Them"}
+                  label={voice && layout[i].label ? lineLabel(voice) : layout[i].label}
+                  voice={voice}
                   onLabel={voice && !locked ? () => (naming === s.seq ? setNaming(null) : openVoice(s.seq, false)) : undefined}
                 >
                   {recording ? (
@@ -323,19 +332,32 @@ function rowClass(layout: LineLayout, bilingual: boolean, playing = false): stri
 }
 
 /** The time, and who starts speaking there, at each change: a live discussion's You | Them, or a
- *  voice (D-093) — orange while it has no name; `onLabel` makes it open the voice's card. */
-function Gutter({ label, primary = label === "Them", onLabel, children }: { label: SpeakerLabel | null; primary?: boolean; onLabel?: () => void; children: ReactNode }) {
-  const chip = primary ? "chip chipPrimary" : "chip";
+ *  voice (D-093) with its colour dot, a guess muted ("Lan?", D-109); `onLabel` makes it open the
+ *  voice's card. */
+function Gutter({ label, voice, onLabel, children }: { label: SpeakerLabel | null; voice?: MeetingSpeaker; onLabel?: () => void; children: ReactNode }) {
+  const chip = [
+    "chip",
+    !voice && label === "Them" && "chipPrimary",
+    voice?.state === "proposed" && styles.guess,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const text = (
+    <>
+      {voice && <span className={styles.dot} style={{ background: voiceColour(voice) }} aria-hidden />}
+      {label}
+    </>
+  );
   return (
     <div className={styles.gutter}>
       {children}
       {label &&
         (onLabel ? (
-          <button type="button" className={`${chip} ${styles.who}`} onClick={onLabel} title={`Who is ${label}?`}>
-            {label}
+          <button type="button" className={`${chip} ${styles.who}`} onClick={onLabel} title={`Who is ${label}? Name the voice or move this line`}>
+            {text}
           </button>
         ) : (
-          <span className={chip}>{label}</span>
+          <span className={chip}>{text}</span>
         ))}
     </div>
   );

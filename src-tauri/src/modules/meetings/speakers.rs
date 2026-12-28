@@ -1963,6 +1963,22 @@ mod tests {
         assert_eq!(carry(&split, &old), vec![None, Some(0)]);
     }
 
+    #[test]
+    fn a_name_replaces_only_the_whole_label() {
+        assert_eq!(swap("Speaker 2 and Speaker 21 agreed; Speaker 2's plan", "Speaker 2", "Lan"), "Lan and Speaker 21 agreed; Lan's plan");
+        assert_eq!(swap("**Speaker 2** — send it", "Speaker 2", "Lan"), "**Lan** — send it");
+        assert_eq!(swap("No one here", "Speaker 2", "Lan"), "No one here");
+        let mut doc = serde_json::json!({
+            "attendees": [{ "name": "Speaker 2" }, { "name": "Speaker 12" }],
+            "items": ["Speaker 2 sends the deck", 3],
+        });
+        assert!(swap_in(&mut doc, "Speaker 2", "Lan"));
+        assert_eq!(doc["attendees"][0]["name"], "Lan");
+        assert_eq!(doc["attendees"][1]["name"], "Speaker 12");
+        assert_eq!(doc["items"][0], "Lan sends the deck");
+        assert!(!swap_in(&mut doc, "Speaker 2", "Lan"));
+    }
+
     fn voice(print: &[f32], turns: &[(u32, u32)]) -> Voice {
         Voice {
             print: print.to_vec(),

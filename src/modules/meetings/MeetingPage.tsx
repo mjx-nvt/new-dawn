@@ -90,6 +90,8 @@ export default function MeetingPage() {
       case "failed":
         return { label: "Transcribe", ai: true, busy: retranscribe.isPending, onClick: () => retranscribe.mutate({ meetingId }), disabled: retranscribe.isPending };
       case "transcribed":
+        // The summary waits for the speakers' names (D-109): naming them is the next step.
+        if (m.names_wait_until) return { label: "Name speakers", ai: false, busy: false, onClick: () => showTab("transcript"), disabled: false };
         return {
           label: "Write summary",
           ai: true,
@@ -257,6 +259,32 @@ export default function MeetingPage() {
             >
               <SparkleIcon />
               Transcribe again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {m?.status === "transcribed" && m.names_wait_until && (
+        <div className={`card ${styles.notice}`} role="status">
+          <div>
+            <p className={styles.noticeTitle}>Name the speakers</p>
+            <p className="fieldHint">
+              The summary waits for their names, so it says who said what. It starts when the last voice is named — or by itself on {formatWhen(m.names_wait_until)}.
+            </p>
+          </div>
+          <div className={styles.noticeActions}>
+            <button
+              type="button"
+              className="btn btnSecondary btnCompact btnAi"
+              disabled={!ollamaReady || summarise.isPending}
+              title={ollamaReady ? "Write it now; voices without a name read Speaker 1, 2…" : "Ollama isn't running with the text model — see Settings → AI"}
+              onClick={() => {
+                summarise.mutate({ meetingId, deep: false, keepEdits: true });
+                showTab("summary");
+              }}
+            >
+              <SparkleIcon />
+              Skip and summarise
             </button>
           </div>
         </div>

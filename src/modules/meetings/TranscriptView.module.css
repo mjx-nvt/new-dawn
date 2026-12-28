@@ -171,3 +171,14 @@ button.time:hover { text-decoration: underline; }
   align-items: center;
   gap: var(--space-1);
 }
+
+/* A voice's own colour before its name (D-109); a guess ("Lan?") reads muted. */
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 0.05em;
+}
+.guess { color: var(--ink-3); font-style: italic; }

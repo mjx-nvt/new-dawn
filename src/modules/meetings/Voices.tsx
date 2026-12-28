@@ -1,8 +1,7 @@
 import { useState } from "react";
 import type { Meeting, TranscriptSegment } from "../../kernel/bridge/meetings";
 import { usePeople } from "../../kernel/bridge/people";
-import { useFindSpeakers, useNameSpeaker, useSetLineSpeaker, type MeetingSpeaker, type MeetingSpeakers, type Who } from "../../kernel/bridge/speakers";
-import MenuButton from "../../kernel/shell/MenuButton";
+import { useFindSpeakers, useMergeSpeakers, useNameSpeaker, useNewLineSpeaker, useSetLineSpeaker, type MeetingSpeaker, type MeetingSpeakers, type Who } from "../../kernel/bridge/speakers";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import AiProgress from "./AiProgress";
 import { formatClock } from "./format";
@@ -21,30 +20,52 @@ export function voiceLabel(v: MeetingSpeaker): string {
   return `Speaker ${v.n}`;
 }
 
+/** A voice as a transcript label shows it: a guess reads "Lan?" (D-109). */
+export function lineLabel(v: MeetingSpeaker): string {
+  return v.state === "proposed" && v.person_name && !v.owner ? `${v.person_name}?` : voiceLabel(v);
+}
+
+/** Each voice's own muted colour, from the chart palette without orange and red (those mean
+ *  primary and record); the owner is grey. */
+const DOTS = [1, 2, 3, 4, 7, 8];
+export function voiceColour(v: MeetingSpeaker): string {
+  return v.owner ? "var(--ink-3)" : `var(--chart-${DOTS[(v.n - 1) % DOTS.length]})`;
+}
+
 const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`);
 
-/** Above the transcript: who spoke and the voices still to name (pick one to hear it and name it
- *  on its line), or "Find who spoke" for a meeting whose voices weren't found yet. */
-export function VoicesBar({
+/** Above the transcript (D-109, after Meetily): who spoke, one row per voice — listen, name,
+ *  "Sounds like…", It's me, Not a person, merge several into one, and find them again with a
+ *  number of people. Open by itself while some voice has no name. */
+export function SpeakersPanel({
   meeting,
   speakers,
   hasLines,
   locked,
   onPick,
+  onHear,
 }: {
   meeting: Meeting;
   speakers: MeetingSpeakers | undefined;
   hasLines: boolean;
   locked: boolean;
+  /** Shows the voice's longest line. */
   onPick: (voice: MeetingSpeaker) => void;
+  /** None when the recording is gone (retention). */
+  onHear?: (voice: MeetingSpeaker) => void;
 }) {
   const find = useFindSpeakers(meeting.id);
+  const merge = useMergeSpeakers(meeting.id);
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [keep, setKeep] = useState("");
+  const [count, setCount] = useState<number | null>(null);
   if (!speakers || !hasLines) return null;
   if (speakers.running || find.isPending) return <Finding durationMs={meeting.duration_ms ?? 0} />;
-  const error = find.error && <p className={styles.error} role="alert">{find.error.message}</p>;
-  const voices = speakers.voices.filter((v) => v.state !== "ignored");
+  const error = (find.error ?? merge.error) && <p className={styles.error} role="alert">{(find.error ?? merge.error)?.message}</p>;
+  const canFind = !locked && !!meeting.audio_path;
   if (!speakers.voices.length) {
-    if (locked || !meeting.audio_path) return error || null;
+    if (!canFind) return error || null;
     return (
       <div className={styles.bar}>
         <button type="button" className="btn btnSecondary btnCompact btnAi" onClick={() => find.mutate()}>
@@ -56,29 +77,189 @@ export function VoicesBar({
     );
   }
   // Who talked most first: naming them labels most of the transcript.
-  const todo = speakers.voices.filter(toName).sort((a, b) => b.talk_ms - a.talk_ms);
+  const voices = [...speakers.voices].sort((a, b) => b.talk_ms - a.talk_ms);
+  const todo = voices.filter(toName);
+  const shown = open ?? todo.length > 0;
+  const people = voices.filter((v) => v.state !== "ignored");
+  const picked = voices.filter((v) => ticked.includes(v.id));
+  // Keep the name the owner chose, else the one with a name, else who talked most.
+  const kept = picked.find((v) => v.id === keep) ?? picked.find((v) => !toName(v)) ?? picked[0];
+  const tick = (id: string) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
   return (
-    <div className={styles.bar}>
-      {todo.length > 0 ? (
-        <MenuButton
-          label="Voices to name"
-          className="btn btnSecondary btnCompact"
-          items={todo.map((v) => ({
-            label: `Speaker ${v.n} · ${minutes(v.talk_ms)}${v.state === "proposed" && v.person_name ? ` · ${v.person_name}?` : ""}`,
-            onSelect: () => onPick(v),
-          }))}
-        >
-          <span className="chip chipPrimary">{todo.length}</span> {todo.length === 1 ? "voice" : "voices"} to name
-        </MenuButton>
-      ) : (
-        <span className="chip chipPositive">Everyone named</span>
+    <div className={styles.panel}>
+      <div className={styles.bar}>
+        <button type="button" className="btn btnSecondary btnCompact" aria-expanded={shown} onClick={() => setOpen(!shown)}>
+          Speakers {shown ? "▴" : "▾"}
+        </button>
+        {todo.length > 0 ? (
+          <span className="chip chipPrimary">
+            {todo.length} {todo.length === 1 ? "voice" : "voices"} to name
+          </span>
+        ) : (
+          <span className="chip chipPositive">Everyone named</span>
+        )}
+        <span className="fieldHint">Who spoke: {people.map(voiceLabel).filter((l, i, all) => all.indexOf(l) === i).join(", ") || "no one recognised"}</span>
+      </div>
+      {shown && (
+        <div className={`card ${styles.speakers}`}>
+          <ul className={styles.voices}>
+            {voices.map((v) => (
+              <VoiceRow key={v.id} meetingId={meeting.id} voice={v} ticked={ticked.includes(v.id)} onTick={() => tick(v.id)} onPick={onPick} onHear={onHear} />
+            ))}
+          </ul>
+          {picked.length >= 2 && kept && (
+            <div className={styles.row}>
+              <span className={styles.ask}>One person? Merge {picked.length} voices as</span>
+              <select className="input" value={kept.id} aria-label="The name to keep" onChange={(e) => setKeep(e.target.value)}>
+                {picked.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {voiceLabel(v)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btnPrimary btnCompact"
+                disabled={merge.isPending}
+                onClick={() => merge.mutate({ keep: kept.id, others: picked.filter((v) => v.id !== kept.id).map((v) => v.id) }, { onSuccess: () => setTicked([]) })}
+              >
+                Merge
+              </button>
+              <button type="button" className="btn btnGhost btnCompact" onClick={() => setTicked([])}>
+                Cancel
+              </button>
+            </div>
+          )}
+          {canFind && (
+            <div className={styles.row}>
+              <label className={styles.row}>
+                <span className="fieldHint">How many people spoke?</span>
+                <select className="input" value={count ?? ""} onChange={(e) => setCount(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">Auto</option>
+                  {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="btn btnSecondary btnCompact btnAi" onClick={() => find.mutate(count ?? undefined)}>
+                <SparkleIcon /> Find again
+              </button>
+              <span className="fieldHint">Names you gave and lines you moved are kept</span>
+            </div>
+          )}
+          {error}
+        </div>
       )}
-      <span className="fieldHint">Who spoke: {voices.map(voiceLabel).filter((l, i, all) => all.indexOf(l) === i).join(", ") || "no one recognised"}</span>
-      {!locked && meeting.audio_path && (
-        <MenuButton items={[{ label: "Find who spoke again", onSelect: () => find.mutate() }]} label="Who spoke — more" />
-      )}
-      {error}
     </div>
+  );
+}
+
+/** One voice in the panel: tick it to merge, its colour and name (shows its line), ▶ Listen,
+ *  then whatever it still needs — a name, a yes or no to a guess, or Undo for "Not a person". */
+function VoiceRow({
+  meetingId,
+  voice,
+  ticked,
+  onTick,
+  onPick,
+  onHear,
+}: {
+  meetingId: string;
+  voice: MeetingSpeaker;
+  ticked: boolean;
+  onTick: () => void;
+  onPick: (voice: MeetingSpeaker) => void;
+  onHear?: (voice: MeetingSpeaker) => void;
+}) {
+  const people = usePeople();
+  const name = useNameSpeaker(meetingId);
+  const [draft, setDraft] = useState("");
+  const say = (who: Who) => name.mutate({ speakerId: voice.id, who }, { onSuccess: () => setDraft("") });
+  const ignored = voice.state === "ignored";
+  const label = voiceLabel(voice);
+  const listId = `speaker-names-${voice.id}`;
+  return (
+    <li className={ignored ? `${styles.voice} ${styles.ignored}` : styles.voice}>
+      <input type="checkbox" checked={ticked} disabled={ignored} onChange={onTick} aria-label={`Select ${label} to merge`} />
+      <span className={styles.dot} style={{ background: voiceColour(voice) }} aria-hidden />
+      <button type="button" className={styles.voiceName} onClick={() => onPick(voice)} title="Show this voice in the transcript">
+        {label}
+        {label !== `Speaker ${voice.n}` && <span className="fieldHint"> · Speaker {voice.n}</span>}
+      </button>
+      <span className="fieldHint">
+        {minutes(voice.talk_ms)} · {voice.lines} {voice.lines === 1 ? "line" : "lines"}
+      </span>
+      {onHear && (
+        <button type="button" className="btn btnGhost btnCompact" onClick={() => onHear(voice)} title={`${formatClock(voice.sample_start_ms)}–${formatClock(voice.sample_end_ms)}`}>
+          ▶ Listen
+        </button>
+      )}
+      <span className={styles.voiceActions}>
+        {ignored ? (
+          <>
+            <span className="fieldHint">Not a person</span>
+            <button type="button" className="btn btnGhost btnCompact" disabled={name.isPending} onClick={() => say({ kind: "unknown" })}>
+              Undo
+            </button>
+          </>
+        ) : (
+          <>
+            {voice.state === "proposed" && voice.person_name && voice.person_id && (
+              <>
+                <span className={styles.ask}>Sounds like {voice.person_name}</span>
+                <button type="button" className="btn btnSecondary btnCompact" disabled={name.isPending} onClick={() => say({ kind: "person", id: voice.person_id ?? "" })}>
+                  Yes
+                </button>
+                <button type="button" className="btn btnGhost btnCompact" disabled={name.isPending} onClick={() => say({ kind: "unknown" })}>
+                  No
+                </button>
+              </>
+            )}
+            <form
+              className={styles.row}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (draft.trim()) say({ kind: "new", name: draft.trim() });
+              }}
+            >
+              <input
+                className="input"
+                list={listId}
+                value={draft}
+                placeholder={toName(voice) ? "Who is this?" : "Rename"}
+                aria-label={`Name of ${label}`}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <datalist id={listId}>
+                {(people.data ?? []).map((p) => (
+                  <option key={p.id} value={p.name} />
+                ))}
+              </datalist>
+              {draft.trim() && (
+                <button type="submit" className="btn btnPrimary btnCompact" disabled={name.isPending}>
+                  Name
+                </button>
+              )}
+            </form>
+            {!voice.owner && (
+              <button type="button" className="btn btnGhost btnCompact" disabled={name.isPending} onClick={() => say({ kind: "owner" })}>
+                It’s me
+              </button>
+            )}
+            <button type="button" className="btn btnGhost btnCompact" disabled={name.isPending} onClick={() => say({ kind: "ignore" })} title="Music, noise, or not worth naming: no label, not asked again">
+              Not a person
+            </button>
+          </>
+        )}
+      </span>
+      {name.error && (
+        <p className={styles.error} role="alert">
+          {name.error.message}
+        </p>
+      )}
+    </li>
   );
 }
 
@@ -95,6 +276,9 @@ function Finding({ durationMs }: { durationMs: number }) {
     </div>
   );
 }
+
+/** The line select's "New speaker": someone no voice was found for. */
+const NEW = "new";
 
 /** Under a line: who said it — hear the voice, step through its lines, say who it is, or give
  *  just this line to another voice. */
@@ -121,6 +305,7 @@ export function VoiceCard({
   const people = usePeople();
   const name = useNameSpeaker(meetingId);
   const move = useSetLineSpeaker(meetingId);
+  const fresh = useNewLineSpeaker(meetingId);
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState(false);
   const say = (who: Who) =>
@@ -225,7 +410,7 @@ export function VoiceCard({
               </button>
             )}
           </form>
-          {saved && !name.isPending && <p className="fieldHint">Every line of this voice has the name, and New Dawn will recognise it in the next meetings. Write the summary again for it to use the name.</p>}
+          {saved && !name.isPending && <p className="fieldHint">Every line of this voice has the name — the summary and Tasks too — and New Dawn will recognise it in the next meetings.</p>}
           {name.error && <p className={styles.error} role="alert">{name.error.message}</p>}
         </>
       ) : (
@@ -242,10 +427,11 @@ export function VoiceCard({
         <select
           className="input"
           value={line.speaker_id ?? ""}
-          disabled={move.isPending}
-          onChange={(e) => move.mutate({ seq: line.seq, speakerId: e.target.value || null })}
+          disabled={move.isPending || fresh.isPending}
+          onChange={(e) => (e.target.value === NEW ? fresh.mutate(line.seq) : move.mutate({ seq: line.seq, speakerId: e.target.value || null }))}
         >
           <option value="">No one known</option>
+          <option value={NEW}>New speaker</option>
           {speakers.map((v) => (
             <option key={v.id} value={v.id}>
               {voiceLabel(v)}
@@ -254,7 +440,7 @@ export function VoiceCard({
           ))}
         </select>
       </label>
-      {move.error && <p className={styles.error} role="alert">{move.error.message}</p>}
+      {(move.error ?? fresh.error) && <p className={styles.error} role="alert">{(move.error ?? fresh.error)?.message}</p>}
     </div>
   );
 }

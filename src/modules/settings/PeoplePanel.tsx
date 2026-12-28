@@ -144,14 +144,14 @@ function PersonRow({ person, prints, others }: { person: Person; prints: number;
         {prints > 0 ? (
           <>
             <span className="chip chipNeutral" title={`Remembered from ${prints} ${prints === 1 ? "meeting" : "meetings"}; recognised in the next ones`}>
-              Voice known
+              Voice known from {prints} {prints === 1 ? "meeting" : "meetings"}
             </span>
             <DangerButton confirm="Forget their voice?" onConfirm={() => forget.mutate(person.id)} disabled={forget.isPending}>
               Forget voice
             </DangerButton>
           </>
         ) : (
-          <span className="ghostText" title="Name them on a transcript line (Speaker) and they're recognised next time">
+          <span className="ghostText" title="Name them in a meeting's Speakers panel and they're recognised next time">
             Voice not yet captured
           </span>
         )}
