@@ -129,10 +129,23 @@ pub async fn diarize(
     audio: &Path,
     known: &[Vec<f32>],
 ) -> Result<Vec<Voice>> {
+    diarize_counted(app, pool, meeting_id, audio, known, None).await
+}
+
+/// `diarize` told how many people spoke (`speakers`, the owner's "Find again" with a count): the
+/// helper finds that many, and they aren't joined afterwards.
+pub async fn diarize_counted(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    meeting_id: &str,
+    audio: &Path,
+    known: &[Vec<f32>],
+    speakers: Option<u32>,
+) -> Result<Vec<Voice>> {
     let models = models(app)?;
     let _turn = ONE_AT_A_TIME.lock().await;
     let started = Instant::now();
-    let result = run_diarize(&models, audio, known).await;
+    let result = run_diarize(&models, audio, known, speakers).await;
     log(pool, meeting_id, started, &result).await;
     result
 }
@@ -145,11 +158,14 @@ pub async fn diarize_unlogged(app: &AppHandle, audio: &Path) -> Result<Vec<Voice
 /// `diarize` with the models' folder given, unlogged (tests run without an app).
 pub async fn diarize_at(models: &Path, audio: &Path, known: &[Vec<f32>]) -> Result<Vec<Voice>> {
     let _turn = ONE_AT_A_TIME.lock().await;
-    run_diarize(models, audio, known).await
+    run_diarize(models, audio, known, None).await
 }
 
-async fn run_diarize(models: &Path, audio: &Path, known: &[Vec<f32>]) -> Result<Vec<Voice>> {
-    let mut child = spawn(&[Path::new("diarize"), models, audio])?;
+async fn run_diarize(models: &Path, audio: &Path, known: &[Vec<f32>], speakers: Option<u32>) -> Result<Vec<Voice>> {
+    let count = speakers.map(|n| n.to_string());
+    let mut args = vec![Path::new("diarize"), models, audio];
+    args.extend(count.as_deref().map(Path::new));
+    let mut child = spawn(&args)?;
     let out = child.stdout.take().context("the helper's output")?;
     let mut lines = BufReader::new(out).lines();
     let reply = tokio::time::timeout(DIARIZE_LIMIT, next(&mut lines))
@@ -167,7 +183,7 @@ async fn run_diarize(models: &Path, audio: &Path, known: &[Vec<f32>]) -> Result<
         })
         .filter(|v| v.talk_ms > 0)
         .collect();
-    Ok(merge(found, known))
+    Ok(if speakers.is_some() { found } else { merge(found, known) })
 }
 
 /// The print of each of `spans` (ms) of the recording at `audio`, in step with them (empty for a

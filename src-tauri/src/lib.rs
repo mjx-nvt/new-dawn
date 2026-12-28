@@ -504,6 +504,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::people::list_people,
             commands::speakers::list_meeting_speakers,
             commands::speakers::find_meeting_speakers,
+            commands::speakers::merge_meeting_speakers,
+            commands::speakers::new_line_speaker,
             commands::speakers::name_meeting_speaker,
             commands::speakers::set_line_speaker,
             commands::speakers::list_voice_memory,
@@ -819,6 +821,7 @@ pub fn run() {
             modules::memory::spawn(app.handle());
             // Who spoke in the meetings that don't say yet (D-094).
             modules::meetings::speakers::spawn_rescan(app.handle());
+            modules::meetings::speakers::spawn_names_timer(app.handle());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 modules::meetings::resume_interrupted(&handle, interrupted).await;

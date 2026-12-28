@@ -78,6 +78,8 @@ pub struct Meeting {
     pub reference: bool,
     /// What it is about (plan v6, D-097): its entity's brand styles its minutes.
     pub entity_id: Option<String>,
+    /// Its summary waits for the voices to be named until then (D-109); None = not waiting.
+    pub names_wait_until: Option<String>,
 }
 
 /// Who spoke a live line (0.7.5): `you` = this Mac's microphone in a call, `them` = the call's

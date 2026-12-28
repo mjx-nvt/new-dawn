@@ -217,16 +217,17 @@ pub fn source(
 /// "Find who spoke" on a meeting that has a transcript (older meetings, a live session): finds
 /// the voices, recognises them, labels the lines. Replaces the meeting's voices; the names the
 /// owner gave carry over to the new voices that spoke in their turns.
-pub async fn find(app: &AppHandle, meeting_id: &str) -> Result<MeetingSpeakers> {
+/// `speakers`: how many people spoke, when the owner says so (else found by ear).
+pub async fn find(app: &AppHandle, meeting_id: &str, speakers: Option<u32>) -> Result<MeetingSpeakers> {
     let pool = app.state::<Hub>().pool()?;
     let _busy = Busy::take(meeting_id)
         .ok_or_else(|| AppError::invalid("Already finding who spoke in this meeting"))?;
-    find_now(app, &pool, meeting_id).await?;
+    find_now(app, &pool, meeting_id, speakers).await?;
     list(&pool, meeting_id).await
 }
 
 /// `find`'s work; the caller holds the meeting's `Busy`.
-async fn find_now(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> Result<()> {
+async fn find_now(app: &AppHandle, pool: &SqlitePool, meeting_id: &str, speakers: Option<u32>) -> Result<()> {
     let meeting = super::get(pool, meeting_id).await?;
     let audio_path = PathBuf::from(meeting.audio_path.clone().ok_or_else(|| {
         AppError::invalid("This meeting has no recording left to listen to")
@@ -237,7 +238,7 @@ async fn find_now(app: &AppHandle, pool: &SqlitePool, meeting_id: &str) -> Resul
     }
     let from = source(&audio_path, meeting.format, Some(&lines));
     let known = remembered(app, pool, !from.call).await?;
-    let voices = gateway::diarize(app, pool, meeting_id, &from.path, &prints_of(&known)).await?;
+    let voices = gateway::diarize_counted(app, pool, meeting_id, &from.path, &prints_of(&known), speakers).await?;
     // Deleted meanwhile (Delete waits for this, but a quit-and-reopen doesn't): nothing to save.
     super::get(pool, meeting_id).await?;
     settle(app, pool, meeting_id, &from, voices, &known).await?;
@@ -411,6 +412,20 @@ async fn save(
         taken.push(w.0.clone());
     }
     taken.extend(shown_people);
+    // Lines the owner gave a voice by hand follow it to the new voice that took over its turns.
+    let before: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, turns_json FROM meeting_speaker WHERE meeting_id = ?")
+            .bind(meeting_id)
+            .fetch_all(pool)
+            .await?;
+    let followed = carry(voices, &before.iter().map(|(_, t)| turns_of(t)).collect::<Vec<_>>());
+    let fixed: Vec<(u32, Option<String>)> = sqlx::query_as(
+        "SELECT seq, speaker_id FROM transcript_segment WHERE meeting_id = ? AND speaker_fixed = 1",
+    )
+    .bind(meeting_id)
+    .fetch_all(pool)
+    .await?;
+    let ids: Vec<String> = voices.iter().map(|_| super::new_id()).collect();
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM meeting_speaker WHERE meeting_id = ?")
         .bind(meeting_id)
@@ -443,7 +458,7 @@ async fn save(
             "INSERT INTO meeting_speaker (id, meeting_id, n, person_id, owner, state, score, print, model, turns_json, talk_ms) \
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(super::new_id())
+        .bind(&ids[k])
         .bind(meeting_id)
         .bind(k as u32 + 1)
         .bind(&person)
@@ -459,6 +474,21 @@ async fn save(
         if state == VoiceState::Named && (owner || person.is_some()) {
             remember(&mut tx, person.as_deref(), meeting_id, &voice.print, voice.talk_ms).await?;
         }
+    }
+    for (seq, old) in fixed {
+        let new = old
+            .as_ref()
+            .and_then(|o| before.iter().position(|(id, _)| id == o))
+            .and_then(|j| followed.iter().position(|k| *k == Some(j)))
+            .map(|k| ids[k].as_str());
+        // "No one known" stays so; a voice not found again lets the line be labelled like the rest.
+        sqlx::query("UPDATE transcript_segment SET speaker_id = ?, speaker_fixed = ? WHERE meeting_id = ? AND seq = ?")
+            .bind(new)
+            .bind(old.is_none() || new.is_some())
+            .bind(meeting_id)
+            .bind(seq)
+            .execute(&mut *tx)
+            .await?;
     }
     tx.commit().await?;
     assign(pool, meeting_id).await
@@ -880,6 +910,13 @@ pub async fn assign(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
     .fetch_all(pool)
     .await?;
     let call = lines.iter().any(|l| l.3 == Some(Speaker::Them));
+    // Lines the owner gave a voice by hand keep it.
+    let fixed: Vec<(u32,)> =
+        sqlx::query_as("SELECT seq FROM transcript_segment WHERE meeting_id = ? AND speaker_fixed = 1")
+            .bind(meeting_id)
+            .fetch_all(pool)
+            .await?;
+    let lines = lines.into_iter().filter(|l| !fixed.contains(&(l.0,)));
     let mut tx = pool.begin().await?;
     for (seq, start, end, speaker) in lines {
         let voice = if call && speaker == Some(Speaker::You) {
@@ -1002,8 +1039,8 @@ async fn remember(
     Ok(())
 }
 
-/// A voice as it stands: n, person, owner, print, talk, the person's name.
-type VoiceNow = (u32, Option<String>, bool, Vec<u8>, u32, Option<String>);
+/// A voice as it stands: n, person, owner, print, talk, the person's name, its state.
+type VoiceNow = (u32, Option<String>, bool, Vec<u8>, u32, Option<String>, VoiceState);
 
 /// The owner says who a voice is. Naming (a person, a new person, "Me") or confirming remembers
 /// the voice for the next meetings; "Someone else" and "Ignore" forget what this meeting taught.
@@ -1015,14 +1052,14 @@ pub async fn name(
 ) -> Result<MeetingSpeakers> {
     let pool = app.state::<Hub>().pool()?;
     let row: Option<VoiceNow> = sqlx::query_as(
-        "SELECT v.n, v.person_id, v.owner, v.print, v.talk_ms, p.name FROM meeting_speaker v \
+        "SELECT v.n, v.person_id, v.owner, v.print, v.talk_ms, p.name, v.state FROM meeting_speaker v \
          LEFT JOIN person p ON p.id = v.person_id WHERE v.id = ? AND v.meeting_id = ?",
     )
     .bind(speaker_id)
     .bind(meeting_id)
     .fetch_optional(&pool)
     .await?;
-    let Some((n, was_person, was_owner, print, talk_ms, was_name)) = row else {
+    let Some((n, was_person, was_owner, print, talk_ms, was_name, was_state)) = row else {
         bail!(AppError::not_found("That voice is no longer in this meeting"));
     };
     let owner_name = crate::kernel::profile::owner(&app.state::<Hub>(), Some(meeting_id))
@@ -1123,21 +1160,29 @@ pub async fn name(
             after: &match state {
                 VoiceState::Ignored => "(ignored)".to_owned(),
                 VoiceState::Unknown => format!("Speaker {n}"),
-                _ => label(owner, new_name),
+                _ => label(owner, new_name.clone()),
             },
             context: serde_json::json!({ "speaker": n }),
         },
     )
     .await;
+    // The summary wrote "Speaker n" for a voice no one knew: it says the name now (D-109).
+    if matches!(was_state, VoiceState::Unknown | VoiceState::Proposed) && state == VoiceState::Named {
+        let to = label(owner, new_name.clone());
+        if let Err(err) = relabel(&pool, meeting_id, &format!("Speaker {n}"), &to).await {
+            tracing::warn!("couldn't put the new name in the summary of {meeting_id}: {err:#}");
+        }
+    }
     // Who is in the meeting follows the names of its voices (D-097).
     if let Err(err) = crate::modules::meeting_people::refresh(&pool, meeting_id).await {
         tracing::warn!("couldn't note who is in meeting {meeting_id}: {err:#}");
     }
+    names_settled(app, meeting_id).await;
     list(&pool, meeting_id).await
 }
 
-/// One line said by another of the meeting's voices (None: by no one known). A new transcription
-/// or "Find who spoke" labels the lines again.
+/// One line said by another of the meeting's voices (None: by no one known). Kept when the voices
+/// are found again (it follows its voice); a new transcription starts from new lines.
 pub async fn set_line(
     pool: &SqlitePool,
     meeting_id: &str,
@@ -1157,7 +1202,7 @@ pub async fn set_line(
         }
     }
     let done = sqlx::query(
-        "UPDATE transcript_segment SET speaker_id = ? WHERE meeting_id = ? AND seq = ?",
+        "UPDATE transcript_segment SET speaker_id = ?, speaker_fixed = 1 WHERE meeting_id = ? AND seq = ?",
     )
     .bind(speaker_id)
     .bind(meeting_id)
@@ -1168,6 +1213,295 @@ pub async fn set_line(
         bail!(AppError::not_found("That line is no longer in the transcript"));
     }
     Ok(())
+}
+
+/// A line said by someone the meeting has no voice for yet: a new voice, from this line alone.
+pub async fn new_for_line(app: &AppHandle, meeting_id: &str, seq: u32) -> Result<MeetingSpeakers> {
+    let pool = app.state::<Hub>().pool()?;
+    let meeting = super::get(&pool, meeting_id).await?;
+    let audio = PathBuf::from(
+        meeting.audio_path.clone().ok_or_else(|| AppError::invalid("This meeting has no recording left to listen to"))?,
+    );
+    let line: Option<(u32, u32)> =
+        sqlx::query_as("SELECT start_ms, end_ms FROM transcript_segment WHERE meeting_id = ? AND seq = ?")
+            .bind(meeting_id)
+            .bind(seq)
+            .fetch_optional(&pool)
+            .await?;
+    let Some((start, end)) = line else {
+        bail!(AppError::not_found("That line is no longer in the transcript"));
+    };
+    let from = source(&audio, meeting.format, None);
+    let print = gateway::print_of(app, &pool, meeting_id, &from.path, vec![(start, end)])
+        .await?
+        .ok_or_else(|| AppError::invalid("This line is too short to tell a voice by"))?;
+    let (next,): (u32,) = sqlx::query_as("SELECT coalesce(max(n), 0) + 1 FROM meeting_speaker WHERE meeting_id = ?")
+        .bind(meeting_id)
+        .fetch_one(&pool)
+        .await?;
+    let id = super::new_id();
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO meeting_speaker (id, meeting_id, n, state, print, model, turns_json, talk_ms) \
+         VALUES (?, ?, ?, 'unknown', ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(meeting_id)
+    .bind(next)
+    .bind(gateway::to_blob(&print))
+    .bind(MODEL)
+    .bind(serde_json::to_string(&[(start, end)])?)
+    .bind(end.saturating_sub(start))
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE transcript_segment SET speaker_id = ?, speaker_fixed = 1 WHERE meeting_id = ? AND seq = ?")
+        .bind(&id)
+        .bind(meeting_id)
+        .bind(seq)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    list(&pool, meeting_id).await
+}
+
+/// Several voices are one person (Meetily's Merge): the others' lines, turns and talk join
+/// `keep`'s and they go, with what this meeting taught about them. A summary that calls one of
+/// them "Speaker n" then says `keep`'s name.
+pub async fn merge(app: &AppHandle, meeting_id: &str, keep: &str, others: &[String]) -> Result<MeetingSpeakers> {
+    let pool = app.state::<Hub>().pool()?;
+    if others.is_empty() || others.iter().any(|o| o == keep) {
+        bail!(AppError::invalid("Choose two voices or more"));
+    }
+    let _busy = Busy::take(meeting_id)
+        .ok_or_else(|| AppError::invalid("Finding who spoke in this meeting: try again when it's done"))?;
+    let rows: Vec<(String, u32, Option<String>, bool, Vec<u8>, String, u32)> = sqlx::query_as(
+        "SELECT id, n, person_id, owner, print, turns_json, talk_ms FROM meeting_speaker WHERE meeting_id = ?",
+    )
+    .bind(meeting_id)
+    .fetch_all(&pool)
+    .await?;
+    let find = |id: &str| rows.iter().find(|r| r.0 == id).ok_or_else(|| AppError::not_found("That voice is no longer in this meeting"));
+    let kept = find(keep)?;
+    let mut turns = turns_of(&kept.5);
+    let mut talk = kept.6;
+    let mut relabels = Vec::new();
+    let mut tx = pool.begin().await?;
+    for other in others {
+        let o = find(other)?;
+        turns.extend(turns_of(&o.5));
+        talk += o.6;
+        if o.3 || o.2.is_some() {
+            forget_like(&mut tx, if o.3 { None } else { o.2.as_deref() }, meeting_id, &gateway::from_blob(&o.4)).await?;
+        } else {
+            relabels.push(format!("Speaker {}", o.1));
+        }
+        sqlx::query("UPDATE transcript_segment SET speaker_id = ? WHERE meeting_id = ? AND speaker_id = ?")
+            .bind(keep)
+            .bind(meeting_id)
+            .bind(other)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM meeting_speaker WHERE id = ?").bind(other).execute(&mut *tx).await?;
+    }
+    turns.sort_unstable();
+    sqlx::query(
+        "UPDATE meeting_speaker SET turns_json = ?, talk_ms = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+    )
+    .bind(serde_json::to_string(&turns)?)
+    .bind(talk)
+    .bind(keep)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    drop(_busy);
+    let now = list(&pool, meeting_id).await?;
+    let owner_name = crate::kernel::profile::owner(&app.state::<Hub>(), Some(meeting_id)).await?.map(|o| o.name);
+    let to = now
+        .voices
+        .iter()
+        .find(|v| v.id == keep)
+        .and_then(|v| label_of(v, owner_name.as_deref()))
+        .unwrap_or_else(|| format!("Speaker {}", kept.1));
+    for from in relabels {
+        relabel(&pool, meeting_id, &from, &to).await?;
+    }
+    if let Err(err) = crate::modules::meeting_people::refresh(&pool, meeting_id).await {
+        tracing::warn!("couldn't note who is in meeting {meeting_id}: {err:#}");
+    }
+    names_settled(app, meeting_id).await;
+    Ok(now)
+}
+
+/// A voice's name as the summary writes it (recognised or named): its person's, or the owner's;
+/// None while it is still "Speaker n".
+fn label_of(v: &MeetingSpeaker, owner_name: Option<&str>) -> Option<String> {
+    if !matches!(v.state, VoiceState::Auto | VoiceState::Named) {
+        return None;
+    }
+    if v.owner { owner_name.map(str::to_owned) } else { v.person_name.clone() }
+}
+
+/// "Speaker n" becomes `to` in the meeting's summary (its sections and email) and its tasks: the
+/// label the summary was written with, now that the voice has a name (Meetily: "rename a speaker
+/// once and it updates everywhere"). No AI call.
+pub async fn relabel(pool: &SqlitePool, meeting_id: &str, from: &str, to: &str) -> Result<()> {
+    if from == to {
+        return Ok(());
+    }
+    if let Some(row) = super::summary(pool, meeting_id).await? {
+        let mut doc: serde_json::Value = serde_json::from_str(&row.sections_json)?;
+        let changed = swap_in(&mut doc, from, to);
+        let email = row.email_md.as_deref().map(|e| swap(e, from, to));
+        if changed || email.as_deref() != row.email_md.as_deref() {
+            sqlx::query(
+                "UPDATE summary SET sections_json = ?, email_md = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE meeting_id = ?",
+            )
+            .bind(serde_json::to_string(&doc)?)
+            .bind(email)
+            .bind(meeting_id)
+            .execute(pool)
+            .await?;
+        }
+    }
+    let tasks: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT id, source_key FROM task WHERE meeting_id = ? AND owner = ?")
+            .bind(meeting_id)
+            .bind(from)
+            .fetch_all(pool)
+            .await?;
+    for (id, key) in tasks {
+        // The key the task was made under follows the owner (a re-run finds it, not a twin).
+        let key = key.map(|k| match k.split_once('|') {
+            Some((_, item)) => format!("{}|{item}", people::fold(to)),
+            None => k,
+        });
+        sqlx::query("UPDATE OR IGNORE task SET owner = ?, source_key = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?")
+            .bind(to)
+            .bind(key)
+            .bind(&id)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Every string in `value` with `from` swapped for `to`; whether anything changed.
+fn swap_in(value: &mut serde_json::Value, from: &str, to: &str) -> bool {
+    match value {
+        serde_json::Value::String(s) => {
+            let swapped = swap(s, from, to);
+            let changed = swapped != *s;
+            *s = swapped;
+            changed
+        }
+        serde_json::Value::Array(items) => items.iter_mut().fold(false, |c, v| swap_in(v, from, to) | c),
+        serde_json::Value::Object(map) => map.values_mut().fold(false, |c, v| swap_in(v, from, to) | c),
+        _ => false,
+    }
+}
+
+/// `text` with every whole `from` ("Speaker 2", not "Speaker 21") swapped for `to`.
+fn swap(text: &str, from: &str, to: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(from) {
+        let after = &rest[at + from.len()..];
+        let before_ok = rest[..at].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+        let after_ok = after.chars().next().is_none_or(|c| !c.is_alphanumeric());
+        out.push_str(&rest[..at]);
+        out.push_str(if before_ok && after_ok { to } else { from });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// How long a summary waits for its meeting's voices to be named (the owner's choice: 24 h, as
+/// Meetily), then runs by itself.
+const NAMES_WAIT_HOURS: i64 = 24;
+/// Waits that ran out are looked for this often (and at launch).
+const NAMES_LOOK: Duration = Duration::from_secs(600);
+
+/// Voices still to name: (voices that aren't set aside, voices unknown or only guessed).
+async fn to_name(pool: &SqlitePool, meeting_id: &str) -> Result<(u32, u32)> {
+    Ok(sqlx::query_as(
+        "SELECT coalesce(sum(state <> 'ignored'), 0), coalesce(sum(state IN ('unknown', 'proposed')), 0) \
+         FROM meeting_speaker WHERE meeting_id = ?",
+    )
+    .bind(meeting_id)
+    .fetch_one(pool)
+    .await?)
+}
+
+/// After a transcript (D-109): the summary waits for names when two voices or more spoke and one
+/// of them isn't known yet — true, and the owner is told — else it may start now (false).
+pub async fn hold_for_names(app: &AppHandle, meeting_id: &str) -> bool {
+    let held: Result<Option<u32>> = async {
+        let pool = app.state::<Hub>().pool()?;
+        let (voices, open) = to_name(&pool, meeting_id).await?;
+        if voices < 2 || open == 0 {
+            return Ok(None);
+        }
+        let until = (chrono::Utc::now() + chrono::Duration::hours(NAMES_WAIT_HOURS)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        sqlx::query("UPDATE meeting SET names_wait_until = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?")
+            .bind(until)
+            .bind(meeting_id)
+            .execute(&pool)
+            .await?;
+        let title = super::get(&pool, meeting_id).await?.title;
+        crate::kernel::notify::show(
+            app,
+            "Name the speakers",
+            &format!("{title} · {open} {} to name — the summary waits for their names", if open == 1 { "voice" } else { "voices" }),
+        );
+        Ok(Some(open))
+    }
+    .await;
+    match held {
+        Ok(held) => held.is_some(),
+        Err(err) => {
+            tracing::warn!("couldn't hold the summary of {meeting_id} for names: {err:#}");
+            false
+        }
+    }
+}
+
+/// A waiting meeting whose voices are all named or set aside: its summary starts.
+async fn names_settled(app: &AppHandle, meeting_id: &str) {
+    let Ok(pool) = app.state::<Hub>().pool() else { return };
+    let waiting = super::get(&pool, meeting_id).await.is_ok_and(|m| m.names_wait_until.is_some());
+    if waiting && to_name(&pool, meeting_id).await.is_ok_and(|(_, open)| open == 0) {
+        release(app, meeting_id).await;
+    }
+}
+
+/// The wait ends: the summary starts (it clears the wait).
+async fn release(app: &AppHandle, meeting_id: &str) {
+    if let Err(err) = super::summarise::start(app, meeting_id, false, true, false).await {
+        tracing::warn!("could not start the summary of {meeting_id} after its names: {err:#}");
+    }
+}
+
+/// Waits that ran out start their summaries: at launch, then every 10 minutes.
+pub fn spawn_names_timer(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(RESCAN_DELAY).await;
+            let due: Vec<(String,)> = match app.state::<Hub>().pool() {
+                Ok(pool) => sqlx::query_as("SELECT id FROM meeting WHERE names_wait_until IS NOT NULL AND names_wait_until <= ?")
+                    .bind(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
+            for (id,) in due {
+                release(&app, &id).await;
+            }
+            tokio::time::sleep(NAMES_LOOK.saturating_sub(RESCAN_DELAY)).await;
+        }
+    });
 }
 
 /// How many meetings each remembered voice was learned from (person None = the owner).
@@ -1214,7 +1548,7 @@ pub async fn after_live(app: &AppHandle, meeting_id: &str) {
         tracing::warn!("who spoke after the live session of {meeting_id}: still busy");
         return;
     };
-    if let Err(err) = find_now(app, &pool, meeting_id).await {
+    if let Err(err) = find_now(app, &pool, meeting_id, None).await {
         tracing::warn!("who spoke after the live session of {meeting_id}: {err:#}");
     }
 }
@@ -1256,7 +1590,7 @@ pub fn spawn_rescan(app: &AppHandle) {
             ) else {
                 continue;
             };
-            match find_now(&app, &pool, &meeting_id).await {
+            match find_now(&app, &pool, &meeting_id, None).await {
                 // The meeting's page, if open, shows its voices.
                 Ok(()) => {
                     drop(busy);

@@ -637,7 +637,7 @@ fn after_live(app: &AppHandle, meeting_id: &str, complete: bool) {
             error: None,
         }
         .emit(&app);
-        if !complete {
+        if !complete || meetings::speakers::hold_for_names(&app, &meeting_id).await {
             return;
         }
         if let Err(err) = summarise::start(&app, &meeting_id, false, true, false).await {

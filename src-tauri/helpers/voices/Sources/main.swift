@@ -60,8 +60,11 @@ func loadModels(_ folder: URL) throws -> OfflineDiarizerModels {
     )
 }
 
-func diarizer(_ folder: String) -> OfflineDiarizerManager {
-    let manager = OfflineDiarizerManager(config: OfflineDiarizerConfig())
+/// `speakers`: how many people spoke, when the owner says so ("Find again" with a count).
+func diarizer(_ folder: String, speakers: Int? = nil) -> OfflineDiarizerManager {
+    var config = OfflineDiarizerConfig()
+    config.clustering.numSpeakers = speakers
+    let manager = OfflineDiarizerManager(config: config)
     do {
         manager.initialize(models: try loadModels(URL(fileURLWithPath: folder)))
     } catch {
@@ -83,11 +86,11 @@ let ms = { (seconds: Double) in Int((seconds * 1000).rounded()) }
 ModelHub.offlineMode = true
 AppLogger.minimumLevel = .error
 let args = CommandLine.arguments
-guard args.count >= 3 else { fail("usage: newdawn-voices diarize|prints|live <models> [audio]") }
+guard args.count >= 3 else { fail("usage: newdawn-voices diarize|prints|live <models> [audio] [speakers]") }
 
 switch args[1] {
-case "diarize" where args.count == 4:
-    let manager = diarizer(args[2])
+case "diarize" where args.count == 4 || args.count == 5:
+    let manager = diarizer(args[2], speakers: args.count == 5 ? Int(args[4]) : nil)
     let audio = samples(args[3])
     do {
         let result = try await manager.process(audio: audio)

@@ -886,6 +886,12 @@ pub async fn start(
         }
         jobs.insert(meeting_id.to_owned(), cancel.clone());
     }
+    // A summary started (by hand, "Skip and summarise", the last name, the wait running out) ends
+    // the wait for names (D-109).
+    sqlx::query("UPDATE meeting SET names_wait_until = NULL WHERE id = ? AND names_wait_until IS NOT NULL")
+        .bind(meeting_id)
+        .execute(&pool)
+        .await?;
     let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
         let title = meeting.title.clone();

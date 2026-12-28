@@ -176,8 +176,9 @@ pub async fn start(app: &AppHandle, meeting_id: &str) -> Result<()> {
             tracing::warn!("transcription of {meeting_id} ended: {err:#}");
         }
         notify_finished(&app, &title, &result);
-        // The executive summary follows the transcript automatically (D-021).
-        if result.is_ok() {
+        // The executive summary follows the transcript automatically (D-021) — once its voices are
+        // named, when some aren't known (D-109).
+        if result.is_ok() && !super::speakers::hold_for_names(&app, &meeting_id).await {
             if let Err(err) = super::summarise::start(&app, &meeting_id, false, true, false).await {
                 tracing::warn!("could not queue the summary: {err:#}");
             }
