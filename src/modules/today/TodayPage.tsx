@@ -9,10 +9,11 @@ import { formatDay } from "../projects/format";
 import { dueLabel, isPast } from "../tasks/due";
 import styles from "./Today.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
+import UpcomingMeetings from "../meetings/UpcomingMeetings";
 
 type Meeting = Today["meetings"][number];
 
-/** Today (D-057): what needs you — tasks due, your work items due and the cycles ending (D-085),
+/** Today (D-057): what needs you — the next meetings from your calendars (D-104), tasks due, your work items due and the cycles ending (D-085),
  *  projects whose milestone is near, proposals waiting for you (Intake's requests and the Inbox
  *  too), commitments to follow up and this week's meetings. It only reads; each row opens its
  *  page. */
@@ -48,6 +49,8 @@ export default function TodayPage() {
           {today.error?.message}
         </p>
       )}
+
+      <UpcomingMeetings soon />
 
       <Section title="Due today" subtitle="Open tasks due today or earlier" empty={empty("Nothing due today")} count={tasks.length}>
         {tasks.map((t) => (

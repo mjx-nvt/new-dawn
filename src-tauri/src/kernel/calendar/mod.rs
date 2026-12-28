@@ -63,11 +63,11 @@ pub struct CalendarAccount {
     pub checked_at: Option<String>,
     /// What went wrong at the last read, in words.
     pub problem: Option<String>,
-    /// Its upcoming meetings with a link, as last read.
+    /// Its upcoming meetings (with a link, or in person), as last read.
     pub upcoming: u32,
 }
 
-/// A meeting with a link coming up, for the Meetings page.
+/// A meeting coming up (with a link, or in person), for the Meetings and Today pages.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct UpcomingMeeting {
     /// "<event uid>@<start unix seconds>": kept on a meeting recorded from it.
@@ -76,8 +76,9 @@ pub struct UpcomingMeeting {
     pub title: String,
     pub starts_at: String,
     pub ends_at: String,
+    /// Empty for a meeting in person.
     pub link: String,
-    /// "meet", "teams" or "zoom".
+    /// "meet", "teams", "zoom" or "in_person".
     pub platform: String,
     pub repeats: bool,
     /// The meeting recorded from it, if any.
@@ -350,7 +351,7 @@ pub async fn remove(app: &AppHandle, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Every account's meetings with a link still to end, soonest first, each with the meeting recorded
+/// Every account's meetings still to end, soonest first, each with the meeting recorded
 /// from it if there is one.
 pub async fn upcoming(pool: &SqlitePool, calendars: &Calendars) -> Result<Vec<UpcomingMeeting>> {
     let now = Utc::now();

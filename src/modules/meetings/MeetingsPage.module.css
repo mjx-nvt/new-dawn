@@ -106,3 +106,14 @@
   min-height: 72px;
   border-radius: var(--radius-card);
 }
+
+/* Today's "Next meetings": the way to the full list, under it. */
+.allUpcoming {
+  align-self: flex-start;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--primary-text);
+  text-decoration: none;
+  padding-top: var(--space-1);
+}
+.allUpcoming:hover { text-decoration: underline; }

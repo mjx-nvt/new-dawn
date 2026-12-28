@@ -9,7 +9,9 @@ import { currentFormats, dayKeyIn, formatDay, formatTime } from "../../kernel/fo
 import { EntityChip } from "../../kernel/shell/EntityChip";
 import styles from "./MeetingsPage.module.css";
 
-const PLATFORM: Record<string, string> = { meet: "Meet", teams: "Teams", zoom: "Zoom" };
+const PLATFORM: Record<string, string> = { meet: "Meet", teams: "Teams", zoom: "Zoom", in_person: "In person" };
+/** Today's "Next meetings": at most this many. */
+const SOON_MAX = 6;
 /** The notetaker gives up after 10 minutes alone in a lobby, so it's sent from then. */
 const OPENS_BEFORE_MS = 10 * 60_000;
 
@@ -23,11 +25,12 @@ function useClock(): number {
   return now;
 }
 
-/** Meetings → Upcoming meetings (D-104): the meetings with a Meet, Teams or Zoom link coming up in the
- *  connected calendars — a repeating one's next 7 days — each sent to the notetaker (Zoom: recorded
- *  on this Mac) in one click, from 10 minutes before it starts. The calendars are read when the window
- *  loads, when the Mac wakes and on Refresh. */
-export default function UpcomingMeetings() {
+/** Meetings → Upcoming meetings (D-104): the meetings coming up in the connected calendars — a
+ *  repeating one's next 7 days — each sent to the notetaker in one click (Zoom and meetings in person:
+ *  recorded on this Mac), from 10 minutes before it starts. The calendars are read when the window
+ *  loads, when the Mac wakes and on Refresh. `soon`: Today's "Next meetings" — the rest of today and
+ *  tomorrow morning, at most six. */
+export default function UpcomingMeetings({ soon = false }: { soon?: boolean }) {
   const upcoming = useUpcomingMeetings();
   const accounts = useCalendarAccounts();
   const refresh = useRefreshCalendars();
@@ -35,15 +38,16 @@ export default function UpcomingMeetings() {
   const types = useMeetingTypes();
   const recorder = useRecorderStatus().data ?? null;
   const now = useClock();
-  const list = upcoming.data ?? [];
+  const until = soon ? tomorrowNoon(now) : Infinity;
+  const list = (upcoming.data ?? []).filter((m) => new Date(m.starts_at).getTime() < until).slice(0, soon ? SOON_MAX : undefined);
   const connected = accounts.data ?? [];
   const troubled = connected.filter((a) => a.problem);
 
   return (
-    <section className={styles.group} aria-labelledby="upcoming-title">
+    <section className={soon ? "section" : styles.group} aria-labelledby="upcoming-title">
       <div className={styles.groupHead}>
-        <h2 id="upcoming-title" className={styles.groupTitle}>
-          Upcoming meetings
+        <h2 id="upcoming-title" className={soon ? "sectionTitle" : styles.groupTitle}>
+          {soon ? "Next meetings" : "Upcoming meetings"}
         </h2>
         {connected.length > 0 && (
           <button type="button" className="btn btnGhost btnCompact" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
@@ -51,6 +55,7 @@ export default function UpcomingMeetings() {
           </button>
         )}
       </div>
+      {soon && <p className="sectionSubtitle">From your calendars: the rest of today and tomorrow morning</p>}
       {troubled.map((a) => (
         <p key={a.id} className={styles.error}>
           {a.email}: {a.problem}
@@ -70,6 +75,11 @@ export default function UpcomingMeetings() {
               now={now}
             />
           ))}
+          {soon && (
+            <Link to="/meetings" search={{}} className={styles.allUpcoming}>
+              All upcoming meetings →
+            </Link>
+          )}
         </div>
       ) : (
         <>
@@ -77,7 +87,7 @@ export default function UpcomingMeetings() {
             {upcoming.isPending || accounts.isPending ? (
               "Loading…"
             ) : connected.length ? (
-              "No meetings with a link coming up"
+              soon ? "No more meetings today" : "No meetings coming up"
             ) : (
               <>
                 Not yet connected —{" "}
@@ -125,7 +135,8 @@ function UpcomingRow({
   const opensAt = startsAt - OPENS_BEFORE_MS;
   const busy = !!recorder && recorder.phase !== "idle";
   const recordingThis = busy && !!meeting.meeting_id && recorder?.meeting_id === meeting.meeting_id;
-  const zoom = meeting.platform === "zoom";
+  // Zoom and meetings in person are recorded on this Mac; the notetaker joins Meet and Teams.
+  const here = meeting.platform === "zoom" || meeting.platform === "in_person";
 
   const send = () => {
     const typeId = entity?.meeting_type_id ?? types.find((t) => t.is_default)?.id ?? null;
@@ -136,7 +147,7 @@ function UpcomingRow({
       presentation: false,
       presenter: null,
       live: false,
-      notetaker: zoom ? null : meeting.link,
+      notetaker: here ? null : meeting.link,
       entityId: entity?.id ?? null,
       calendarEvent: meeting.key,
     });
@@ -191,12 +202,20 @@ function UpcomingRow({
             title={busy ? "Something is recording: stop it first" : undefined}
             onClick={send}
           >
-            {start.isPending ? "Starting…" : zoom ? "Record on this Mac" : "Send the notetaker"}
+            {start.isPending ? "Starting…" : here ? "Record on this Mac" : "Send the notetaker"}
           </button>
         </span>
       )}
     </div>
   );
+}
+
+/** Tomorrow at 12:00, this Mac's time: where Today's "Next meetings" stops. */
+function tomorrowNoon(now: number): number {
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  d.setHours(12, 0, 0, 0);
+  return d.getTime();
 }
 
 /** "Today 10:00–10:45 · in 12 min", "Tomorrow 14:00–15:00", "Wed 6 Jan 09:00–09:30". */

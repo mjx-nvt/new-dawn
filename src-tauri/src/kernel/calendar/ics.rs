@@ -1,21 +1,23 @@
 //! Reading a calendar feed (RFC 5545, as Google's secret iCal address and Outlook's published ICS
 //! link write it) into the occurrences New Dawn lists as upcoming meetings (D-104): each event's
-//! repeats in the window asked for, its times in its own zone, and its meeting link. Events without a
-//! Meet, Teams or Zoom link, cancelled ones and the ones the owner declined are left out.
+//! repeats in the window asked for, its times in its own zone, and its meeting link. An event without a
+//! Meet, Teams or Zoom link is kept only when someone else is invited (a meeting in person); cancelled
+//! ones and the ones the owner declined are left out.
 
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc, Weekday};
 
-/// One occurrence of an event that has a meeting link.
+/// One occurrence of a meeting: with a link, or in person.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Occurrence {
     pub uid: String,
     pub title: String,
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,
+    /// Empty for a meeting in person.
     pub link: String,
-    /// "meet", "teams" or "zoom".
+    /// "meet", "teams", "zoom" or "in_person".
     pub platform: &'static str,
     /// Part of a repeating series (listed for the next days only).
     pub repeats: bool,
@@ -80,7 +82,9 @@ pub fn read(text: &str, owner: &str, now: DateTime<Utc>, days: i64) -> Read {
         if cancelled(e) || declined(e, &owner) {
             continue;
         }
-        let Some((link, platform)) = meeting_link(e) else { continue };
+        let Some((link, platform)) = meeting_link(e).or_else(|| in_person(e, &owner).then(|| (String::new(), "in_person"))) else {
+            continue;
+        };
         let Some(start) = feed.instant(start_prop) else { continue };
         let length = e
             .prop("DTEND")
@@ -150,6 +154,16 @@ fn declined(e: &Component, owner: &str) -> bool {
             a.param("PARTSTAT").is_some_and(|s| s.eq_ignore_ascii_case("DECLINED"))
                 && a.value.trim().to_lowercase().trim_start_matches("mailto:") == owner
         })
+}
+
+/// Someone besides the owner is invited or organises it: a meeting, even with no link.
+fn in_person(e: &Component, owner: &str) -> bool {
+    let other = |p: &Prop| {
+        let who = p.value.trim().to_lowercase();
+        let who = who.trim_start_matches("mailto:");
+        !who.is_empty() && who != owner
+    };
+    e.props("ATTENDEE").any(other) || e.props("ORGANIZER").any(other)
 }
 
 /// The event's join link, from the fields the providers put it in, in that order.
@@ -559,6 +573,8 @@ DESCRIPTION:https://teams.microsoft.com/l/meetup-join/19%3ameeting_x\r\nEND:VEVE
 BEGIN:VEVENT\r\nUID:gone\r\nSUMMARY:Canceled: Vendor review\r\nDTSTART;TZID=SE Asia Standard Time:20261229T090000\r\nDTEND;TZID=SE Asia Standard Time:20261229T100000\r\nSTATUS:CONFIRMED\r\n\
 DESCRIPTION:https://teams.microsoft.com/l/meetup-join/19%3ameeting_y\r\nEND:VEVENT\r\n\
 BEGIN:VEVENT\r\nUID:room\r\nSUMMARY:Lunch\r\nDTSTART;TZID=SE Asia Standard Time:20261229T120000\r\nDTEND;TZID=SE Asia Standard Time:20261229T130000\r\nLOCATION:Phòng họp số 2\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nUID:visit\r\nSUMMARY:Site visit\r\nDTSTART;TZID=SE Asia Standard Time:20261229T140000\r\nDTEND;TZID=SE Asia Standard Time:20261229T150000\r\nLOCATION:Phòng họp số 2\r\n\
+ORGANIZER;CN=Me:mailto:me@example.com\r\nATTENDEE;CN=Lan:mailto:lan@example.com\r\nEND:VEVENT\r\n\
 END:VCALENDAR\r\n";
 
     /// Shaped like Google's secret iCal address: an IANA zone, UTC times, Meet in its own field, a
@@ -587,12 +603,14 @@ END:VCALENDAR\n";
         assert_eq!(
             got,
             vec![
+                // In person: no link, but Lan is invited.
+                ("Site visit", "2026-12-29T07:00:00+00:00".to_owned(), "in_person"),
                 // Fri 1 Jan moved to Thu 31 Dec 15:00; the next Friday is a week out (past the 7 days).
                 ("Weekly sync (moved)", "2026-12-31T08:00:00+00:00".to_owned(), "teams"),
                 // A one-off far ahead, 09:00 in London summer time (UTC+1).
                 ("London call", "2027-07-01T08:00:00+00:00".to_owned(), "teams"),
             ],
-            "the cancelled meeting and the lunch without a link are left out"
+            "the cancelled meeting and the lunch (no link, no one invited) are left out"
         );
         let weekly = read(OUTLOOK, "", at("2027-01-02T00:00:00Z"), 14);
         let fridays: Vec<String> = weekly.occurrences.iter().filter(|o| o.uid == "weekly-1").map(|o| o.start.to_rfc3339()).collect();
