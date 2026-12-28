@@ -91,6 +91,63 @@ _2026-11-02_
 
 ---
 
+## D-106 — Templates: a meeting type shapes the summary and the minutes alike
+_2026-12-28 (0.13.4)_
+
+**Context**: the owner found the summary long and asked to learn from Meetily's templates (v0.5.1: a name, a description and sections, each a title, an instruction and a format), shorten them, and make the summary and the minutes one shape that stays aligned every time the summary is written again. Until now the summary had 5 sections and the minutes 7 different ones (key points in one, discussion topics in the other). Plan `docs/plan-0.13.4.md` (D1–D8, "go").
+
+**Decision**:
+- **A meeting type is a template** (D1). Its sections, order, titles (English and Vietnamese), lengths, and whether the minutes end with circulation and signatures are stored in the type's existing `summary_structure_json` (`modules/meetings/templates.rs`). No migration: an empty or unreadable value reads as Standard with signatures (D3). Checks: 1–8 sections, at most 4 of your own, each kind once, titles 1–60 characters and unique, an instruction ≤ 160 characters.
+- **Six built-ins**, shaped after Meetily's and cut down: Standard (Summary 2–3 sentences · Decisions · Action items · Open questions ≤ 5 · Discussion ≤ 5 topics × 1–2 points, D2), Formal minutes (Biên bản), Daily standup, Project sync, Client meeting, Retrospective. Meetily's psychiatric template isn't taken (D8). `THIRD_PARTY_NOTICES.md` carries Meetily's MIT notice.
+- **The pipeline changes only at its end** (D-105 stays): the windows' items and points are read as before. Decisions, action items, open questions and "done" are filled by the code from the checked items. The overview, the discussion and the template's own sections are written in one compose call per 3 sections, from the checked notes only. Every sentence is checked for names and figures, as in D-105. When decisions, tasks or questions have their own sections, the overview and the discussion don't repeat them.
+- **The minutes are the summary's sections**, numbered, in the same order and with the same titles, between the facts table (6 rows; Agenda gone, Classification only when the brand sets one) with the attendees, and the template's circulation and signatures. Tables leave out columns that no row fills. A summary from before 0.13.4 keeps its discussion topics.
+- **Always aligned (D4)**: every summary write remakes the minutes. Minutes the owner edited are first kept as a version, "Before the summary was rewritten". The UPDATE only runs if the minutes are still the ones read, and the Minutes tab is read-only while a summary is written. The tab says so and offers Restore my edits.
+- **Fast rewrites (D6)**: after a run, the windows' checked items and points are kept (`windows.json` beside the recording). The key is the numbered transcript, the people's names, the prompts and the model; it doesn't include the notes or the template. So Re-run with my notes and a template switch only compose again. The Re-run menu reads the transcript again.
+
+**Measured** (the 9 production meetings, copies in the dev eval folder; `qwen3.5:4b`; to-dos unchanged by design, from the same windows):
+- **Length**, words a meeting:
+
+  | | all | without to-dos |
+  |---|---|---|
+  | 0.13.3 (summary + the minutes' topics) | 686 | 381 |
+  | Standard | 506 (−26 %) | 227 (−40 %) |
+  | Formal | 528 | 249 |
+  | Project sync | 470 | 192 |
+  | Client | 409 | 131 |
+  | Retro | 398 | 120 |
+  | Standup | 316 | 38 |
+
+  The plan's target (≤ 65 %, ≤ 50 % without to-dos) is **not met**: to-dos are 55 % of Standard (278 words, 29 a meeting) and weren't to change. Without them Standard is 60 % of 0.13.3.
+- **Time**: a rewrite from kept windows takes 6–23 s (9 s on a quiet Ollama) against 287 s for a full read; a template switch in the dev app took 34 s, with the minutes following.
+- **Pages**: an 87-minute meeting's Standard minutes are 3 A4 pages, the to-do table taking most of page 2.
+- **Unsupported sentences** (a blind Sonnet fact-checker per 3 meetings, one strict prompt, every written sentence; 0.13.3's overview, key points and minutes topics judged with the same prompt):
+
+  | | sentences | unsupported | a meeting |
+  |---|---|---|---|
+  | 0.13.3 | 191 | 49 (26 %) | 5.4 |
+  | Standard | 88 | 18 (20 %) | 2.0 |
+  | Formal | 102 | 21 | 2.3 |
+  | Project sync | 86 | 24 | 2.7 |
+  | Client | 75 | 18 | 2.0 |
+  | Retro | 85 | 21 | 2.3 |
+  | Standup | 22 | 9 | 1.0 |
+
+  The plan's ≤ 1 a meeting is **not met**. D-105's 1.0 a meeting came from a judge with another prompt and pool, so it doesn't compare. Most of what this judge flags starts in the window reading, which is unchanged: an option logged as a decision, a wrong amount, a mixed-up subject. Compose adds one kind of its own, "discussed terminating" written as "terminated". A compose rule to keep "discussed" as discussed was tried (Standard and Client again, judged the same way): Standard rose to 2.9 a meeting (24 %) and got longer, Client stayed at 23 %, so it isn't in. Under this judge, Standard writes well under half 0.13.3's unsupported sentences, mostly because it writes fewer.
+- **Deadlines**: unchanged. A due is kept only when it was said (D-105); 32 of 263 to-dos have one.
+
+**Rejected**:
+- a template library apart from meeting types, chosen per meeting (Meetily's way): one more thing to manage;
+- one model call per section: slower, and sections repeat each other;
+- keeping the minutes' own layout beside the summary's: the two drift apart, which is what the owner asked to end;
+- shortening the to-dos: they're the meeting's work and were tuned in 0.13.3.
+
+**Means for future work**:
+- The next gain in accuracy is in the window reading: let the items and points calls tell "decided" from "discussed". A template-level fix can't reach it.
+- If custom sections turn out thin, the points call can learn the custom titles (plan §7). Whether they stay on topic wasn't judged in this build.
+- The minutes take circulation and signatures from the meeting's type when they are made. A type changed without a rewrite changes those two, not the sections.
+
+---
+
 ## D-105 — One small model: qwen3.5:4b, and a summary pipeline where the model reads and the code checks
 _2026-12-28 (0.13.3)_
 

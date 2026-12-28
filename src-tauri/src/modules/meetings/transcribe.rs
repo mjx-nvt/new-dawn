@@ -178,7 +178,7 @@ pub async fn start(app: &AppHandle, meeting_id: &str) -> Result<()> {
         notify_finished(&app, &title, &result);
         // The executive summary follows the transcript automatically (D-021).
         if result.is_ok() {
-            if let Err(err) = super::summarise::start(&app, &meeting_id, false, true).await {
+            if let Err(err) = super::summarise::start(&app, &meeting_id, false, true, false).await {
                 tracing::warn!("could not queue the summary: {err:#}");
             }
         }

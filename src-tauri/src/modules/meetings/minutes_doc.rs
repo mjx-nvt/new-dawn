@@ -1,8 +1,10 @@
-//! The minutes as an editable document (plan v6, D-099): made from the summary — the sections and
-//! the bilingual wording of the minutes the owner knows (the old Word template's) — in the editor's
-//! JSON, edited on A4 pages, printed to PDF in the meeting's brand. Kept per meeting (`minutes`);
-//! what they were before a regeneration or a labels change in `minutes_version` (the last 10).
-//! Made-from-the-summary minutes follow the summary; edited ones are never overwritten unasked.
+//! The minutes as an editable document (plan v6, D-099): made from the summary — its sections, in
+//! its order and titles (the meeting type's template, 0.13.4), around the furniture of minutes
+//! (facts, attendees, circulation, signatures) — in the editor's JSON, edited on A4 pages, printed
+//! to PDF in the meeting's brand. Kept per meeting (`minutes`); what they were before a
+//! regeneration, a labels change or a rewritten summary in `minutes_version` (the last 10).
+//! Made-from-the-summary minutes follow the summary; edited ones are kept as a version when the
+//! summary is written again, and only then replaced.
 
 use std::path::Path;
 
@@ -13,13 +15,17 @@ use serde_json::{Value, json};
 use specta::Type;
 use sqlx::SqlitePool;
 
-use super::summarise::{self, SectionKind, SummaryDoc};
+use super::summarise::{self, Section, SectionKind, SummaryDoc};
+use super::templates;
 use crate::kernel::brand::brands::{self, Brand, Labels};
 use crate::kernel::export::model;
 use crate::modules::meetings::Meeting;
 
 /// Versions kept per meeting.
 const KEEP_VERSIONS: i64 = 10;
+
+/// The version an edited document becomes when the summary is written again.
+const REWRITTEN: &str = "Before the summary was rewritten";
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct Minutes {
@@ -35,6 +41,8 @@ pub struct Minutes {
     pub edited: bool,
     /// The summary changed since they were made (only edited minutes stay behind).
     pub stale: bool,
+    /// Made again for a rewritten summary: the owner's edits are the latest version.
+    pub replaced: bool,
     pub versions: u32,
     pub updated_at: String,
 }
@@ -142,12 +150,34 @@ pub struct Input<'a> {
     /// The owner's name (Settings), when the brand signs with no name of its own.
     pub owner: &'a str,
     pub labels: Labels,
+    /// The meeting type's template asks for them.
+    pub signatures: bool,
+    pub circulation: bool,
 }
 
-/// The minutes' document from the summary: the old template's sections, in its words.
+/// A section's title in the document's labels: its Vietnamese title, else its kind's, else the
+/// title alone.
+fn title_of(labels: Labels, section: &Section) -> String {
+    let vi = if section.title_vi.trim().is_empty() { templates::kind_vi(section.kind) } else { section.title_vi.trim() };
+    if vi.is_empty() || vi == section.title {
+        return section.title.clone();
+    }
+    l(labels, &section.title, vi)
+}
+
+/// A table without the optional columns (`optional`) that no row fills ("Not set" fills nothing);
+/// an empty table keeps them all, to be filled in.
+fn table_pruned(kind: &str, head: &[String], rows: Vec<Vec<String>>, optional: &[usize]) -> Value {
+    let unused = |c: usize| !rows.is_empty() && rows.iter().all(|r| matches!(r[c].trim(), "" | "Not set"));
+    let keep: Vec<usize> = (0..head.len()).filter(|&c| !(optional.contains(&c) && unused(c))).collect();
+    let pick = |r: &[String]| keep.iter().map(|&c| r[c].clone()).collect::<Vec<_>>();
+    table(kind, &pick(head), rows.iter().map(|r| pick(r)).collect())
+}
+
+/// The minutes' document from the summary: its sections numbered in its order, between the
+/// meeting's facts and attendees and (as the template asks) the circulation and signatures.
 pub fn generate(input: &Input) -> Value {
     let (doc, t, lb) = (input.doc, &input.brand.tokens, input.labels);
-    let section = |kind| doc.sections.iter().find(|s| s.kind == kind).map(|s| model::plain(&s.markdown)).unwrap_or_default();
     let name = if t.signature_name.trim().is_empty() { input.owner.trim() } else { t.signature_name.trim() };
     let minute_taker = match (name.is_empty(), t.signature_title.trim().is_empty()) {
         (true, _) => "[ ]".to_owned(),
@@ -158,34 +188,22 @@ pub fn generate(input: &Input) -> Value {
     let mut out: Vec<Value> = Vec::new();
     out.push(json!({ "type": "eyebrow", "content": [text(&l(lb, "Meeting minutes", "Biên bản cuộc họp"))] }));
     out.push(heading(1, &input.meeting.title));
-    let agenda: Vec<String> = doc.discussion.iter().enumerate().map(|(i, t)| format!("Session {}: {}", i + 1, t.topic)).collect();
-    out.push(facts(vec![
+    let mut fact_rows = vec![
         (l(lb, "Date and time", "Thời gian"), model::datetime(input.start, input.meeting.duration_ms)),
         // "[ ]": a field to fill; the canvas names it (Venue, Chair…), the paper leaves it blank.
         (l(lb, "Venue", "Địa điểm"), "[ ]".into()),
         (l(lb, "Meeting type", "Loại cuộc họp"), input.meeting_type.map_or("[ ]".into(), str::to_owned)),
-        (l(lb, "Agenda", "Chương trình"), if agenda.is_empty() { "[ ]".into() } else { agenda.join("\n") }),
         (l(lb, "Chair", "Chủ trì"), "[ ]".into()),
         (l(lb, "Minute-taker", "Thư ký / Người lập biên bản"), minute_taker),
         (l(lb, "Reference no.", "Số hiệu văn bản"), reference(&t.reference_prefix, input.start, input.day_seq)),
-        (l(lb, "Classification", "Phân loại"), t.classification.clone()),
-    ]));
-
-    // 1 Summary.
-    out.push(heading(2, &format!("1. {}", l(lb, "Summary", "Tóm tắt điều hành"))));
-    let summary = section(SectionKind::Overview);
-    if summary.trim().is_empty() {
-        out.push(none());
-    } else {
-        out.extend(summary.split("\n\n").map(para));
+    ];
+    if !t.classification.trim().is_empty() {
+        fact_rows.push((l(lb, "Classification", "Phân loại"), t.classification.clone()));
     }
-    let next = if doc.next_focus.is_empty() { section(SectionKind::NextSteps) } else { doc.next_focus.clone() };
-    if !next.trim().is_empty() {
-        out.push(para(&format!("{}: {}", l(lb, "Next focus", "Trọng tâm tiếp theo"), next.trim())));
-    }
+    out.push(facts(fact_rows));
 
-    // 2 Attendees (only those attending, D-039).
-    out.push(heading(2, &format!("2. {}", l(lb, "Attendees", "Thành phần tham dự"))));
+    // Who attended (only those attending, D-039).
+    out.push(heading(2, &l(lb, "Attendees", "Thành phần tham dự")));
     let attending: Vec<Vec<String>> = doc
         .attendees
         .iter()
@@ -205,79 +223,99 @@ pub fn generate(input: &Input) -> Value {
         ));
     }
 
-    // 3 Discussion.
-    out.push(heading(2, &format!("3. {}", l(lb, "Discussion", "Nội dung trao đổi"))));
-    if doc.discussion.is_empty() {
-        out.push(none());
+    // The summary's sections, in its order and words. A summary from before templates kept its
+    // topics outside its sections: they stay in its minutes, after the overview, as they were.
+    let mut sections = doc.sections.clone();
+    if doc.template.is_empty() && !doc.discussion.is_empty() && !sections.iter().any(|s| s.kind == SectionKind::Discussion) {
+        let at = sections.iter().position(|s| s.kind == SectionKind::Overview).map_or(0, |i| i + 1);
+        sections.insert(at, Section { kind: SectionKind::Discussion, title: "Discussion".into(), title_vi: String::new(), markdown: String::new(), edited: false });
     }
-    for (i, topic) in doc.discussion.iter().enumerate() {
-        out.push(heading(3, &format!("3.{}  {}", i + 1, topic.topic)));
-        if !topic.points.is_empty() {
-            out.push(bullets(&topic.points));
+    for (n, section) in sections.iter().enumerate() {
+        let n = n + 1;
+        out.push(heading(2, &format!("{n}. {}", title_of(lb, section))));
+        match section.kind {
+            SectionKind::Discussion if !doc.discussion.is_empty() => {
+                for (i, topic) in doc.discussion.iter().enumerate() {
+                    out.push(heading(3, &format!("{n}.{}  {}", i + 1, topic.topic)));
+                    if !topic.points.is_empty() {
+                        out.push(bullets(&topic.points));
+                    }
+                }
+            }
+            SectionKind::Decisions => out.push(table_pruned(
+                "decisions",
+                &[l(lb, "#", "STT"), l(lb, "Decision", "Nội dung kết luận"), l(lb, "Decided by", "Người quyết định"), l(lb, "Condition / note", "Điều kiện / ghi chú")],
+                doc.decisions.iter().enumerate().map(|(i, d)| vec![format!("QĐ-{:02}", i + 1), d.text.clone(), d.decided_by.clone(), d.condition.clone()]).collect(),
+                &[2, 3],
+            )),
+            SectionKind::ActionItems => out.push(table_pruned(
+                "actions",
+                &[l(lb, "ID", "Mã"), l(lb, "Action", "Nội dung công việc"), l(lb, "Owner", "Đầu mối"), l(lb, "Due", "Thời hạn"), l(lb, "Status", "Trạng thái")],
+                doc.action_items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| vec![format!("CV-{:02}", i + 1), a.item.clone(), a.owner.clone(), a.due.clone(), if a.done { "Done".into() } else if a.waiting { "Waiting".into() } else { "Open".into() }])
+                    .collect(),
+                &[3],
+            )),
+            SectionKind::OpenQuestions => out.push(table_pruned(
+                "issues",
+                &[l(lb, "#", "STT"), l(lb, "Issue", "Vấn đề"), l(lb, "Who can answer", "Người trả lời"), l(lb, "By", "Hạn")],
+                doc.open_issues.iter().enumerate().map(|(i, q)| vec![format!("{}", i + 1), q.issue.clone(), q.who.clone(), q.by.clone()]).collect(),
+                &[2, 3],
+            )),
+            // Written sections: their list as bullets, their sentences as paragraphs.
+            _ => {
+                let text = model::plain(&section.markdown);
+                if text.trim().is_empty() || matches!(text.trim(), "Not discussed." | "Không được đề cập.") {
+                    out.push(none());
+                    continue;
+                }
+                let mut list: Vec<String> = Vec::new();
+                for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                    if let Some(item) = line.strip_prefix("• ") {
+                        list.push(item.to_owned());
+                        continue;
+                    }
+                    if !list.is_empty() {
+                        out.push(bullets(&std::mem::take(&mut list)));
+                    }
+                    out.push(para(line));
+                }
+                if !list.is_empty() {
+                    out.push(bullets(&list));
+                }
+            }
         }
     }
-
-    // 4 Decisions.
-    out.push(heading(2, &format!("4. {}", l(lb, "Decisions", "Kết luận và quyết định"))));
-    if doc.decisions.is_empty() {
-        out.push(none());
-    } else {
-        out.push(table(
-            "decisions",
-            &[l(lb, "#", "STT"), l(lb, "Decision", "Nội dung kết luận"), l(lb, "Decided by", "Người quyết định"), l(lb, "Condition / note", "Điều kiện / ghi chú")],
-            doc.decisions.iter().enumerate().map(|(i, d)| vec![format!("QĐ-{:02}", i + 1), d.text.clone(), d.decided_by.clone(), d.condition.clone()]).collect(),
-        ));
+    if !doc.next_focus.trim().is_empty() {
+        out.push(para(&format!("{}: {}", l(lb, "Next focus", "Trọng tâm tiếp theo"), doc.next_focus.trim())));
     }
 
-    // 5 Actions.
-    out.push(heading(2, &format!("5. {}", l(lb, "Actions", "Phân công công việc tiếp theo"))));
-    if doc.action_items.is_empty() {
-        out.push(none());
-    } else {
+    if input.circulation {
+        out.push(heading(2, &l(lb, "Circulation and filing", "Gửi và lưu trữ")));
         out.push(table(
-            "actions",
-            &[l(lb, "ID", "Mã"), l(lb, "Action", "Nội dung công việc"), l(lb, "Owner", "Đầu mối"), l(lb, "Due", "Thời hạn"), l(lb, "Status", "Trạng thái")],
-            doc.action_items
-                .iter()
-                .enumerate()
-                .map(|(i, a)| vec![format!("CV-{:02}", i + 1), a.item.clone(), a.owner.clone(), a.due.clone(), if a.done { "Done".into() } else if a.waiting { "Waiting".into() } else { "Open".into() }])
-                .collect(),
+            "circulation",
+            &[l(lb, "Step", "Bước"), l(lb, "Detail", "Chi tiết"), l(lb, "Done", "Đã làm")],
+            vec![
+                vec![l(lb, "Draft to attendees", "Gửi dự thảo"), "[Names] — on [date]".into(), "☐".into()],
+                vec![l(lb, "Signed copy filed", "Lưu bản ký"), "[Folder path]".into(), "☐".into()],
+                vec![l(lb, "Next meeting", "Cuộc họp tiếp theo"), "[Date, or “none planned”]".into(), "☐".into()],
+            ],
         ));
     }
-
-    // 6 Open issues.
-    out.push(heading(2, &format!("6. {}", l(lb, "Open issues", "Các vấn đề tồn đọng cần làm rõ"))));
-    if doc.open_issues.is_empty() {
-        out.push(none());
-    } else {
-        out.push(table(
-            "issues",
-            &[l(lb, "#", "STT"), l(lb, "Issue", "Vấn đề"), l(lb, "Who can answer", "Người trả lời"), l(lb, "By", "Hạn")],
-            doc.open_issues.iter().enumerate().map(|(i, q)| vec![format!("{}", i + 1), q.issue.clone(), q.who.clone(), q.by.clone()]).collect(),
-        ));
+    if input.signatures {
+        // Two cells side by side — the role, the hint, room to sign, the name.
+        let sign = |role: String, who: &str| format!("{role}\n({})\n\n\n\n{who}", l(lb, "Signature and full name", "Ký, ghi rõ họ tên"));
+        out.push(json!({
+            "type": "table",
+            "attrs": { "kind": "signatures" },
+            "content": [{ "type": "tableRow", "content": [
+                cell(false, &sign(l(lb, "Minute-taker", "Thư ký cuộc họp"), if name.is_empty() { "[Full name]" } else { name })),
+                cell(false, &sign(l(lb, "Chair", "Chủ trì cuộc họp"), "[Full name]")),
+            ] }],
+        }));
     }
-
-    // 7 Circulation and filing.
-    out.push(heading(2, &format!("7. {}", l(lb, "Circulation and filing", "Gửi và lưu trữ"))));
-    out.push(table(
-        "circulation",
-        &[l(lb, "Step", "Bước"), l(lb, "Detail", "Chi tiết"), l(lb, "Done", "Đã làm")],
-        vec![
-            vec![l(lb, "Draft to attendees", "Gửi dự thảo"), "[Names] — on [date]".into(), "☐".into()],
-            vec![l(lb, "Signed copy filed", "Lưu bản ký"), "[Folder path]".into(), "☐".into()],
-            vec![l(lb, "Next meeting", "Cuộc họp tiếp theo"), "[Date, or “none planned”]".into(), "☐".into()],
-        ],
-    ));
-    // The signatures: two cells side by side — the role, the hint, room to sign, the name.
-    let sign = |role: String, who: &str| format!("{role}\n({})\n\n\n\n{who}", l(lb, "Signature and full name", "Ký, ghi rõ họ tên"));
-    out.push(json!({
-        "type": "table",
-        "attrs": { "kind": "signatures" },
-        "content": [{ "type": "tableRow", "content": [
-            cell(false, &sign(l(lb, "Minute-taker", "Thư ký cuộc họp"), if name.is_empty() { "[Full name]" } else { name })),
-            cell(false, &sign(l(lb, "Chair", "Chủ trì cuộc họp"), "[Full name]")),
-        ] }],
-    }));
     json!({ "type": "doc", "content": out })
 }
 
@@ -343,6 +381,7 @@ async fn make(pool: &SqlitePool, library: &Path, meeting_id: &str, owner: &str, 
         .fetch_optional(pool)
         .await?;
     let brand = brand_for(pool, library, meeting_id, chosen).await?;
+    let template = templates::of_meeting(pool, meeting_id).await?;
     Ok(generate(&Input {
         meeting: &meeting,
         doc: &summary.doc,
@@ -352,6 +391,8 @@ async fn make(pool: &SqlitePool, library: &Path, meeting_id: &str, owner: &str, 
         brand: &brand,
         owner,
         labels,
+        signatures: template.signatures,
+        circulation: template.circulation,
     }))
 }
 
@@ -416,6 +457,10 @@ pub async fn get(pool: &SqlitePool, library: &Path, meeting_id: &str, owner: &st
 async fn read(pool: &SqlitePool, library: &Path, meeting_id: &str, now_summary: Option<&str>) -> Result<Minutes> {
     let r = row(pool, meeting_id).await?.context("the minutes are missing")?;
     let (versions,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM minutes_version WHERE meeting_id = ?").bind(meeting_id).fetch_one(pool).await?;
+    let latest: Option<(String,)> = sqlx::query_as("SELECT reason FROM minutes_version WHERE meeting_id = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+        .bind(meeting_id)
+        .fetch_optional(pool)
+        .await?;
     Ok(Minutes {
         meeting_id: meeting_id.to_owned(),
         brand: brand_for(pool, library, meeting_id, r.brand_id.as_deref()).await?,
@@ -423,6 +468,7 @@ async fn read(pool: &SqlitePool, library: &Path, meeting_id: &str, now_summary: 
         labels: labels_of(&r.labels),
         edited: r.source == "edited",
         stale: r.source == "edited" && r.summary_at.as_deref() != now_summary,
+        replaced: r.source == "generated" && latest.is_some_and(|(reason,)| reason == REWRITTEN),
         doc: r.doc_json,
         versions: versions as u32,
         updated_at: r.updated_at,
@@ -452,6 +498,21 @@ pub async fn regenerate(pool: &SqlitePool, library: &Path, meeting_id: &str, own
     let at = summary_at(pool, meeting_id).await?;
     store(pool, meeting_id, &doc, labels, false, at.as_deref()).await?;
     read(pool, library, meeting_id, at.as_deref()).await
+}
+
+/// The summary was written again (0.13.4): edited minutes are kept as a version and made again from
+/// it the next time they open, so the minutes always have the summary's sections.
+pub async fn summary_rewritten(pool: &SqlitePool, meeting_id: &str) -> Result<()> {
+    if let Some(r) = row(pool, meeting_id).await?.filter(|r| r.source == "edited") {
+        keep_version(pool, meeting_id, &r, REWRITTEN).await?;
+        // Only the document just kept: an edit saved in between stays edited (and behind).
+        sqlx::query("UPDATE minutes SET source = 'generated', summary_at = NULL WHERE meeting_id = ? AND source = 'edited' AND doc_json = ?")
+            .bind(meeting_id)
+            .bind(&r.doc_json)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
 }
 
 /// The brand for these minutes (None: back to the entity's). Minutes made from the summary are made
@@ -515,8 +576,8 @@ mod tests {
     fn brand() -> Brand {
         Brand {
             id: "b".into(),
-            name: "SMIFC".into(),
-            organisation: "SMIFC".into(),
+            name: "Northwind".into(),
+            organisation: "Northwind".into(),
             tokens: brands::BrandTokens { reference_prefix: "SM".into(), signature_title: "Growth Manager".into(), ..Default::default() },
             palette: brands::Palette { accent: String::new(), deep: String::new(), tint97: String::new(), tint93: String::new(), tint88: String::new(), tint78: String::new(), table: String::new(), rule: String::new() },
             folder: String::new(),
@@ -553,71 +614,118 @@ mod tests {
         }
     }
 
+    /// A summary in a template's sections, each with some text.
+    fn sections_of(t: &templates::Template) -> Vec<Section> {
+        t.sections.iter().map(|s| Section { kind: s.kind, title: s.title.clone(), title_vi: s.title_vi.clone(), markdown: "- A line".into(), edited: false }).collect()
+    }
+
+    fn headings(v: &Value) -> Vec<String> {
+        v["content"].as_array().unwrap().iter().filter(|n| n["type"] == "heading" && n["attrs"]["level"] == 2).map(|n| n["content"][0]["text"].as_str().unwrap().to_owned()).collect()
+    }
+
     #[test]
     fn minutes_follow_the_summary_in_its_labels() {
         let meeting = test_meeting();
         let doc = SummaryDoc {
-            attendees: vec![Attendee { name: "Lan Tran".into(), title: "CFO".into(), organisation: "VIFC".into(), attending: true, ..Default::default() }],
+            sections: sections_of(&templates::standard()),
+            attendees: vec![Attendee { name: "Kim Lee".into(), title: "CFO".into(), organisation: "Acme".into(), attending: true, ..Default::default() }],
             discussion: vec![Topic { topic: "Pilot scope".into(), points: vec!["Start in January".into()] }],
-            decisions: vec![Decision { text: "Start on 15 Jan".into(), decided_by: "Lan Tran".into(), condition: String::new(), at: String::new() }],
+            decisions: vec![Decision { text: "Start on 15 Jan".into(), decided_by: "Kim Lee".into(), condition: String::new(), at: String::new() }],
             action_items: vec![ActionItem { owner: "Minh".into(), item: "Send the plan".into(), due: "Friday".into(), done: false, task_id: None, waiting: false, at: String::new() }],
             ..Default::default()
         };
         let start = DateTime::parse_from_rfc3339("2026-12-27T10:00:00+07:00").unwrap();
         let b = brand();
-        let input = |labels| Input { meeting: &meeting, doc: &doc, start, meeting_type: Some("Weekly"), day_seq: 2, brand: &b, owner: "Tien Nguyen", labels };
+        let input = |labels| Input { meeting: &meeting, doc: &doc, start, meeting_type: Some("Weekly"), day_seq: 2, brand: &b, owner: "Alex Morgan", labels, signatures: true, circulation: false };
         let mut all = Vec::new();
         texts(&generate(&input(Labels::EnVi)), &mut all);
         for want in [
             "Meeting minutes · Biên bản cuộc họp",
             "Weekly sync",
             "SM-27122026-02",
-            "Tien Nguyen — Growth Manager",
-            "1. Summary · Tóm tắt điều hành",
-            "3.1  Pilot scope",
+            "Alex Morgan — Growth Manager",
+            "Attendees · Thành phần tham dự",
+            "1. Summary · Tóm tắt",
+            "5. Discussion · Nội dung trao đổi",
+            "5.1  Pilot scope",
             "Start in January",
             "QĐ-01",
+            "Kim Lee",
             "CV-01",
-            "Session 1: Pilot scope",
+            "Friday",
             "[ ]",
-            "CFO, VIFC",
+            "CFO, Acme",
         ] {
             assert!(all.iter().any(|t| t == want), "{want} in {all:?}");
         }
+        assert!(!all.iter().any(|t| t.starts_with("Session ") || t.contains("Circulation")), "no agenda row, no circulation unasked");
         let mut en = Vec::new();
         texts(&generate(&input(Labels::En)), &mut en);
         assert!(en.iter().any(|t| t == "1. Summary") && !en.iter().any(|t| t.contains("Tóm tắt")));
         let mut vi = Vec::new();
         texts(&generate(&input(Labels::Vi)), &mut vi);
-        assert!(vi.iter().any(|t| t == "1. Tóm tắt điều hành"));
-        // Nothing decided: the section stays, saying so.
-        let empty = SummaryDoc::default();
+        assert!(vi.iter().any(|t| t == "1. Tóm tắt") && vi.iter().any(|t| t == "2. Kết luận và quyết định"));
+        // Nothing written: the sections stay, saying so.
+        let empty = SummaryDoc { sections: vec![Section { kind: SectionKind::Overview, title: "Summary".into(), title_vi: String::new(), markdown: "Not discussed.".into(), edited: false }], ..Default::default() };
         let mut none = Vec::new();
         texts(&generate(&Input { doc: &empty, ..input(Labels::En) }), &mut none);
-        assert!(none.iter().any(|t| t == "[None recorded]") && none.iter().any(|t| t == "4. Decisions"));
+        assert!(none.iter().filter(|t| *t == "[None recorded]").count() == 2 && none.iter().any(|t| t == "1. Summary"), "{none:?}");
+        // A summary from before templates: its topics stay in the minutes, after the overview.
+        let legacy = SummaryDoc { sections: vec![Section { kind: SectionKind::Overview, title: "Overview".into(), title_vi: String::new(), markdown: "Done.".into(), edited: false }], ..doc.clone() };
+        let mut old = Vec::new();
+        texts(&generate(&Input { doc: &legacy, ..input(Labels::En) }), &mut old);
+        assert!(old.iter().any(|t| t == "2. Discussion") && old.iter().any(|t| t == "2.1  Pilot scope"), "{old:?}");
+    }
+
+    /// Every built-in template: the minutes' numbered sections are the summary's, in its order and
+    /// titles, in each label mode (0.13.4: one template, two views).
+    #[test]
+    fn the_minutes_have_the_summary_sections_for_every_template() {
+        let meeting = test_meeting();
+        let start = DateTime::parse_from_rfc3339("2026-12-27T10:00:00+07:00").unwrap();
+        let b = brand();
+        for builtin in templates::builtins() {
+            let t = &builtin.template;
+            let doc = SummaryDoc { sections: sections_of(t), ..Default::default() };
+            for labels in [Labels::En, Labels::Vi, Labels::EnVi] {
+                let out = generate(&Input { meeting: &meeting, doc: &doc, start, meeting_type: None, day_seq: 1, brand: &b, owner: "", labels, signatures: t.signatures, circulation: t.circulation });
+                let numbered: Vec<String> = headings(&out).into_iter().filter(|h| h.as_bytes()[0].is_ascii_digit()).collect();
+                let want: Vec<String> = doc.sections.iter().enumerate().map(|(i, s)| format!("{}. {}", i + 1, l(labels, &s.title, &s.title_vi))).collect();
+                assert_eq!(numbered, want, "{} in {labels:?}", builtin.id);
+                let kinds: Vec<&str> = out["content"].as_array().unwrap().iter().filter_map(|n| n["attrs"]["kind"].as_str()).collect();
+                assert_eq!(kinds.contains(&"signatures"), t.signatures, "{}", builtin.id);
+                assert_eq!(kinds.contains(&"circulation"), t.circulation, "{}", builtin.id);
+            }
+        }
     }
 
     /// The decisions, actions and issues tables the canvas adds rows to (`minutes/rows.ts` mirrors
-    /// their headings and headers): numbered QĐ-nn, CV-nn and 1, 2…, in each label mode.
+    /// their headers): numbered QĐ-nn, CV-nn and 1, 2…, in each label mode; columns no row fills
+    /// are left out, an empty table keeps them to be filled.
     #[test]
     fn the_three_tables_in_each_label_mode() {
         let meeting = test_meeting();
+        let section = |kind, title: &str| Section { kind, title: title.into(), title_vi: String::new(), markdown: String::new(), edited: false };
         let doc = SummaryDoc {
+            sections: vec![section(SectionKind::Decisions, "Decisions"), section(SectionKind::ActionItems, "Actions"), section(SectionKind::OpenQuestions, "Open issues")],
             decisions: vec![Decision { text: "Go".into(), ..Default::default() }, Decision { text: "Wait".into(), ..Default::default() }],
-            action_items: vec![ActionItem { owner: String::new(), item: "Send".into(), due: String::new(), done: false, task_id: None, waiting: false, at: String::new() }],
-            open_issues: vec![crate::modules::meetings::summarise::OpenIssue { issue: "Budget?".into(), ..Default::default() }],
+            action_items: vec![ActionItem { owner: "Unassigned".into(), item: "Send".into(), due: String::new(), done: false, task_id: None, waiting: false, at: String::new() }],
+            open_issues: vec![crate::modules::meetings::summarise::OpenIssue { issue: "Budget?".into(), by: "Not set".into(), ..Default::default() }],
             ..Default::default()
         };
         let start = DateTime::parse_from_rfc3339("2026-12-27T10:00:00+07:00").unwrap();
         let b = brand();
+        let header = |table: &Value| -> Vec<String> {
+            table["content"][0]["content"].as_array().unwrap().iter().map(|c| { let mut t = Vec::new(); texts(c, &mut t); t.concat() }).collect()
+        };
         for (labels, heading, first) in [
-            (Labels::En, "4. Decisions", "#"),
-            (Labels::Vi, "4. Kết luận và quyết định", "STT"),
-            (Labels::EnVi, "4. Decisions · Kết luận và quyết định", "# · STT"),
+            (Labels::En, "1. Decisions", "#"),
+            (Labels::Vi, "1. Kết luận và quyết định", "STT"),
+            (Labels::EnVi, "1. Decisions · Kết luận và quyết định", "# · STT"),
         ] {
-            let out = generate(&Input { meeting: &meeting, doc: &doc, start, meeting_type: None, day_seq: 1, brand: &b, owner: "", labels });
+            let out = generate(&Input { meeting: &meeting, doc: &doc, start, meeting_type: None, day_seq: 1, brand: &b, owner: "", labels, signatures: true, circulation: true });
             let blocks = out["content"].as_array().unwrap();
-            let at = blocks.iter().position(|n| n["content"][0]["text"] == heading).unwrap_or_else(|| panic!("{heading}"));
+            let at = blocks.iter().position(|n| n["content"][0]["text"] == heading).unwrap_or_else(|| panic!("{heading} in {:?}", headings(&out)));
             let table = &blocks[at + 1];
             assert_eq!(table["attrs"]["kind"], "decisions");
             let first_cell = |row: usize| {
@@ -626,13 +734,24 @@ mod tests {
                 t.concat()
             };
             assert_eq!((first_cell(0).as_str(), first_cell(1).as_str(), first_cell(2).as_str()), (first, "QĐ-01", "QĐ-02"));
+            assert_eq!(header(table).len(), 2, "nobody decided, no condition: those columns go");
             let kinds: Vec<&str> = blocks.iter().filter_map(|n| n["attrs"]["kind"].as_str()).collect();
             assert_eq!(kinds, ["facts", "decisions", "actions", "issues", "circulation", "signatures"]);
+            let actions = blocks.iter().find(|n| n["attrs"]["kind"] == "actions").unwrap();
+            assert_eq!(header(actions).len(), 4, "no due date: the column goes; owner and status stay");
+            let issues = blocks.iter().find(|n| n["attrs"]["kind"] == "issues").unwrap();
+            assert_eq!(header(issues).len(), 2);
             let mut all = Vec::new();
             texts(&out, &mut all);
             assert!(all.iter().any(|t| t == "CV-01") && all.iter().any(|t| t == "Budget?"));
-            assert_eq!(all.iter().filter(|t| *t == "[ ]").count(), 5, "venue, type, agenda, chair, minute-taker to fill");
+            assert_eq!(all.iter().filter(|t| *t == "[ ]").count(), 4, "venue, type, chair, minute-taker to fill");
         }
+        // Nothing decided: the table is there to fill, with all its columns.
+        let empty = SummaryDoc { sections: doc.sections.clone(), ..Default::default() };
+        let out = generate(&Input { meeting: &meeting, doc: &empty, start, meeting_type: None, day_seq: 1, brand: &b, owner: "", labels: Labels::En, signatures: false, circulation: false });
+        let decisions = out["content"].as_array().unwrap().iter().find(|n| n["attrs"]["kind"] == "decisions").unwrap().clone();
+        assert_eq!(header(&decisions).len(), 4);
+        assert_eq!(decisions["content"].as_array().unwrap().len(), 1, "the header row only");
     }
 
     #[test]
@@ -646,10 +765,10 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let (pool, library) = (hub.pool().unwrap(), library_dir(hub.root()));
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T03:00:00Z')").execute(&pool).await.unwrap();
-            assert!(get(&pool, &library, "m1", "Tien").await.is_err(), "no summary, no minutes");
+            assert!(get(&pool, &library, "m1", "Alex").await.is_err(), "no summary, no minutes");
             let summary = |text: &str| {
                 serde_json::to_string(&SummaryDoc {
-                    sections: vec![Section { kind: SectionKind::Overview, title: "Overview".into(), markdown: text.into(), edited: false }],
+                    sections: vec![Section { kind: SectionKind::Overview, title: "Overview".into(), title_vi: String::new(), markdown: text.into(), edited: false }],
                     ..Default::default()
                 })
                 .unwrap()
@@ -664,28 +783,28 @@ mod tests {
             write(summary("First take")).await;
             let has = |m: &Minutes, t: &str| m.doc.contains(t);
 
-            let first = get(&pool, &library, "m1", "Tien").await.unwrap();
+            let first = get(&pool, &library, "m1", "Alex").await.unwrap();
             assert!(has(&first, "First take") && has(&first, "Weekly") && !first.edited && first.labels == Labels::EnVi);
             assert_eq!(first.brand.id, "", "no entity, no Default: the plain look");
             write(summary("Second take")).await;
-            assert!(has(&get(&pool, &library, "m1", "Tien").await.unwrap(), "Second take"), "made ones follow the summary");
+            assert!(has(&get(&pool, &library, "m1", "Alex").await.unwrap(), "Second take"), "made ones follow the summary");
 
             let mine = r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"My words"}]}]}"#;
             let edited = save(&pool, &library, "m1", mine).await.unwrap();
             assert!(edited.edited && !edited.stale);
             assert!(save(&pool, &library, "m1", "[]").await.is_err(), "not a document");
             write(summary("Third take")).await;
-            let behind = get(&pool, &library, "m1", "Tien").await.unwrap();
+            let behind = get(&pool, &library, "m1", "Alex").await.unwrap();
             assert!(has(&behind, "My words") && behind.stale, "edits are never overwritten; they say they're behind");
 
-            let again = regenerate(&pool, &library, "m1", "Tien", None, "before making them again").await.unwrap();
+            let again = regenerate(&pool, &library, "m1", "Alex", None, "before making them again").await.unwrap();
             assert!(has(&again, "Third take") && !again.edited && !again.stale && again.versions == 1);
-            let english = regenerate(&pool, &library, "m1", "Tien", Some(Labels::En), "before changing the labels").await.unwrap();
-            assert!(english.labels == Labels::En && has(&english, "1. Summary") && !has(&english, "Tóm tắt"));
+            let english = regenerate(&pool, &library, "m1", "Alex", Some(Labels::En), "before changing the labels").await.unwrap();
+            assert!(english.labels == Labels::En && has(&english, "1. Overview") && !has(&english, "Tóm tắt"));
 
             let input = crate::modules::entities::EntityInput { name: "Other".into(), color: String::new(), meeting_type_id: None };
             let other = crate::modules::entities::create(&pool, input).await.unwrap().brand_id;
-            let branded = set_brand(&pool, &library, "m1", "Tien", Some(&other)).await.unwrap();
+            let branded = set_brand(&pool, &library, "m1", "Alex", Some(&other)).await.unwrap();
             assert_eq!((branded.brand.id.as_str(), branded.brand_id.as_deref()), (other.as_str(), Some(other.as_str())));
 
             let list = versions(&pool, "m1").await.unwrap();
@@ -695,8 +814,17 @@ mod tests {
             assert_eq!((back.brand_id.as_deref(), back.brand.name.as_str()), (None, "Other"), "and its choice: none, so the Default entity's");
             assert_eq!(back.versions, 3, "what was there is kept first");
 
+            // The summary written again: the edited minutes become a version and follow it.
+            write(summary("Fourth take")).await;
+            summary_rewritten(&pool, "m1").await.unwrap();
+            let rewritten = get(&pool, &library, "m1", "Alex").await.unwrap();
+            assert!(has(&rewritten, "Fourth take") && !rewritten.edited && !rewritten.stale && rewritten.replaced && rewritten.versions == 4);
+            assert_eq!(versions(&pool, "m1").await.unwrap()[0].reason, REWRITTEN);
+            summary_rewritten(&pool, "m1").await.unwrap();
+            assert_eq!(get(&pool, &library, "m1", "Alex").await.unwrap().versions, 4, "made ones aren't kept again");
+
             for _ in 0..12 {
-                regenerate(&pool, &library, "m1", "Tien", None, "again").await.unwrap();
+                regenerate(&pool, &library, "m1", "Alex", None, "again").await.unwrap();
             }
             assert_eq!(versions(&pool, "m1").await.unwrap().len(), KEEP_VERSIONS as usize, "the last 10 are kept");
         });

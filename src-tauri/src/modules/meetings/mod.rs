@@ -14,6 +14,7 @@ pub mod review;
 pub mod speakers;
 pub mod summarise;
 pub mod tasks;
+pub mod templates;
 pub mod types;
 pub mod transcribe;
 pub mod translations;
@@ -641,7 +642,7 @@ pub async fn resume_interrupted(app: &AppHandle, jobs: Vec<Interrupted>) {
                         summarise::Checkpoint::read(&path).filter(|c| c.attempts < TRIES)
                     {
                         tracing::info!("resuming the summary of {id}");
-                        summarise::start(app, &id, saved.deep, saved.keep_edits).await?;
+                        summarise::start(app, &id, saved.deep, saved.keep_edits, false).await?;
                     }
                 }
             }

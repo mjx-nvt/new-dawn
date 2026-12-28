@@ -198,6 +198,17 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
         </MenuButton>
       </div>
 
+      {m?.replaced && (
+        <div className={styles.banner} role="status">
+          <span>The summary was written again, so these minutes follow it.</span>
+          <span className="fieldHint">Your edits are in Versions.</span>
+          {versions.data?.[0] && (
+            <button type="button" className="btn btnSecondary btnCompact" disabled={busy} onClick={() => restore.mutate(versions.data[0].id)}>
+              Restore my edits
+            </button>
+          )}
+        </div>
+      )}
       {m?.stale && (
         <div className={styles.banner} role="status">
           <span>The summary changed since you edited these minutes.</span>
@@ -237,6 +248,8 @@ export default function MinutesTab({ meeting }: { meeting: Meeting }) {
             date={dayOf(meeting)}
             fontCss={fonts.data ?? ""}
             zoom={zoom}
+            // A summary being written replaces generated minutes when it lands: no typing meanwhile.
+            readOnly={meeting.status === "summarising"}
             onChange={(json) => save.mutate(json)}
             onPlan={(p) => (plan.current = p)}
             onEditor={setEditor}

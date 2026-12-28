@@ -143,3 +143,15 @@ The 9B one-call summary was replaced by a pipeline built for a small model: **th
 7. **The short summary.** One call writes an overview of 3–5 sentences, at most 8 key points and the topics, from the checked points, decisions and tasks only. Then its sentences are checked once more.
 
 The calls of a window take about 3 × 10–20 s on an M1 Pro (the 4B writes ~25 tokens/s there): 277 s a meeting on average over 9 meetings of 6–103 min, 46–544 s. A summary is resumable window by window (D-048). The comparison that chose all this (Sonnet's references, a blind Sonnet judge, the 9B on the same transcripts) is in D-105; its kit (`extract.rs`'s ignored `eval_*` tests, `score.py`, `pool.py`) runs on a copy of the data, never the app's own.
+
+## 12. Templates: one shape for the summary and the minutes (0.13.4, D-106)
+
+A meeting type carries a **template**: its sections in order, each with a title (and a Vietnamese one for the minutes), what fills it, and how long it may be. It is stored in `meeting_type.summary_structure_json`; `[]` (a type from before) or anything unreadable is **Standard**. The built-ins (`modules/meetings/templates.rs`) are Standard, Formal minutes (Biên bản), Daily standup, Project sync, Client meeting and Retrospective, shaped after Meetily's and shortened.
+
+How §11's pipeline fills a template:
+1. **The windows are read as before** (items, who, points). The template doesn't change what is read, so the reading is kept next to the recording (`windows.json`) once the summary is saved.
+2. **The code fills the lists**: Decisions, Action items, Done and Open questions come from the checked items, capped by the section's length (Action items are never capped in the built-ins).
+3. **One compose call writes the rest**, from the checked points, decisions and tasks only: the overview (its sentences), the discussion (topics, 1–2 points each) and up to 3 sections of the owner's own per call (`"c1"`, `"c2"`… with their one-line instruction). Every sentence is checked like §11's: a figure or a name that isn't in the notes or the transcript drops it.
+4. **The summary keeps the template's order and titles**, and the minutes render exactly those sections, numbered, between their facts and attendees and (if the template asks) circulation and signatures. A test holds the two together for every built-in.
+
+**Re-runs**: with new notes, another template or the same reading, only step 3 runs again (the windows are reused when the transcript, the people, the prompts and the model are unchanged): 6–23 s on the 9 eval meetings and 34 s for a template switch in the app, instead of about 5 minutes. The Re-run menu reads the transcript again. When a summary is written again, minutes the owner edited are kept as a version ("Before the summary was rewritten") and then follow it.

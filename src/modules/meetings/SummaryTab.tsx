@@ -23,6 +23,7 @@ import {
   type SummaryView,
 } from "../../kernel/bridge/summary";
 import { useAddActionItemToTasks } from "../../kernel/bridge/tasks";
+import { useMeetingTypeTemplates } from "../../kernel/bridge/templates";
 import { CheckIcon, SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
 import AiProgress, { SummaryBar, useNow } from "./AiProgress";
@@ -33,8 +34,8 @@ import NamesSheet from "./NamesSheet";
 import { clockMs, foldName, formatClock, formatWhen, SUMMARY_LANGS, summaryLangLabel } from "./format";
 import styles from "./SummaryTab.module.css";
 
-// Until meeting types drive the structure (P1.4), the same sections the backend uses by default.
-const SKELETON = ["Overview", "Key points", "Decisions", "Action items", "Open questions"];
+// Before the meeting's type is read: the Standard template's sections.
+const SKELETON = ["Summary", "Decisions", "Action items", "Open questions", "Discussion"];
 
 /** Executive summary: your notes on top (pinned while you scroll), then the summary with its
  *  highlights and sections — in English, or translated into `lang` (D-046); the email and
@@ -54,7 +55,10 @@ export default function SummaryTab({ meeting, lang, onLang }: { meeting: Meeting
   const ollamaReady = !!ollama.data?.running && (ollama.data.model_installed || ollama.data.installed.some((m) => m.name === agentModel));
   // The newest problem wins: a fresh start attempt clears an older job error and vice versa.
   const error = summarise.error ?? lastError ?? summary.error;
-  const run = (deep: boolean, keepEdits: boolean) => summarise.mutate({ meetingId: meeting.id, deep, keepEdits });
+  // `reread`: read the transcript again; without it a re-run rewrites from the last reading.
+  const run = (deep: boolean, keepEdits: boolean, reread = false) => summarise.mutate({ meetingId: meeting.id, deep, keepEdits, reread });
+  const types = useMeetingTypeTemplates();
+  const skeleton = types.data?.find((t) => t.id === meeting.meeting_type_id)?.template.sections.map((s) => s.title) ?? SKELETON;
   const busy = writing || summarise.isPending;
   const view = summary.data;
 
@@ -100,8 +104,8 @@ export default function SummaryTab({ meeting, lang, onLang }: { meeting: Meeting
                 )}
               </div>
             )}
-            {SKELETON.map((title) => (
-              <div key={title} className={styles.section}>
+            {skeleton.map((title, i) => (
+              <div key={i} className={styles.section}>
                 <h3 className="sectionTitle">{title}</h3>
                 <div className={`${styles.slot} ghostCard`} />
               </div>
@@ -169,7 +173,7 @@ interface BodyProps {
   view: SummaryView;
   busy: boolean;
   canRun: boolean;
-  onRun: (deep: boolean, keepEdits: boolean) => void;
+  onRun: (deep: boolean, keepEdits: boolean, reread: boolean) => void;
   /** Shown in this language instead of English; `otherLang` is offered when none is. */
   lang?: SummaryLang;
   otherLang: SummaryLang;
@@ -184,12 +188,12 @@ function Sections({ meeting, view, busy, canRun, onRun, lang, otherLang, onLang 
 
   function rerun(deep: boolean) {
     if (edited) setPendingRun(deep);
-    else onRun(deep, true);
+    else onRun(deep, true, true);
   }
 
   function choose(keepEdits: boolean) {
     if (pendingRun === null) return;
-    onRun(pendingRun, keepEdits);
+    onRun(pendingRun, keepEdits, true);
     setPendingRun(null);
   }
 
@@ -199,6 +203,7 @@ function Sections({ meeting, view, busy, canRun, onRun, lang, otherLang, onLang 
         <p className="fieldHint aiMark">
           <SparkleIcon />
           {edited ? `Edited ${formatWhen(view.edited_at ?? view.updated_at)} · written by ${view.model ?? "Qwen"}` : `Written by ${view.model ?? "Qwen"} · ${formatWhen(view.updated_at)}`}
+          {view.doc.template && ` · ${view.doc.template}`}
         </p>
         <MenuButton
           className="btn btnCompact btnAi"
@@ -368,8 +373,8 @@ function TranslatedSummary({ meetingId, view, lang }: { meetingId: string; view:
           ))}
         </div>
       ) : (
-        view.doc.sections.map((section) => (
-          <div key={section.title} className={styles.section}>
+        view.doc.sections.map((section, i) => (
+          <div key={i} className={styles.section}>
             <h3 className="sectionTitle">{section.title}</h3>
             <div className={`${styles.slot} ghostCard`} />
           </div>
@@ -532,6 +537,8 @@ interface Timed {
 // The minutes are rebuilt from these sections' bullets, so the format matters there (D-025).
 const FORMAT_HINT: Partial<Record<SectionKind, string>> = {
   key_points: "One “- ” line per point",
+  discussion: "“- **Topic**”, then its points as indented “  - ” lines",
+  done: "One “- ” line per thing done",
   decisions: "One “- ” line per decision",
   action_items: "“- [ ] **Owner** — task — *due*”, one per line; “- [x] ” when done",
   next_steps: "“- [ ] ” one step per line; “- [x] ” when done",

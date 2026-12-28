@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { commands, type Language, type MeetingTypeView } from "../../bindings";
+import { commands, type BuiltinTemplate, type Language, type MeetingTypeView, type Template } from "../../bindings";
 import { unwrap } from "./unwrap";
 
-export type { MeetingTypeView };
+export type { BuiltinTemplate, MeetingTypeView, Template };
 
 const keys = {
   types: () => ["meeting-type-templates"] as const,
@@ -41,4 +41,19 @@ export function useSetDefaultMeetingType() {
 
 export function useDeleteMeetingType() {
   return useTypesMutation((id: string) => unwrap(commands.deleteMeetingType(id)));
+}
+
+/** The built-in summary templates (Standard first); they never change while the app runs. */
+export function useSummaryTemplates() {
+  return useQuery({ queryKey: ["summary-templates"], queryFn: () => unwrap(commands.listSummaryTemplates()), staleTime: Infinity });
+}
+
+/** A type's template: the sections of its summaries and minutes. */
+export function useSetMeetingTypeTemplate() {
+  return useTypesMutation((v: { id: string; template: Template }) => unwrap(commands.setMeetingTypeTemplate(v.id, v.template)));
+}
+
+/** Section titles in Vietnamese, by the translator on this Mac. */
+export function translateTemplateTitles(titles: string[]): Promise<string[]> {
+  return unwrap(commands.translateTemplateTitles(titles));
 }

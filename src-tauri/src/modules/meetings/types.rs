@@ -8,16 +8,19 @@ use specta::Type;
 use sqlx::SqlitePool;
 
 use crate::error::AppError;
+use super::templates::{self, Template};
 use crate::kernel::ai::whisper::Language;
 
 const FIRST_TYPE: &str = "Weekly meeting";
 
-#[derive(Debug, Clone, Serialize, Type, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Type)]
 pub struct MeetingTypeView {
     pub id: String,
     pub name: String,
     pub language: Language,
     pub is_default: bool,
+    /// What its summary and minutes hold (0.13.4, D-106).
+    pub template: Template,
 }
 
 /// A library without types gets "Weekly meeting" (the default).
@@ -42,9 +45,14 @@ pub async fn summaries(pool: &SqlitePool) -> Result<Vec<super::MeetingTypeSummar
 /// The types (default first).
 pub async fn list(pool: &SqlitePool) -> Result<Vec<MeetingTypeView>> {
     ensure(pool).await?;
-    Ok(sqlx::query_as("SELECT id, name, language, is_default FROM meeting_type ORDER BY is_default DESC, name COLLATE NOCASE")
-        .fetch_all(pool)
-        .await?)
+    let rows: Vec<(String, String, Language, bool, String)> =
+        sqlx::query_as("SELECT id, name, language, is_default, summary_structure_json FROM meeting_type ORDER BY is_default DESC, name COLLATE NOCASE")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, language, is_default, json)| MeetingTypeView { id, name, language, is_default, template: templates::parse(&json) })
+        .collect())
 }
 
 fn clean_name(name: &str) -> Result<&str> {

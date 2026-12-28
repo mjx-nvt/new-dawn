@@ -755,6 +755,7 @@ mod tests {
             sections: vec![crate::modules::meetings::summarise::Section {
                 kind: crate::modules::meetings::summarise::SectionKind::Overview,
                 title: "Overview".into(),
+                title_vi: String::new(),
                 markdown: "Tien Nguyen opened; tien nguyen closed. Tien Nguyenx stays.".into(),
                 edited: false,
             }],

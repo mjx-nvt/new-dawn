@@ -18,6 +18,7 @@ import { ALL_MODULES, useModules } from "../../kernel/bridge/modules";
 import { useFindProjectUpdates } from "../../kernel/bridge/projects";
 import { useFindCrmProposals } from "../../kernel/bridge/crmAgent";
 import { useOllamaStatus, useSummarise } from "../../kernel/bridge/summary";
+import { useMeetingTypeTemplates } from "../../kernel/bridge/templates";
 import { SparkleIcon } from "../../kernel/shell/icons";
 import MenuButton from "../../kernel/shell/MenuButton";
 import { formatClock, formatWhen, LANGUAGE_LABEL } from "./format";
@@ -398,8 +399,19 @@ function MeetingEntity({ meeting }: { meeting: Meeting }) {
 
 function TypePicker({ meeting }: { meeting: Meeting }) {
   const types = useMeetingTypes();
+  const templates = useMeetingTypeTemplates();
   const setType = useSetMeetingType(meeting.id);
+  const summarise = useSummarise();
+  // After a change to a type with other sections: the summary (and so the minutes) rewritten in them.
+  const [offer, setOffer] = useState<string | null>(null);
   if (!types.data?.length) return null;
+  const templateOf = (id: string | null) => JSON.stringify(templates.data?.find((t) => t.id === id)?.template ?? null);
+  function change(id: string | null) {
+    const before = templateOf(meeting.meeting_type_id);
+    setType.mutate(id, {
+      onSuccess: () => setOffer(meeting.status === "summarised" && templateOf(id) !== before ? (types.data?.find((t) => t.id === id)?.name ?? "Standard") : null),
+    });
+  }
   return (
     <>
       <select
@@ -407,7 +419,7 @@ function TypePicker({ meeting }: { meeting: Meeting }) {
         aria-label="Meeting type"
         value={meeting.meeting_type_id ?? ""}
         disabled={setType.isPending}
-        onChange={(e) => setType.mutate(e.target.value || null)}
+        onChange={(e) => change(e.target.value || null)}
       >
         <option value="">No type</option>
         {types.data.map((type) => (
@@ -420,6 +432,25 @@ function TypePicker({ meeting }: { meeting: Meeting }) {
         <span className={styles.error} role="alert">
           {setType.error.message}
         </span>
+      )}
+      {offer && (
+        <>
+          <span className="fieldHint">Rewrite the summary as {offer}?</span>
+          <button type="button" className="btn btnGhost btnCompact" onClick={() => setOffer(null)}>
+            Not now
+          </button>
+          <button
+            type="button"
+            className="btn btnCompact btnAi"
+            onClick={() => {
+              summarise.mutate({ meetingId: meeting.id, deep: false, keepEdits: true });
+              setOffer(null);
+            }}
+          >
+            <SparkleIcon />
+            Rewrite
+          </button>
+        </>
       )}
     </>
   );

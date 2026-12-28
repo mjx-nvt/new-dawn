@@ -24,9 +24,10 @@ use serde_json::Value;
 use super::TranscriptSegment;
 use super::summarise::{
     ActionItem, Attendee, Decision, OpenIssue, Section, SectionKind, SummaryDoc, SummaryStage, Topic,
-    action_items_markdown, default_structure, estimate_tokens, mend_brackets, not_discussed,
-    same_person, speaker_label, SUMMARY_LANGUAGE,
+    action_items_markdown, estimate_tokens, mend_brackets, not_discussed, same_person, speaker_label,
+    SUMMARY_LANGUAGE,
 };
+use super::templates::{POINTS_PER_TOPIC, Template, TemplateSection};
 use crate::kernel::ai::ollama::{Message, Request, TextSession, strip_think};
 use crate::modules::people::{self, Person};
 
@@ -190,6 +191,7 @@ pub async fn summarise(
     owner: Option<&str>,
     people: &[Person],
     notes: &str,
+    template: &Template,
     knobs: &Knobs,
     cancel: &AtomicBool,
     report: Report<'_>,
@@ -285,26 +287,112 @@ pub async fn summarise(
     }
     out.items = merge(done.iter().flat_map(|p| p.items.clone()).collect());
     out.points = done.iter().flat_map(|p| p.points.clone()).collect();
-    // The short summary, from the checked points, decisions and tasks only.
-    super::summarise::make_way(session, report).await;
+    // The written sections, from the checked points, decisions and tasks only (D-106).
     let source = compose_source(&out.points, &out.items, notes);
-    let system = if guide.trim().is_empty() { COMPOSE_PROMPT.to_owned() } else { format!("{}\n\n{COMPOSE_PROMPT}", guide.trim()) };
-    out.calls += 1;
-    let answer = match ask(session, &system, &source, knobs.think, 2500, cancel, &|t| report(SummaryStage::Merging, parts, parts, t)).await {
-        // The checked points stand in for key points; the overview stays "Not discussed".
-        Err(err) if truncated(&err) => {
-            let points: Vec<Value> = out.points.iter().take(8).map(|p| Value::String(p.text.clone())).collect();
-            serde_json::json!({ "key_points": points }).to_string()
-        }
-        answer => answer?,
-    };
     let heard = people::fold(&format!(
         "{source}\n{}",
         all.iter().map(|l| format!("{} {}", l.who, l.text)).collect::<Vec<_>>().join("\n")
     ));
-    let composed = read_composed(&answer, &heard, &mut out.dropped_sentences);
-    out.doc = build(&out.items, composed, &all);
+    let progress = |t| report(SummaryStage::Merging, parts, parts, t);
+    let composed = compose(session, guide, template, &source, &heard, &out.points, knobs, cancel, report, &progress, &mut out.calls, &mut out.dropped_sentences).await?;
+    out.doc = build(&out.items, composed, &all, template);
     Ok(out)
+}
+
+/// The template's written sections: the overview, the discussion's topics and its own sections,
+/// those three to a call so a small model's answer stays short. An answer cut off at its limit
+/// leaves its sections "Not discussed" (the checked points stand in for the discussion).
+#[allow(clippy::too_many_arguments)]
+async fn compose(
+    session: &mut TextSession<'_>,
+    guide: &str,
+    template: &Template,
+    source: &str,
+    heard: &str,
+    points: &[Point],
+    knobs: &Knobs,
+    cancel: &AtomicBool,
+    report: Report<'_>,
+    progress: &(dyn Fn(u32) + Send + Sync),
+    calls: &mut u32,
+    dropped: &mut Vec<String>,
+) -> Result<Composed> {
+    let max = |kind| template.sections.iter().find(|s| s.kind == kind).map(|s| s.max);
+    let (overview, topics) = (max(SectionKind::Overview), max(SectionKind::Discussion));
+    let customs: Vec<&TemplateSection> = template.sections.iter().filter(|s| s.kind == SectionKind::Custom).collect();
+    // The decisions, tasks and questions the template lists on their own aren't written again.
+    let listed = template.sections.iter().any(|s| matches!(s.kind, SectionKind::Decisions | SectionKind::ActionItems | SectionKind::OpenQuestions));
+    let mut composed = Composed { custom: vec![String::new(); customs.len()], ..Composed::default() };
+    let groups: Vec<&[&TemplateSection]> = if customs.is_empty() { vec![&[]] } else { customs.chunks(3).collect() };
+    for (g, group) in groups.into_iter().enumerate() {
+        let (overview, topics) = if g == 0 { (overview, topics) } else { (None, None) };
+        if overview.is_none() && topics.is_none() && group.is_empty() {
+            continue;
+        }
+        super::summarise::make_way(session, report).await;
+        let prompt = compose_prompt(overview, topics, group, listed);
+        let system = if guide.trim().is_empty() { prompt } else { format!("{}\n\n{prompt}", guide.trim()) };
+        *calls += 1;
+        let answer = match ask(session, &system, source, knobs.think, 2500, cancel, progress).await {
+            Err(err) if truncated(&err) => {
+                tracing::warn!("a written part of the summary was cut off: {err:#}");
+                if topics.is_some() {
+                    composed.fallback = points.iter().take(cap(topics.unwrap_or(0)).min(8)).map(|p| p.text.clone()).collect();
+                }
+                continue;
+            }
+            answer => answer?,
+        };
+        read_composed(&answer, heard, dropped, (overview, topics), group, g * 3, &mut composed);
+    }
+    Ok(composed)
+}
+
+/// `max` as a count: 0 is all.
+fn cap(max: u8) -> usize {
+    if max == 0 { usize::MAX } else { max as usize }
+}
+
+/// The compose prompt for these sections: the overview's sentences and the topics as the
+/// template caps them, and each section of its own as "c1", "c2"… with its instruction.
+fn compose_prompt(overview: Option<u8>, topics: Option<u8>, customs: &[&TemplateSection], listed: bool) -> String {
+    let (mut write, mut shape) = (Vec::new(), Vec::new());
+    if let Some(n) = overview {
+        let n = if n == 0 { 3 } else { n };
+        let from = n.div_ceil(2);
+        let span = if from == n { n.to_string() } else { format!("{from} to {n}") };
+        write.push(format!(
+            "- \"overview\": {span} short sentence{}: what the meeting was about and where it ended.{}",
+            if n == 1 { "" } else { "s" },
+            if listed { " Don't list the decisions, tasks or questions one by one: they are listed on their own." } else { " The main outcomes and what is still open." }
+        ));
+        shape.push("\"overview\": \"…\"".to_owned());
+    }
+    if let Some(n) = topics {
+        let n = if n == 0 { 8 } else { n };
+        write.push(format!(
+            "- \"topics\": the main subjects discussed, at most {n}, each a 2 to 5 word title with 1 or 2 short points. Not the decisions or tasks: they are listed on their own."
+        ));
+        shape.push("\"topics\": [{\"topic\": \"…\", \"points\": [\"…\"]}]".to_owned());
+    }
+    for (k, s) in customs.iter().enumerate() {
+        let key = format!("c{}", k + 1);
+        let what = format!("{}: {}.", s.title.trim(), s.instruction.trim().trim_end_matches('.'));
+        if s.list {
+            let n = if s.max == 0 { 8 } else { s.max };
+            write.push(format!("- \"{key}\": {what} A list of at most {n} short sentences; an empty list when the notes don't say."));
+            shape.push(format!("\"{key}\": [\"…\"]"));
+        } else {
+            let n = if s.max == 0 { 3 } else { s.max };
+            write.push(format!("- \"{key}\": {what} At most {n} sentences; \"\" when the notes don't say."));
+            shape.push(format!("\"{key}\": \"…\""));
+        }
+    }
+    format!(
+        "Below are checked notes from one meeting, in order, then its decisions and tasks. Write for a manager who was not there.\n\nWrite:\n{}\n\nRules: use only the notes, decisions and tasks below. Never add a name, number or date that is not in them. Plain English, short sentences, no filler.\n\nAnswer with only JSON, no other text: {{{}}}",
+        write.join("\n"),
+        shape.join(", ")
+    )
 }
 
 /// Room for a window's items: a typical answer is 300–700 tokens; one that runs past this is
@@ -989,17 +1077,6 @@ fn check_point(mut p: Point, window: &[Line], roster: &Roster) -> std::result::R
     Ok(p)
 }
 
-const COMPOSE_PROMPT: &str = "Below are checked notes from one meeting, in order, then its decisions and tasks. Write a short summary for a manager who was not there.
-
-Write:
-- \"overview\": 3 to 5 sentences: what the meeting was about, the main outcomes, what is still open.
-- \"key_points\": at most 8 short sentences, the most important points, in the order discussed.
-- \"topics\": the main subjects, at most 8, each a 2 to 5 word title with 1 to 3 short points.
-
-Rules: use only the notes, decisions and tasks below. Never add a name, number or date that is not in them. Plain English, short sentences, no filler.
-
-Answer with only JSON, no other text: {\"overview\": \"…\", \"key_points\": [\"…\"], \"topics\": [{\"topic\": \"…\", \"points\": [\"…\"]}]}";
-
 fn compose_source(points: &[Point], items: &[Item], notes: &str) -> String {
     let mut out = String::from("Notes:\n");
     for p in points {
@@ -1026,11 +1103,15 @@ fn compose_source(points: &[Point], items: &[Item], notes: &str) -> String {
     out.replace('<', "‹").replace('>', "›")
 }
 
+/// The written sections, checked.
 #[derive(Default)]
 struct Composed {
     overview: String,
-    key_points: Vec<String>,
     topics: Vec<Topic>,
+    /// The template's own sections, in its order (Markdown).
+    custom: Vec<String>,
+    /// The checked points that stand in for a discussion whose answer was cut off.
+    fallback: Vec<String>,
 }
 
 fn sentences(text: &str) -> Vec<String> {
@@ -1049,9 +1130,11 @@ fn sentences(text: &str) -> Vec<String> {
     out
 }
 
-fn read_composed(answer: &str, heard: &str, dropped: &mut Vec<String>) -> Composed {
+/// One compose answer into `into`: the overview and topics (`caps`, when asked) and the custom
+/// sections `customs`, the first of them at `first`; every sentence grounded or dropped.
+fn read_composed(answer: &str, heard: &str, dropped: &mut Vec<String>, caps: (Option<u8>, Option<u8>), customs: &[&TemplateSection], first: usize, into: &mut Composed) {
     let Some(value) = json_of(answer) else {
-        return Composed::default();
+        return;
     };
     let mut keep = |text: &str| {
         let ok = grounded(text, heard);
@@ -1060,36 +1143,62 @@ fn read_composed(answer: &str, heard: &str, dropped: &mut Vec<String>) -> Compos
         }
         ok
     };
-    let overview = sentences(&field(&value, "overview")).into_iter().filter(|s| keep(s)).collect::<Vec<_>>().join(" ");
     let list = |v: Option<&Value>| -> Vec<String> {
-        v.and_then(Value::as_array)
-            .map(|l| l.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_owned())).filter(|s| !s.is_empty()).collect())
-            .unwrap_or_default()
+        match v {
+            Some(Value::Array(l)) => l.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_owned())).filter(|s| !s.is_empty()).collect(),
+            // A list given as one string: its sentences.
+            Some(Value::String(text)) => sentences(text),
+            _ => Vec::new(),
+        }
     };
-    let key_points: Vec<String> = list(value.get("key_points")).into_iter().filter(|s| keep(s)).take(8).collect();
-    let topics = value
-        .get("topics")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .map(|t| Topic {
-            topic: field(t, "topic"),
-            points: list(t.get("points")).into_iter().filter(|s| keep(s)).take(3).collect(),
-        })
-        .filter(|t| !t.topic.is_empty() && !t.points.is_empty())
-        .take(8)
+    if let Some(n) = caps.0 {
+        into.overview = sentences(&field(&value, "overview")).into_iter().filter(|s| keep(s)).take(cap(n)).collect::<Vec<_>>().join(" ");
+    }
+    if let Some(n) = caps.1 {
+        into.topics = value
+            .get("topics")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|t| Topic {
+                topic: field(t, "topic"),
+                points: list(t.get("points")).into_iter().filter(|s| keep(s)).take(POINTS_PER_TOPIC).collect(),
+            })
+            .filter(|t| !t.topic.is_empty() && !t.points.is_empty())
+            .take(cap(n).min(8))
+            .collect();
+    }
+    for (k, section) in customs.iter().enumerate() {
+        let answer = value.get(format!("c{}", k + 1).as_str());
+        let kept: Vec<String> = if section.list {
+            list(answer)
+        } else {
+            match answer {
+                Some(Value::Array(_)) => list(answer).iter().flat_map(|t| sentences(t)).collect(),
+                _ => sentences(answer.and_then(Value::as_str).unwrap_or_default()),
+            }
+        }
+        .into_iter()
+        .filter(|s| keep(s))
+        .take(cap(section.max))
         .collect();
-    Composed { overview, key_points, topics }
+        if let Some(slot) = into.custom.get_mut(first + k) {
+            *slot = if section.list { kept.iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n") } else { kept.join(" ") };
+        }
+    }
 }
 
-/// The checked items and the composed text as the summary the app keeps (`SummaryDoc`), so the
-/// email, the minutes and Tasks read it as before.
-fn build(items: &[Item], composed: Composed, lines: &[Line]) -> SummaryDoc {
+/// The checked items and the written sections as the summary the app keeps (`SummaryDoc`), in
+/// the template's sections and order, so the email, the minutes and Tasks read it as before. The
+/// lists keep everything a section of the template doesn't cut.
+fn build(items: &[Item], composed: Composed, lines: &[Line], template: &Template) -> SummaryDoc {
     let at = |i: &Item| lines.get(i.lines[0] as usize - 1).map(|l| l.at.clone()).unwrap_or_default();
+    let limit = |kind| cap(template.sections.iter().find(|s| s.kind == kind).map_or(0, |s| s.max));
     let action_items: Vec<ActionItem> = items
         .iter()
         .filter(|i| matches!(i.kind, Kind::Task | Kind::Waiting))
+        .take(limit(SectionKind::ActionItems))
         .map(|i| ActionItem {
             owner: if i.pic.is_empty() { "Unassigned".to_owned() } else { i.pic.clone() },
             item: i.what.clone(),
@@ -1103,29 +1212,47 @@ fn build(items: &[Item], composed: Composed, lines: &[Line]) -> SummaryDoc {
     let decisions: Vec<Decision> = items
         .iter()
         .filter(|i| i.kind == Kind::Decision)
+        .take(limit(SectionKind::Decisions))
         .map(|i| Decision { text: i.what.clone(), decided_by: String::new(), condition: String::new(), at: at(i) })
         .collect();
     let open_issues: Vec<OpenIssue> = items
         .iter()
         .filter(|i| i.kind == Kind::Question)
+        .take(limit(SectionKind::OpenQuestions))
         .map(|i| OpenIssue { issue: i.what.clone(), who: String::new(), by: "Not set".to_owned(), at: at(i) })
         .collect();
+    let done: Vec<String> = items.iter().filter(|i| i.kind == Kind::Done).take(limit(SectionKind::Done)).map(|i| i.what.clone()).collect();
     let language = SUMMARY_LANGUAGE;
     let bullets = |list: Vec<String>| list.into_iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n");
-    let sections = default_structure(language)
-        .into_iter()
+    let discussion = if composed.topics.is_empty() {
+        bullets(composed.fallback.clone())
+    } else {
+        composed
+            .topics
+            .iter()
+            .map(|t| std::iter::once(format!("- **{}**", t.topic)).chain(t.points.iter().map(|p| format!("  - {p}"))).collect::<Vec<_>>().join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let mut custom = composed.custom.into_iter();
+    let sections = template
+        .sections
+        .iter()
         .map(|spec| {
             let markdown = match spec.kind {
                 SectionKind::Overview => composed.overview.clone(),
-                SectionKind::KeyPoints => bullets(composed.key_points.clone()),
+                SectionKind::Discussion => discussion.clone(),
                 SectionKind::Decisions => bullets(decisions.iter().map(|d| d.text.clone()).collect()),
                 SectionKind::ActionItems => action_items_markdown(&action_items),
+                SectionKind::Done => bullets(done.clone()),
                 SectionKind::OpenQuestions => bullets(open_issues.iter().map(|q| q.issue.clone()).collect()),
+                SectionKind::Custom => custom.next().unwrap_or_default(),
                 _ => String::new(),
             };
             Section {
                 kind: spec.kind,
-                title: spec.title,
+                title: spec.title.clone(),
+                title_vi: spec.title_vi.clone(),
                 markdown: if markdown.trim().is_empty() { not_discussed(language).to_owned() } else { markdown },
                 edited: false,
             }
@@ -1161,6 +1288,7 @@ fn build(items: &[Item], composed: Composed, lines: &[Line]) -> SummaryDoc {
         next_focus: String::new(),
         highlights: Vec::new(),
         generated_at: String::new(),
+        template: super::templates::name_of(&template.base),
     }
 }
 
@@ -1170,6 +1298,42 @@ mod tests {
 
     fn line(n: u32, who: &str, text: &str) -> Line {
         Line { n, at: format!("00:{n:02}"), who: who.into(), text: text.into() }
+    }
+
+    /// A template's sections come out in its order and titles, its caps hold, and its own sections
+    /// are read from "c1", "c2"… whichever shape the model gave them, names checked (0.13.4).
+    #[test]
+    fn the_summary_follows_its_template() {
+        use super::super::templates::builtins;
+        let lines = vec![line(1, "Lan", "We start the pilot in January."), line(2, "Minh", "I will send the plan.")];
+        let item = |kind, what: &str| Item { kind, lines: vec![1], quote: String::new(), who: "Lan".into(), pic: "Minh".into(), what: what.into(), due: String::new() };
+        let items: Vec<Item> = (0..7).map(|k| item(Kind::Question, &format!("Question {k}?"))).chain([item(Kind::Task, "Send the plan"), item(Kind::Decision, "Start in January")]).collect();
+        for b in builtins() {
+            let customs = b.template.sections.iter().filter(|s| s.kind == SectionKind::Custom).count();
+            let composed = Composed { custom: vec!["- A line".into(); customs], ..Composed::default() };
+            let doc = build(&items, composed, &lines, &b.template);
+            let got: Vec<(SectionKind, &str, &str)> = doc.sections.iter().map(|s| (s.kind, s.title.as_str(), s.title_vi.as_str())).collect();
+            let want: Vec<(SectionKind, &str, &str)> = b.template.sections.iter().map(|s| (s.kind, s.title.as_str(), s.title_vi.as_str())).collect();
+            assert_eq!(got, want, "{}", b.id);
+            assert_eq!(doc.template, b.name, "{}", b.id);
+            // Standard and Formal cap the open questions; the tasks are never cut.
+            if let Some(q) = b.template.sections.iter().find(|s| s.kind == SectionKind::OpenQuestions) {
+                assert_eq!(doc.open_issues.len(), cap(q.max).min(7), "{}", b.id);
+            }
+            assert_eq!(doc.action_items.len(), 1, "{}", b.id);
+        }
+
+        let section = |list: bool| TemplateSection { kind: SectionKind::Custom, title: "Risks".into(), title_vi: String::new(), max: 2, instruction: "What could go wrong".into(), list };
+        let (as_list, as_text) = (section(true), section(false));
+        let heard = people::fold("Lan Minh pilot January plan");
+        let mut into = Composed { custom: vec![String::new(); 3], ..Composed::default() };
+        let mut dropped = Vec::new();
+        let answer = r#"{"overview": "Lan starts the pilot. It goes to Bob. It runs in January.", "c1": "The pilot may slip. The plan may be late. A third risk.", "c2": ["Minh sends the plan.", "It goes to Zed."]}"#;
+        read_composed(answer, &heard, &mut dropped, (Some(3), None), &[&as_list, &as_text], 1, &mut into);
+        assert_eq!(into.overview, "Lan starts the pilot. It runs in January.");
+        assert_eq!(into.custom, ["", "- The pilot may slip.\n- The plan may be late.", "Minh sends the plan."]);
+        assert_eq!(dropped, ["It goes to Bob.", "It goes to Zed."]);
+        assert!(compose_prompt(Some(3), Some(5), &[&as_list], true).contains("\"c1\": Risks: What could go wrong. A list of at most 2"));
     }
 
     fn found(kind: &str, line: u32, quote: &str, who: &str, what: &str, when: &str) -> Found {
@@ -1379,6 +1543,9 @@ mod eval_tests {
     /// <id prefix>,…] cargo test eval_pipeline -- --ignored --nocapture --test-threads 1`. Each meeting
     /// gets `run-<variant>.json`: the items with their lines, the points, what the checks dropped,
     /// the summary, the time and the calls. Knobs: NEWDAWN_EVAL_WINDOW, _OVERLAP, _THINK (0/1), _TEMP, _EXAMPLE (0/1).
+    /// NEWDAWN_EVAL_TEMPLATE=<built-in id> writes in that template (Standard by default); the
+    /// windows read are kept in `parts.json` and reused, as a re-run does (0.13.4), unless
+    /// NEWDAWN_EVAL_REREAD=1.
     #[test]
     #[ignore]
     fn eval_pipeline() {
@@ -1398,6 +1565,9 @@ mod eval_tests {
             example: knob("NEWDAWN_EVAL_EXAMPLE", u8::from(defaults.example)) == 1,
         };
         let model = super::super::eval::use_model();
+        let template_id = std::env::var("NEWDAWN_EVAL_TEMPLATE").unwrap_or_else(|_| "standard".to_owned());
+        let template = super::super::templates::builtins().into_iter().find(|b| b.id == template_id).expect("a built-in template").template;
+        let reread = knob("NEWDAWN_EVAL_REREAD", 0u8) == 1;
         tauri::async_runtime::block_on(async {
             let hub = crate::kernel::hub::Hub::open(root).await.unwrap();
             assert!(hub.open_library().await.unwrap());
@@ -1423,18 +1593,22 @@ mod eval_tests {
                 let started = std::time::Instant::now();
                 let notes = meeting.notes_md.clone().unwrap_or_default();
                 let guide = crate::modules::agents::Agent::Summary.default_guide();
-                let (report, mut saved) = (&|_, _, _, _| {}, |_: &[Part]| {});
-                let result = summarise(&mut session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &knobs, &cancel, report, &mut Vec::new(), &mut saved).await;
+                let dir = out.join(&id[..8]);
+                let kept = dir.join("parts.json");
+                let mut done: Vec<Part> = if reread { Vec::new() } else { std::fs::read(&kept).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() };
+                let (report, mut saved) = (&|_, _, _, _| {}, |parts: &[Part]| {
+                    std::fs::write(&kept, serde_json::to_vec(parts).unwrap()).unwrap();
+                });
+                let result = summarise(&mut session, guide, &segments, owner_name.as_deref(), &people, notes.trim(), &template, &knobs, &cancel, report, &mut done, &mut saved).await;
                 let seconds = started.elapsed().as_secs_f64();
                 let record = match result {
                     Ok(x) => serde_json::json!({
-                        "variant": variant, "model": model, "knobs": knobs, "seconds": seconds, "calls": x.calls,
+                        "variant": variant, "template": template_id, "model": model, "knobs": knobs, "seconds": seconds, "calls": x.calls,
                         "items": x.items, "points": x.points, "dropped": x.dropped, "dropped_points": x.dropped_points,
                         "dropped_sentences": x.dropped_sentences, "summary": x.doc,
                     }),
                     Err(err) => serde_json::json!({ "variant": variant, "model": model, "seconds": seconds, "error": format!("{err:#}") }),
                 };
-                let dir = out.join(&id[..8]);
                 std::fs::write(dir.join(format!("run-{variant}.json")), serde_json::to_string_pretty(&record).unwrap()).unwrap();
                 eprintln!("{} {variant}: {seconds:.0} s", &id[..8]);
             }

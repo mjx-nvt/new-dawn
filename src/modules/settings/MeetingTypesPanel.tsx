@@ -11,12 +11,14 @@ import {
 } from "../../kernel/bridge/templates";
 import { LANGUAGE_LABEL } from "../meetings/format";
 import styles from "./MeetingTypesPanel.module.css";
+import TemplateEditor from "./TemplateEditor";
 import settings from "./Settings.module.css";
 
 const LANGUAGES: Language[] = ["en", "vi", "auto"];
 
-/** Meeting types (D-028): weekly meeting, partner call… — a name, the language spoken, and the
- *  one new meetings start with. An entity can pick one for its meetings. */
+/** Meeting types (D-028): weekly meeting, partner call… — a name, the language spoken, the one new
+ *  meetings start with, and the template their summaries and minutes follow (D-106). An entity can
+ *  pick one for its meetings. */
 export default function MeetingTypesPanel() {
   const types = useMeetingTypeTemplates();
 
@@ -24,11 +26,11 @@ export default function MeetingTypesPanel() {
     <>
       <section className="section">
         <h2 className="sectionTitle">Meeting types</h2>
-        <p className="sectionSubtitle">The kind of meeting, and the language it's held in</p>
+        <p className="sectionSubtitle">The kind of meeting, the language it's held in, and what its summary and minutes hold</p>
         {types.error && <p className={styles.error}>{types.error.message}</p>}
         <div className={styles.list}>
           {types.data?.length
-            ? types.data.map((t) => <TypeRow key={`${t.id}:${t.name}`} type={t} only={types.data.length === 1} />)
+            ? types.data.map((t) => <TypeRow key={t.id} type={t} only={types.data.length === 1} />)
             : [0, 1].map((i) => <div key={i} className={`${settings.slot} ghostCard`} />)}
         </div>
       </section>
@@ -93,6 +95,7 @@ function TypeRow({ type, only }: { type: MeetingTypeView; only: boolean }) {
           {error.message}
         </p>
       )}
+      <TemplateEditor type={type} />
     </div>
   );
 }

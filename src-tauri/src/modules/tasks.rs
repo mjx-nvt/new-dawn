@@ -674,6 +674,7 @@ mod tests {
                     .map(|spec| Section {
                         kind: spec.kind,
                         title: spec.title,
+                        title_vi: String::new(),
                         markdown: String::new(),
                         edited: false,
                     })

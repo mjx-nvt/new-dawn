@@ -87,10 +87,12 @@ pub fn render(doc: &SummaryDoc, ctx: &EmailContext) -> (String, String) {
         });
     }
     if points.is_empty() {
+        // A template without an overview (a stand-up): its first section.
         if let Some(s) = doc
             .sections
             .iter()
             .find(|s| s.kind == SectionKind::Overview)
+            .or_else(|| doc.sections.first())
         {
             points.push(s.markdown.trim().to_owned());
         }
@@ -275,6 +277,7 @@ mod tests {
         let s = |kind, title: &str, md: &str| Section {
             kind,
             title: title.into(),
+            title_vi: String::new(),
             markdown: md.into(),
             edited: false,
         };

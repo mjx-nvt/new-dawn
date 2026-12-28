@@ -640,7 +640,7 @@ fn after_live(app: &AppHandle, meeting_id: &str, complete: bool) {
         if !complete {
             return;
         }
-        if let Err(err) = summarise::start(&app, &meeting_id, false, true).await {
+        if let Err(err) = summarise::start(&app, &meeting_id, false, true, false).await {
             tracing::warn!("could not queue the summary: {err:#}");
         }
     });

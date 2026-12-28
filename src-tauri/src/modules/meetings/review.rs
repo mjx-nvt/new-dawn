@@ -163,7 +163,9 @@ pub fn apply_edit(doc: &mut SummaryDoc, index: usize, markdown: &str) -> Result<
     match section.kind {
         // Topics with their points (before 0.13.3) are the minutes' discussion; the short
         // summary's key points are sentences of their own, and its topics stay (D-105).
-        SectionKind::KeyPoints if topics(&items) => {
+        // A discussion edited as a flat list has no topics: the minutes show its bullets.
+        SectionKind::Discussion if !topics(&items) => doc.discussion.clear(),
+        SectionKind::KeyPoints | SectionKind::Discussion if topics(&items) => {
             doc.discussion = items
                 .into_iter()
                 .map(|e| Topic {
@@ -375,14 +377,18 @@ pub fn carry_attending(
 pub fn keep_edits(new: &mut SummaryDoc, old: &SummaryDoc) {
     for kept in old.sections.iter().filter(|s| s.edited) {
         let Some(section) = new.sections.iter_mut().find(|s| {
-            s.kind == kept.kind && (s.kind != SectionKind::Other || s.title == kept.title)
+            s.kind == kept.kind && (!matches!(s.kind, SectionKind::Other | SectionKind::Custom) || s.title == kept.title)
         }) else {
             // A section the new structure no longer has (an old Next steps): keep it at the end.
             new.sections.push(kept.clone());
             continue;
         };
+        // The words are the owner's; the title is the template's now.
+        let titles = (section.title.clone(), section.title_vi.clone());
         *section = kept.clone();
+        (section.title, section.title_vi) = titles;
         match kept.kind {
+            SectionKind::Discussion => new.discussion = old.discussion.clone(),
             SectionKind::KeyPoints if topics(&entries(&kept.markdown)) => new.discussion = old.discussion.clone(),
             SectionKind::Decisions => new.decisions = old.decisions.clone(),
             SectionKind::ActionItems => new.action_items = old.action_items.clone(),
@@ -709,6 +715,7 @@ mod tests {
             .map(|spec| Section {
                 kind: spec.kind,
                 title: spec.title,
+                title_vi: String::new(),
                 markdown: String::new(),
                 edited: false,
             })

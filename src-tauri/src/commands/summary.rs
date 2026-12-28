@@ -22,7 +22,8 @@ pub async fn get_summary(
 }
 
 /// (Re)writes the executive summary; `deep` turns Qwen's thinking on (slower, D-021);
-/// `keep_edits` keeps hand-edited sections (D-025).
+/// `keep_edits` keeps hand-edited sections (D-025); `reread` reads the transcript again instead of
+/// rewriting from the last summary's reading (0.13.4).
 #[tauri::command]
 #[specta::specta]
 pub async fn summarise_meeting(
@@ -30,8 +31,9 @@ pub async fn summarise_meeting(
     meeting_id: String,
     deep: bool,
     keep_edits: bool,
+    reread: bool,
 ) -> Result<(), AppError> {
-    Ok(summarise::start(&app, &meeting_id, deep, keep_edits).await?)
+    Ok(summarise::start(&app, &meeting_id, deep, keep_edits, reread).await?)
 }
 
 /// Applies the owner's answers to the naming agent: renames everywhere, teaches the memory,

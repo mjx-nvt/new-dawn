@@ -49,9 +49,10 @@ export const commands = {
 	getSummary: (meetingId: string) => typedError<SummaryView_Serialize | null, AppError>(__TAURI_INVOKE("get_summary", { meetingId })),
 	/**
 	 *  (Re)writes the executive summary; `deep` turns Qwen's thinking on (slower, D-021);
-	 *  `keep_edits` keeps hand-edited sections (D-025).
+	 *  `keep_edits` keeps hand-edited sections (D-025); `reread` reads the transcript again instead of
+	 *  rewriting from the last summary's reading (0.13.4).
 	 */
-	summariseMeeting: (meetingId: string, deep: boolean, keepEdits: boolean) => typedError<null, AppError>(__TAURI_INVOKE("summarise_meeting", { meetingId, deep, keepEdits })),
+	summariseMeeting: (meetingId: string, deep: boolean, keepEdits: boolean, reread: boolean) => typedError<null, AppError>(__TAURI_INVOKE("summarise_meeting", { meetingId, deep, keepEdits, reread })),
 	cancelSummary: (meetingId: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_summary", { meetingId })),
 	/**
 	 *  Applies the owner's answers to the naming agent: renames everywhere, teaches the memory,
@@ -93,11 +94,17 @@ export const commands = {
 	/**  Drops the text model from memory now. */
 	unloadOllamaModel: () => typedError<null, AppError>(__TAURI_INVOKE("unload_ollama_model")),
 	/**  The meeting types, the default first (a first one is made if there are none). */
-	listMeetingTypeTemplates: () => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("list_meeting_type_templates")),
-	createMeetingType: (name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("create_meeting_type", { name, language })),
-	updateMeetingType: (id: string, name: string, language: Language) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("update_meeting_type", { id, name, language })),
-	setDefaultMeetingType: (id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("set_default_meeting_type", { id })),
-	deleteMeetingType: (id: string) => typedError<MeetingTypeView[], AppError>(__TAURI_INVOKE("delete_meeting_type", { id })),
+	listMeetingTypeTemplates: () => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("list_meeting_type_templates")),
+	createMeetingType: (name: string, language: Language) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("create_meeting_type", { name, language })),
+	updateMeetingType: (id: string, name: string, language: Language) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("update_meeting_type", { id, name, language })),
+	setDefaultMeetingType: (id: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("set_default_meeting_type", { id })),
+	deleteMeetingType: (id: string) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("delete_meeting_type", { id })),
+	/**  The built-in summary templates (0.13.4, D-106). */
+	listSummaryTemplates: () => typedError<BuiltinTemplate_Serialize[], AppError>(__TAURI_INVOKE("list_summary_templates")),
+	/**  A meeting type's template: its summary's and minutes' sections. */
+	setMeetingTypeTemplate: (id: string, template: Template_Deserialize) => typedError<MeetingTypeView_Serialize[], AppError>(__TAURI_INVOKE("set_meeting_type_template", { id, template })),
+	/**  Section titles in Vietnamese, by the translator on this Mac. */
+	translateTemplateTitles: (titles: string[]) => typedError<string[], AppError>(__TAURI_INVOKE("translate_template_titles", { titles })),
 	/**  Changes (or clears) a meeting's type. */
 	setMeetingType: (meetingId: string, typeId: string | null) => typedError<Meeting_Serialize, AppError>(__TAURI_INVOKE("set_meeting_type", { meetingId, typeId })),
 	getStorageReport: () => typedError<StorageReport, AppError>(__TAURI_INVOKE("get_storage_report")),
@@ -1238,6 +1245,22 @@ export type Brand_Serialize = {
 	palette: Palette,
 	/**  Its folder (logos and fonts are read from here by the window and the PDF maker). */
 	folder: string,
+};
+
+export type BuiltinTemplate = BuiltinTemplate_Serialize | BuiltinTemplate_Deserialize;
+
+export type BuiltinTemplate_Deserialize = {
+	id: string,
+	name: string,
+	description: string,
+	template: Template_Deserialize,
+};
+
+export type BuiltinTemplate_Serialize = {
+	id: string,
+	name: string,
+	description: string,
+	template: Template_Serialize,
 };
 
 export type BurnDay = BurnDay_Serialize | BurnDay_Deserialize;
@@ -2951,11 +2974,24 @@ export type MeetingTypeSummary = {
 	is_default: boolean,
 };
 
-export type MeetingTypeView = {
+export type MeetingTypeView = MeetingTypeView_Serialize | MeetingTypeView_Deserialize;
+
+export type MeetingTypeView_Deserialize = {
 	id: string,
 	name: string,
 	language: Language,
 	is_default: boolean,
+	/**  What its summary and minutes hold (0.13.4, D-106). */
+	template: Template_Deserialize,
+};
+
+export type MeetingTypeView_Serialize = {
+	id: string,
+	name: string,
+	language: Language,
+	is_default: boolean,
+	/**  What its summary and minutes hold (0.13.4, D-106). */
+	template: Template_Serialize,
 };
 
 export type Meeting_Deserialize = {
@@ -3078,6 +3114,8 @@ export type Minutes_Deserialize = {
 	edited: boolean,
 	/**  The summary changed since they were made (only edited minutes stay behind). */
 	stale: boolean,
+	/**  Made again for a rewritten summary: the owner's edits are the latest version. */
+	replaced: boolean,
 	versions: number,
 	updated_at: string,
 };
@@ -3095,6 +3133,8 @@ export type Minutes_Serialize = {
 	edited: boolean,
 	/**  The summary changed since they were made (only edited minutes stay behind). */
 	stale: boolean,
+	/**  Made again for a rewritten summary: the owner's edits are the latest version. */
+	replaced: boolean,
 	versions: number,
 	updated_at: string,
 };
@@ -5195,11 +5235,21 @@ export type SaveInput_Serialize = {
 
 export type Section = Section_Serialize | Section_Deserialize;
 
-export type SectionKind = "overview" | "key_points" | "decisions" | "action_items" | "next_steps" | "open_questions" | "other";
+export type SectionKind = "overview" | 
+/**  Summaries before 0.13.4 (D-106 merged them into the discussion). */
+"key_points" | 
+/**  The topics and their points (`SummaryDoc::discussion`). */
+"discussion" | "decisions" | "action_items" | "next_steps" | 
+/**  Work said to be finished. */
+"done" | "open_questions" | 
+/**  A template's own section, written to its instruction (D-106). */
+"custom" | "other";
 
 export type Section_Deserialize = {
 	kind: SectionKind,
 	title: string,
+	/**  Its title in Vietnamese or bilingual minutes, from the template ("" before 0.13.4). */
+	title_vi?: string,
 	markdown: string,
 	/**  Changed by hand; a re-run keeps it unless the user discards edits (D-025). */
 	edited?: boolean,
@@ -5208,6 +5258,8 @@ export type Section_Deserialize = {
 export type Section_Serialize = {
 	kind: SectionKind,
 	title: string,
+	/**  Its title in Vietnamese or bilingual minutes, from the template ("" before 0.13.4). */
+	title_vi: string,
 	markdown: string,
 	/**  Changed by hand; a re-run keeps it unless the user discards edits (D-025). */
 	edited: boolean,
@@ -5415,6 +5467,8 @@ export type SummaryDoc_Deserialize = {
 	highlights?: string[],
 	/**  When the AI wrote it (ISO-8601 UTC); transcript edits after this mean it's out of date. */
 	generated_at?: string,
+	/**  The template it was written in ("Standard"; "" before 0.13.4, D-106). */
+	template?: string,
 };
 
 /**
@@ -5433,6 +5487,8 @@ export type SummaryDoc_Serialize = {
 	highlights: string[],
 	/**  When the AI wrote it (ISO-8601 UTC); transcript edits after this mean it's out of date. */
 	generated_at: string,
+	/**  The template it was written in ("Standard"; "" before 0.13.4, D-106). */
+	template: string,
 };
 
 /**  A summary job ended: `error` is None on success; code `cancelled` when stopped. */
@@ -5711,6 +5767,64 @@ export type Task_Serialize = {
 	kind: JobKind | null,
 	/**  A catch-up job the activity list can run now (a model check's id). */
 	id: string | null,
+};
+
+export type Template = Template_Serialize | Template_Deserialize;
+
+export type TemplateSection = TemplateSection_Serialize | TemplateSection_Deserialize;
+
+export type TemplateSection_Deserialize = {
+	/**
+	 *  What fills it: the summary's overview, the discussion's topics, the checked decisions,
+	 *  to-dos, finished work or open questions — or, for `custom`, the instruction.
+	 */
+	kind: SectionKind,
+	title: string,
+	/**  For Vietnamese or bilingual minutes ("" = the kind's usual Vietnamese). */
+	title_vi?: string,
+	/**  Sentences (overview), topics (discussion), items (the others); 0 = all. */
+	max?: number,
+	/**  `custom` only: what to look for, one line. */
+	instruction?: string,
+	/**  `custom` only: a list (else a paragraph). */
+	list?: boolean,
+};
+
+export type TemplateSection_Serialize = {
+	/**
+	 *  What fills it: the summary's overview, the discussion's topics, the checked decisions,
+	 *  to-dos, finished work or open questions — or, for `custom`, the instruction.
+	 */
+	kind: SectionKind,
+	title: string,
+	/**  For Vietnamese or bilingual minutes ("" = the kind's usual Vietnamese). */
+	title_vi: string,
+	/**  Sentences (overview), topics (discussion), items (the others); 0 = all. */
+	max: number,
+	/**  `custom` only: what to look for, one line. */
+	instruction: string,
+	/**  `custom` only: a list (else a paragraph). */
+	list: boolean,
+};
+
+export type Template_Deserialize = {
+	/**  The built-in it started from. */
+	base: string,
+	sections: TemplateSection_Deserialize[],
+	/**  The minutes end with the signatures. */
+	signatures?: boolean,
+	/**  The minutes list who gets them and where they're filed. */
+	circulation?: boolean,
+};
+
+export type Template_Serialize = {
+	/**  The built-in it started from. */
+	base: string,
+	sections: TemplateSection_Serialize[],
+	/**  The minutes end with the signatures. */
+	signatures: boolean,
+	/**  The minutes list who gets them and where they're filed. */
+	circulation: boolean,
 };
 
 export type Term = {

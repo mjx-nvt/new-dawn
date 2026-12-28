@@ -81,6 +81,9 @@ export function useSummarySync() {
       void queryClient.invalidateQueries({ queryKey: ["meeting", payload.meeting_id] });
       void queryClient.invalidateQueries({ queryKey: ["meetings"] });
       void queryClient.invalidateQueries({ queryKey: ["meeting-search"] });
+      // The minutes follow a new summary (edited ones go to Versions first).
+      void queryClient.invalidateQueries({ queryKey: ["minutes-doc", payload.meeting_id] });
+      void queryClient.invalidateQueries({ queryKey: ["minutes-versions", payload.meeting_id] });
       invalidateTasks(queryClient); // the run's tasks pass may have added some
     });
     return () => {
@@ -93,8 +96,9 @@ export function useSummarySync() {
 export function useSummarise() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ meetingId, deep, keepEdits }: { meetingId: string; deep: boolean; keepEdits: boolean }) =>
-      unwrap(commands.summariseMeeting(meetingId, deep, keepEdits)),
+    /** `reread`: read the transcript again, not the last summary's reading (a fresh Re-run). */
+    mutationFn: ({ meetingId, deep, keepEdits, reread = false }: { meetingId: string; deep: boolean; keepEdits: boolean; reread?: boolean }) =>
+      unwrap(commands.summariseMeeting(meetingId, deep, keepEdits, reread)),
     onSuccess: (_, { meetingId }) => queryClient.setQueryData(keys.error(meetingId), null),
   });
 }

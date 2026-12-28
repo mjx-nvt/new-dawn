@@ -1,3 +1,41 @@
+# Last Build — Templates: one shape for the summary and the minutes · release 0.13.4
+_2026-12-28 · plan `docs/plan-0.13.4.md` (your "go", D1–D8 as recommended; D3: existing types become Standard with signatures); D-106_
+
+## What changed
+- **Meeting types carry a template** (Settings → Meeting types → "Summary and minutes" under each type).
+  - Start from a built-in: **Standard** (the default), **Formal minutes (Biên bản)**, **Daily standup**, **Project sync**, **Client meeting**, **Retrospective**. They are shaped after Meetily's templates (v0.5.1) and shortened; `THIRD_PARTY_NOTICES.md` carries Meetily's MIT notice.
+  - Then rename, reorder (↑ ↓), remove, set how long each section may be, or add up to 4 sections of your own with a one-line "what to look for" (a list or a paragraph). "Translate empty titles" fills the Vietnamese titles with the translator on this Mac. Signatures and Circulation are switches.
+  - Stored in the type's existing `summary_structure_json` column: **no migration**. Existing types read as Standard with signatures.
+- **Standard is shorter**: Summary (2–3 sentences) · Decisions · Action items (all, unchanged) · Open questions (at most 5) · Discussion (at most 5 topics, 1–2 points each). Key points merged into Discussion; the overview and the discussion no longer repeat decisions or tasks.
+- **The summary and the minutes have the same sections, in the same order, with the same titles.** The minutes are those sections, numbered, between the facts table and attendees and, when the template asks, circulation and signatures.
+  - Facts table: 8 rows → 6 (Agenda gone; Classification only when the brand sets one).
+  - Decisions, actions and open-issue tables leave out columns no row fills (an empty table keeps them, to fill in).
+  - Summaries from before 0.13.4 keep their discussion topics in the minutes.
+- **Always aligned**: every time the summary is written again, the minutes follow it. Minutes you edited are first kept under **Versions** ("Before the summary was rewritten"); the Minutes tab says "Your edits are in Versions" with **Restore my edits**. The minutes are read-only while a summary is being written.
+- **Re-runs are quicker when nothing was re-heard**: the summary keeps what it read of the transcript (`windows.json` next to the recording).
+  - **Re-run with my notes** and a template change only rewrite: 6–23 s on the eval meetings, 34 s for a template switch in the app, against about 5 minutes for a full read.
+  - **Re-run** in the menu reads the transcript again (minutes, as before).
+  - Changing a summarised meeting's type offers **"Rewrite the summary as …?"**.
+- The email's key points fall back to the first section when a template has no summary paragraph.
+
+## Checked
+- `cargo test --lib` (new: the template checks, the summary follows its template, the minutes have the summary's sections for every built-in, legacy topics kept), `cargo clippy --all-targets -D warnings`, `pnpm tsc --noEmit`, the localhost check, `check-{paginate,rows,footer}`.
+- Dev app, light and dark: Settings → Meeting types with the editor (Standard, Client); a summarised 87-minute meeting re-run with Standard, whose edited minutes went to Versions ("Your edits are in Versions", Restore my edits). Its minutes are 3 A4 pages. The same meeting switched to a Client-template type: "Rewrite the summary as …?" → 34 s, and the minutes now have the Client sections.
+- The eval (9 production meetings, copies; Ollama shared with the installed app while it ran):
+  - Standard is 506 words a meeting against 686 (−26 %), and 227 against 381 without the to-dos (−40 %). The plan's −35 % / −50 % isn't met: the to-dos, unchanged by design, are 55 % of it.
+  - Blind Sonnet fact-check: Standard has 2.0 unsupported sentences a meeting (18 of 88), against 5.4 for 0.13.3's written sentences judged the same way (49 of 191); the other templates have 1.0–2.7. The plan's ≤ 1 isn't met. Most of these errors start in the window reading, unchanged since 0.13.3. A compose rule against them was tried, made Standard worse, and was taken out.
+  - All numbers are in D-106.
+
+## Manual steps
+- None. No migration, no new setting. Existing meeting types become Standard; open one in Settings → Meeting types to pick another.
+
+## Not checked
+- Reduce Transparency (can't be toggled from the harness).
+- Whether custom sections stay on topic (not judged).
+- A PDF export of the new minutes (the canvas paginates the same way; the print path is unchanged).
+
+---
+
 # Last Build — One small model: qwen3.5:4b, and a summary pipeline built for it · release 0.13.3
 _2026-12-28 · plan `docs/plan-0.13.3.md` (your "Go. Please compare with the results from Claude Sonnet"); D-105_
 

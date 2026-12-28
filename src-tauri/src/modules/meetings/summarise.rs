@@ -32,11 +32,18 @@ use crate::modules::people::{self, Person};
 #[serde(rename_all = "snake_case")]
 pub enum SectionKind {
     Overview,
+    /// Summaries before 0.13.4 (D-106 merged them into the discussion).
     KeyPoints,
+    /// The topics and their points (`SummaryDoc::discussion`).
+    Discussion,
     Decisions,
     ActionItems,
     NextSteps,
+    /// Work said to be finished.
+    Done,
     OpenQuestions,
+    /// A template's own section, written to its instruction (D-106).
+    Custom,
     Other,
 }
 
@@ -44,6 +51,9 @@ pub enum SectionKind {
 pub struct Section {
     pub kind: SectionKind,
     pub title: String,
+    /// Its title in Vietnamese or bilingual minutes, from the template ("" before 0.13.4).
+    #[serde(default)]
+    pub title_vi: String,
     pub markdown: String,
     /// Changed by hand; a re-run keeps it unless the user discards edits (D-025).
     #[serde(default)]
@@ -190,14 +200,19 @@ pub struct SummaryDoc {
     /// When the AI wrote it (ISO-8601 UTC); transcript edits after this mean it's out of date.
     #[serde(default)]
     pub generated_at: String,
+    /// The template it was written in ("Standard"; "" before 0.13.4, D-106).
+    #[serde(default)]
+    pub template: String,
 }
 
+#[cfg(test)]
 pub struct SectionSpec {
     pub kind: SectionKind,
     pub title: String,
 }
 
-/// Used until meeting types (P1.4) supply their own structure.
+/// The sections of a summary before templates (0.13.4): the tests' fixture.
+#[cfg(test)]
 pub fn default_structure(language: Language) -> Vec<SectionSpec> {
     let vi = language == Language::Vi;
     let spec = |kind, en: &str, vi_title: &str| SectionSpec {
@@ -471,13 +486,15 @@ pub(super) fn action_items_markdown(items: &[ActionItem]) -> String {
     items
         .iter()
         .map(|a| {
+            // No date, no third part (0.13.4): "Owner — task" reads back as "Not set".
+            let due = a.due.trim();
             format!(
-                "- [{}] {}**{}** — {} — *{}*",
+                "- [{}] {}**{}** — {}{}",
                 if a.done { "x" } else { " " },
                 if a.waiting { WAITING_ON } else { "" },
                 a.owner,
                 a.item,
-                a.due
+                if due.is_empty() || due == "Not set" { String::new() } else { format!(" — *{due}*") }
             )
         })
         .collect::<Vec<_>>()
@@ -681,12 +698,17 @@ type Report<'a> = &'a (dyn Fn(SummaryStage, u32, u32, u32) + Send + Sync);
 /// deleted once the summary is saved.
 pub const CHECKPOINT: &str = "summarising.json";
 
+/// The windows of the last finished summary (0.13.4): a re-run with new notes or another
+/// template reads them instead of the transcript, unless the owner asks for a fresh reading.
+pub const KEPT: &str = "windows.json";
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Checkpoint {
     /// How the run was asked for, so a resume asks the same.
     pub deep: bool,
     pub keep_edits: bool,
-    /// What the windows were read from (prompts, transcript, notes): anything else starts over.
+    /// What the windows were read from (prompts, transcript, people, model): anything else
+    /// starts over. The notes and the template only shape the writing, after the windows.
     key: String,
     /// The windows the pipeline has read (D-105).
     #[serde(default)]
@@ -744,7 +766,7 @@ async fn owner_examples(pool: &SqlitePool, meeting: &Meeting) -> Result<String> 
          WHERE f.agent = 'summary' AND f.kind = 'section_edited' \
            AND m.id != ? AND m.meeting_type_id IS ? \
            AND coalesce(json_extract(f.context_json, '$.kind'), '') \
-               NOT IN ('key_points', 'decisions', 'action_items', 'open_questions') \
+               NOT IN ('key_points', 'discussion', 'decisions', 'action_items', 'done', 'open_questions') \
            AND f.created_at = (SELECT max(g.created_at) FROM feedback g \
                WHERE g.meeting_id = f.meeting_id AND g.kind = 'section_edited' \
                  AND json_extract(g.context_json, '$.section') = json_extract(f.context_json, '$.section')) \
@@ -830,12 +852,14 @@ impl SummaryJobs {
 }
 
 /// Starts summarising a transcribed meeting in the background (`deep` = thinking on;
-/// `keep_edits` = hand-edited sections survive the re-run).
+/// `keep_edits` = hand-edited sections survive the re-run; `reread` = read the transcript again
+/// even when the last summary's windows still fit).
 pub async fn start(
     app: &AppHandle,
     meeting_id: &str,
     deep: bool,
     keep_edits: bool,
+    reread: bool,
 ) -> Result<()> {
     let pool = app.state::<Hub>().pool()?;
     let meeting = super::get(&pool, meeting_id).await?;
@@ -861,7 +885,7 @@ pub async fn start(
     let (app, meeting_id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
         let title = meeting.title.clone();
-        let result = run(&app, pool, meeting, deep, keep_edits, cancel).await;
+        let result = run(&app, pool, meeting, deep, keep_edits, reread, cancel).await;
         let to_confirm = result.as_ref().ok().copied().unwrap_or(0);
         app.state::<SummaryJobs>()
             .0
@@ -1007,6 +1031,7 @@ pub async fn trial(
         owner.as_ref().map(|o| o.name.as_str()),
         &people,
         meeting.notes_md.as_deref().unwrap_or_default().trim(),
+        &super::templates::of_meeting(&pool, meeting_id).await?,
         &super::extract::Knobs::default(),
         cancel,
         &|_, _, _, _| {},
@@ -1035,6 +1060,7 @@ async fn run(
     meeting: Meeting,
     deep: bool,
     keep_edits: bool,
+    reread: bool,
     cancel: Arc<AtomicBool>,
 ) -> Result<usize> {
     let previous = meeting.status;
@@ -1125,7 +1151,12 @@ async fn run(
         let people = people::list(&pool).await?;
         let notes = meeting.notes_md.as_deref().unwrap_or_default().trim();
         let guide = agents::guide(std::path::Path::new(&library), Agent::Summary);
-        let mut place = Checkpoint::read(&checkpoint).unwrap_or_default();
+        let kept = checkpoint.with_file_name(KEPT);
+        if reread {
+            super::transcribe::forget(Some(&kept));
+        }
+        let mut place = Checkpoint::read(&checkpoint).or_else(|| Checkpoint::read(&kept)).unwrap_or_default();
+        let template = super::templates::of_meeting(&pool, &meeting.id).await?;
         place.deep = deep;
         place.keep_edits = keep_edits;
         place.attempts += 1;
@@ -1157,9 +1188,11 @@ async fn run(
         });
         let style = style(&guide, &examples);
         let knobs = super::extract::Knobs { think: deep, ..Default::default() };
+        let names: Vec<String> = people.iter().map(|p| format!("{}|{}", p.name, p.aliases.join("|"))).collect();
         let key = fingerprint(&format!(
-            "{style}\0{}\0{notes}\0{}\0{}",
+            "{}\0{}\0{}\0{}",
             super::extract::numbered(&segments, owner_name),
+            names.join("\0"),
             super::extract::recipe(&knobs),
             session.model()
         ));
@@ -1185,6 +1218,7 @@ async fn run(
             owner_name,
             &people,
             notes,
+            &template,
             &knobs,
             &cancel,
             &report,
@@ -1193,6 +1227,8 @@ async fn run(
         )
         .await?
         .doc;
+        place.windows = windows;
+        place.attempts = 0;
         let model_name = session.model().to_owned();
         doc.generated_at = generated_at;
         tidy(
@@ -1240,6 +1276,11 @@ async fn run(
         )
         .await?;
         super::transcribe::forget(Some(&checkpoint));
+        place.save(&kept);
+        // Generated minutes follow the new summary; edited ones go to Versions first.
+        if let Err(err) = super::minutes_doc::summary_rewritten(&pool, &meeting.id).await {
+            tracing::warn!("minutes not marked for the new summary: {err:#}");
+        }
         // The summary is saved: the agents that follow are best effort, on the same session
         // (Whisper isn't reloaded in between); a higher lane may go first between them.
         let folder = std::path::Path::new(&library);
@@ -1352,6 +1393,7 @@ mod tests {
                 sections: vec![Section {
                     kind: SectionKind::Overview,
                     title: "Overview".into(),
+                    title_vi: String::new(),
                     markdown: "The AI's overview.".into(),
                     edited: false,
                 }],
@@ -2032,6 +2074,7 @@ mod eval_tests {
                         Some(&owner.name),
                         &people,
                         notes,
+                        &super::super::templates::standard(),
                         &super::super::extract::Knobs::default(),
                         &cancel,
                         &|_, _, _, _| {},
