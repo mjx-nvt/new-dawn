@@ -1039,7 +1039,7 @@ fn figures(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_ascii_digit()).filter(|d| !d.is_empty()).map(str::to_owned).collect()
 }
 
-/// Capitalised words past each sentence's first: the names a text uses ("Sarah's" is Sarah).
+/// Capitalised words past each sentence's first: the names a text uses ("Sarah's" is Sarah, "SOPs" is SOP).
 fn names_in(text: &str) -> Vec<String> {
     text.split(['.', '!', '?', ':', ';', '\n'])
         .flat_map(|sentence| {
@@ -1048,7 +1048,12 @@ fn names_in(text: &str) -> Vec<String> {
                 .filter(|w| !w.is_empty())
                 .skip(1)
                 .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().count() >= 3)
-                .map(|w| people::fold(w.strip_suffix("'s").unwrap_or(w)))
+                .map(|w| {
+                    let w = w.strip_suffix("'s").unwrap_or(w);
+                    let acronym = |a: &&str| a.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+                    let w = w.strip_suffix('s').filter(acronym).unwrap_or(w);
+                    people::fold(w)
+                })
                 .collect::<Vec<_>>()
         })
         .collect()
@@ -1060,13 +1065,27 @@ fn grounded(text: &str, heard: &str) -> bool {
     let digits: String = heard.chars().map(|c| if c.is_ascii_digit() { c } else { ' ' }).collect();
     let heard_figures: HashSet<&str> = digits.split_whitespace().collect();
     figures(text).iter().all(|f| heard_figures.contains(f.as_str()))
-        && names_in(text).iter().all(|n| heard_words.contains(n.as_str()) || COMMON_CAPS.contains(&n.as_str()))
+        && names_in(text).iter().all(|n| {
+            heard_words.contains(n.as_str())
+                || COMMON_CAPS.contains(&n.as_str())
+                || (MONTHS.contains(&n.as_str()) && heard_words.contains("thang"))
+        })
 }
 
-/// Capitalised words that aren't names.
-const COMMON_CAPS: [&str; 24] = [
+/// Capitalised words that aren't names. A Vietnamese meeting says "đô" where the summary writes USD.
+// ponytail: the currency itself goes unchecked ("300 triệu" written as "300 million USD" passes); folded, "đô" is
+// "do" like "đó" and English "do", so the heard words can't tell. Map units to their Vietnamese words if it bites.
+const COMMON_CAPS: &[&str] = &[
     "the", "this", "they", "there", "these", "both", "all", "and", "but", "also", "meeting", "monday", "tuesday",
     "wednesday", "thursday", "friday", "saturday", "sunday", "level", "phase", "team", "vietnam", "vietnamese", "english",
+    "usd", "vnd",
+];
+
+/// Months a summary may name when the meeting says them in Vietnamese ("tháng Mười Một" is November).
+// ponytail: any month passes then, a wrong one too; map "tháng 11" / "tháng Mười Một" to November if that matters.
+const MONTHS: &[&str] = &[
+    "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+    "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
 ];
 
 /// A point stands when its lines are in the window and its figures and names are in them.
@@ -1345,6 +1364,12 @@ mod tests {
         // A name's possessive is the name; a later sentence's first word isn't a name.
         assert!(grounded("The plan is Minh's. Whether Lan starts in January is open.", &heard));
         assert!(!grounded("The plan is Bob's.", &heard));
+        // A month said in Vietnamese, a currency and an acronym's plural aren't names; figures are still checked.
+        let vi = people::fold("Hóa đơn tháng Mười Một hơn 300 triệu, 2 SOP, Lan gửi lại");
+        assert!(grounded("The November invoice (over 300 million) waits. Lan resends the 2 SOPs in USD.", &vi));
+        assert!(!grounded("The November invoice (over 300 million) waits. Lan resends it by 30 Nov.", &vi));
+        // An English meeting keeps its months checked.
+        assert!(!grounded("The invoice is due in December.", &people::fold("the invoice is due in November")));
         assert!(compose_prompt(Some(3), Some(5), &[&as_list], true).contains("\"c1\": Risks: What could go wrong. A list of at most 2"));
     }
 

@@ -1,3 +1,27 @@
+# Last Build — Months and currencies no longer cost a summary its sentences · release 0.13.7
+_2026-12-28 · a fix found re-measuring 0.13.6; no new decision_
+
+## What changed
+- **The sentence check** (all pipelines: on this Mac, Claude, Gemini) no longer drops a good sentence because it names a month, a month's short form, USD or VND, or an acronym's plural. A Vietnamese meeting says "tháng Mười Một", "đô" or "SOP", while the English summary writes November, USD or SOPs, so the check used to treat those words as names nobody said and silently removed the sentence from the summary. Names and figures are still checked as before. A month passes unheard only when the meeting says "tháng" (talks about months in Vietnamese), so an English meeting's months stay checked; in a Vietnamese meeting a wrong month or currency isn't caught (noted in the code).
+
+## Measured
+- Made-up set, Opus with the 0.13.6 one read, transcripts with digits: all 6 of its dropped sentences were good ones lost to a month name (e.g. "The November invoice … is unpaid because Contoso left off the PO number").
+- Earlier runs: a month name was in 47 of 161 dropped sentences on the made-up set and in 11 of 78 on copies of your meetings. "Nov", "USD" and acronym plurals were the other words that failed most often.
+- Scores on the made-up set are unchanged by the digits: Opus finds 97 % of the to-dos, 78 % of what it lists are real, owners 94 % right, about 52 s a meeting, one call.
+
+## Checked
+- `cargo test --lib` 253 passed (28 ignored; the check's test now covers months, USD and "SOPs"), `cargo clippy --all-targets -D warnings`, `pnpm tsc --noEmit`, the localhost check.
+- `architect-reviewer`: no must-fix; its should-fix (keep English meetings' months checked) and minor points (acronyms with digits, the currency note, the test comment) are done.
+- No UI change, so no dev-app screens to check.
+
+## Manual steps
+- None.
+
+## Still to measure
+- Gemini 3.8 Flash on the 4 made-up meetings, after the free quota resets (15:00 Vietnam time, 2026-12-29).
+
+---
+
 # Last Build — One call per meeting on Claude and Gemini; Gemini's free tier · release 0.13.6
 _2026-12-28 · your answers: "One call per meeting", "Stop with a clear message"; D-108_
 
