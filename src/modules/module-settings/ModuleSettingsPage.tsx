@@ -4,6 +4,7 @@ import AssistantAgentsPanel from "../settings/AssistantAgentsPanel";
 import DevelopersPanel from "../settings/DevelopersPanel";
 import PlaneDevelopersPanel from "../settings/PlaneDevelopersPanel";
 import DataModelPanel from "../settings/DataModelPanel";
+import WorkItemsGroup from "../settings/WorkItemsGroup";
 import styles from "./ModuleSettingsPage.module.css";
 
 const route = getRouteApi("/shell/module-settings");
@@ -15,8 +16,8 @@ export const MODULE_SETTINGS_TABS = [
 
 export type ModuleSettingsTab = (typeof MODULE_SETTINGS_TABS)[number]["id"];
 
-/** A module's own settings in the main window — the CRM's data model, agents and API, the
- *  Projects API. Everything else is in the Settings window. */
+/** A module's own settings in the main window — the CRM's data model, agents and API; the
+ *  Inbox, work items and API of Projects. Everything else is in the Settings window. */
 export default function ModuleSettingsPage() {
   const { tab, object } = route.useSearch();
   const navigate = useNavigate();
@@ -27,7 +28,7 @@ export default function ModuleSettingsPage() {
     <div className="page">
       <p className="eyebrow">Settings</p>
       <h1 className="pageTitle">{tab === "crm" ? "CRM settings" : "Projects settings"}</h1>
-      <p className="pageMeta">{tab === "crm" ? "The data model, the CRM agent and the API." : "The Projects API."}</p>
+      <p className="pageMeta">{tab === "crm" ? "The data model, the CRM agent and the API." : "The Inbox, work items and the Projects API."}</p>
 
       <div className={styles.panel}>
         {tab === "crm" ? (
@@ -37,7 +38,14 @@ export default function ModuleSettingsPage() {
             {!object && <DevelopersPanel />}
           </>
         ) : projectsOn ? (
-          <PlaneDevelopersPanel />
+          <>
+            <section className="section">
+              <h2 className="sectionTitle">Inbox and work items</h2>
+              <p className="sectionSubtitle">What the Inbox tells you, and how large an attachment may be</p>
+              <WorkItemsGroup />
+            </section>
+            <PlaneDevelopersPanel />
+          </>
         ) : (
           <p className="ghostText">The Projects module is off — turn it on in Settings → General.</p>
         )}

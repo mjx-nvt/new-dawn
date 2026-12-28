@@ -2,8 +2,8 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useBackupNow, useBackupStatus, useChooseBackupFolder } from "../../kernel/bridge/onboarding";
 import { formatDateTime } from "../../kernel/format/format";
 
-/** Settings → Backup: a daily copy of the settings, the library and its brands into a folder you
- *  choose; Back up now says what it saved and where. */
+/** Settings → Storage & backup, first: a daily copy of the settings, the library and its brands
+ *  into a folder you choose; Back up now says what it saved and where. */
 export default function BackupPanel() {
   const status = useBackupStatus();
   const choose = useChooseBackupFolder();
@@ -13,6 +13,7 @@ export default function BackupPanel() {
 
   return (
     <>
+      <p className="groupTitle">Backup</p>
       <div className="group">
         <div className="groupRow">
           <div className="rowText">

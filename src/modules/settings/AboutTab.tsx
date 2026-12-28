@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAppInfo } from "../../kernel/bridge/app";
 import { autoCheckEnabled, setAutoCheck, useUpdater } from "../../kernel/bridge/updater";
 
+/** Settings → About: the version and updates. The bundle identifier is in Advanced. */
 export default function AboutTab() {
   const { data } = useAppInfo();
   const updater = useUpdater();
@@ -75,13 +76,9 @@ export default function AboutTab() {
             </div>
           </div>
         </div>
-        <div className="groupRow">
-          <p className="rowLabel">Bundle identifier</p>
-          <div className="rowControl">{data?.identifier ? <span className="fieldValue">{data.identifier}</span> : <span className="ghostText">Not yet captured</span>}</div>
-        </div>
       </div>
       <p className="fieldHint" style={{ marginTop: "var(--space-3)" }}>
-        Everything stays on this Mac: speech and text AI run locally.
+        Recordings and voices never leave this Mac. The text stays here too, unless you choose Claude or Gemini (Settings → AI).
       </p>
     </>
   );

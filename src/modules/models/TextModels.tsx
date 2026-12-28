@@ -13,11 +13,11 @@ import styles from "./ModelsPanel.module.css";
 /** The model New Dawn used before 0.13.3; one model writes everything since (D-105). */
 const RETIRED = "qwen3.5:9b";
 
-function formatMb(mb: number): string {
+export function formatMb(mb: number): string {
   return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
 }
 
-/** Settings → Models → Text model: the Ollama models on this Mac, which one writes summaries,
+/** Settings → Advanced → Text models on this Mac: the Ollama models on this Mac, which one writes summaries,
  *  download / update / remove, and free its memory. One line per model: its one action, then
  *  Update and Remove in the ⋯ menu. */
 export default function TextModels() {

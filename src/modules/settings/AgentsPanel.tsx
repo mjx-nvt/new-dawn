@@ -44,7 +44,7 @@ function verdict(agent: AgentGuide["agent"], n: Judged): string {
 /** The Live agent's default when installed, before the app model (FAST_MODEL in kernel/ai/live.rs). */
 const FAST_MODEL = "qwen3.5:4b";
 
-/** Settings → Agents: each AI task's guide (the human-tunable part of its prompt), editable
+/** Settings → Advanced → Agents: each AI task's guide (the human-tunable part of its prompt), editable
  *  in place, with its last run. The code keeps the data fence and the JSON shape (D-035). */
 export default function AgentsPanel() {
   const agents = useAgents();
@@ -56,9 +56,7 @@ export default function AgentsPanel() {
   const error = agents.error ?? save.error ?? reset.error ?? setModel.error;
 
   return (
-    <section className="section">
-      <h2 className="sectionTitle">Agents</h2>
-      <p className="sectionSubtitle">What each AI task is told. Edit the text, save, and the next run follows it.</p>
+    <>
       {agents.data ? (
         agents.data.map((g) => (
           <AgentCard
@@ -85,7 +83,7 @@ export default function AgentsPanel() {
           {error.message}
         </p>
       )}
-    </section>
+    </>
   );
 }
 
@@ -133,7 +131,7 @@ function AgentCard({
       </div>
       <div className={styles.modelRow}>
         {cloudModel && guide.agent !== "live" ? (
-          <p className="fieldHint">Runs on {cloudModel}, like every agent but Live (Settings → Models → Where your AI runs).</p>
+          <p className="fieldHint">Runs on {cloudModel}, like every agent but Live (Settings → AI).</p>
         ) : guide.agent === "naming" || guide.agent === "tasks" ? (
           <p className="fieldHint">Runs inside the summary, on the Summary agent's model (switching models mid-run costs seconds).</p>
         ) : (

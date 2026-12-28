@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { useGlassStatus } from "../../kernel/bridge/glass";
 import { useProfile, useSetProfile } from "../../kernel/bridge/profile";
 import { openPrivacySettings, useMicrophonePermission, useRequestMicrophone, type PermissionState } from "../../kernel/bridge/recorder";
 import { SUMMARY_LANGS } from "../meetings/format";
 import FormatsGroup from "./FormatsGroup";
 import ModulesGroup from "./ModulesGroup";
 import OwnerVoice from "./OwnerVoice";
-import WorkItemsGroup from "./WorkItemsGroup";
 import styles from "./Settings.module.css";
 
 const MIC_LABEL: Record<PermissionState, string> = {
@@ -16,12 +14,10 @@ const MIC_LABEL: Record<PermissionState, string> = {
   restricted: "Restricted",
 };
 
-const GLASS_LABELS = { liquid_glass: "Liquid Glass", vibrancy: "Vibrancy (older macOS)", none: "None" } as const;
-
-/** Settings → General: who you are, who attends your meetings, where you are, what macOS has
- *  allowed, how the window is drawn. */
+/** Settings → General: who you are, your voice, who attends your meetings and their second
+ *  language, where you are, what macOS has allowed, which modules are on. The Inbox and work
+ *  items are in Projects settings (plan 0.13.8 S3). */
 export default function GeneralTab() {
-  const { data: glass } = useGlassStatus();
   const mic = useMicrophonePermission();
   const requestMic = useRequestMicrophone();
   const { data: profile } = useProfile();
@@ -80,9 +76,6 @@ export default function GeneralTab() {
             </div>
           </div>
         </div>
-      </div>
-      <p className="groupTitle">Summaries</p>
-      <div className="group">
         <div className="groupRow">
           <div className="rowText">
             <p className="rowLabel">Second language</p>
@@ -115,9 +108,6 @@ export default function GeneralTab() {
       )}
 
       <FormatsGroup />
-      <WorkItemsGroup />
-
-      <ModulesGroup />
 
       <p className="groupTitle">Permissions</p>
       <div className="group">
@@ -153,16 +143,7 @@ export default function GeneralTab() {
         </div>
       </div>
 
-      <p className="groupTitle">Window</p>
-      <div className="group">
-        <div className="groupRow">
-          <div className="rowText">
-            <p className="rowLabel">Glass</p>
-            <p className="rowHint">Appearance follows macOS: light or dark, accent colour, Reduce Transparency.</p>
-          </div>
-          <div className="rowControl">{glass ? <span className="chip">{GLASS_LABELS[glass]}</span> : <span className="ghostText">Not yet captured</span>}</div>
-        </div>
-      </div>
+      <ModulesGroup />
     </>
   );
 }

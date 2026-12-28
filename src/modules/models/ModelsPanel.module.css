@@ -69,7 +69,7 @@
 }
 .addField { flex: 1; }
 
-/* Settings → Models → Where your AI runs: the key field and its buttons (D-107). */
+/* Settings → AI → Where your AI runs: the key field and its buttons (D-107). */
 .keyForm {
   display: flex;
   flex: 1;
@@ -87,3 +87,37 @@
   color: var(--ink-2);
 }
 .consent strong { color: var(--ink); font-weight: 600; }
+
+/* Settings → Advanced: each section folded under its title and one hint, a chevron at the right. */
+.folds { border-bottom: 0.5px solid var(--hair); }
+.fold { border-top: 0.5px solid var(--hair); }
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-1);
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-control);
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--chevron) no-repeat center / 12px;
+  transform: rotate(-90deg);
+  transition: transform 150ms ease-out;
+}
+.fold[open] > summary::after { transform: none; }
+.fold > summary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+.foldText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.foldBody { padding: var(--space-2) 0 var(--space-6); }
+/* A group or a footnote set apart from what comes before. */
+.spaced { margin-top: var(--space-6); }

@@ -26,7 +26,7 @@ const STATUS: Record<ModelCheck["status"], string> = {
   cancelled: "Cancelled",
 };
 
-/** Settings → Models: try a model on your own meetings before switching (D-050). */
+/** Settings → Advanced: try a model on your own meetings before switching (D-050). */
 export default function ModelCheckSection() {
   const references = useReferences();
   const checks = useModelChecks();
@@ -42,9 +42,7 @@ export default function ModelCheckSection() {
   const textOptions = (ollama.data?.installed ?? []).map((m) => m.name).filter((name) => name !== textInUse);
 
   return (
-    <section className="section">
-      <h2 className="sectionTitle">Try a model on your meetings</h2>
-      <p className="sectionSubtitle">Compare a model with the one in use on meetings you know, blind, before you switch</p>
+    <>
       <p className="groupTitle">References</p>
       {references.data?.length ? (
         <ul className={styles.references}>
@@ -83,7 +81,7 @@ export default function ModelCheckSection() {
       {checks.data?.map((check) => (
         <CheckCard key={check.id} check={check} inUse={check.kind === "speech" ? speechInUse : textInUse} />
       ))}
-    </section>
+    </>
   );
 }
 

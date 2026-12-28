@@ -127,6 +127,9 @@ export function useChooseAiProvider() {
   );
 }
 
+/** The one Gemini model text jobs run on (D-107). */
+export const GEMINI_MODEL = "gemini-3.8-flash";
+
 /** "Claude Opus 5.5" for "claude-opus-5-5", "Gemini 3.8 Flash" for "gemini-3.8-flash"; a local model as it is. */
 export function modelLabel(model: string): string {
   const brand = model.startsWith("claude-") ? "Claude" : model.startsWith("gemini-") ? "Gemini" : null;

@@ -13,7 +13,7 @@ const KINDS: { kind: NoticeKind; label: string; hint: string }[] = [
   { kind: "reminder", label: "Due-date reminders", hint: "The day before a work item you follow is due (projects with reminders on)." },
 ];
 
-/** Settings → General → Inbox and Work items: which notices the Inbox shows (in the app only —
+/** Projects settings → Inbox and Work items: which notices the Inbox shows (in the app only —
  *  nothing is mailed), and how large an attachment may be. */
 export default function WorkItemsGroup() {
   const { data: prefs } = usePmPrefs();

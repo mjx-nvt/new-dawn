@@ -189,7 +189,7 @@ export function Attachments({ item }: { item: PmItem }) {
     <section className={styles.subs} aria-label="Attachments">
       <div className={styles.subsHead}>
         <h3 className={styles.h3}>Attachments</h3>
-        <span className="fieldHint">Up to {limit} MB each (Settings → General)</span>
+        <span className="fieldHint">Up to {limit} MB each (Projects settings)</span>
       </div>
       {list.map((a) => (
         <div key={a.id} className={styles.tieRow}>

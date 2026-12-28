@@ -10,7 +10,7 @@ const RETENTION = [
   [0, "Forever"],
 ] as const;
 
-/** Settings → Storage: what takes space, and the two levers — compress originals, and let old
+/** Settings → Storage & backup, after the backup: what takes space, and the two levers — compress originals, and let old
  *  recordings go (the transcript, summary and minutes always stay). */
 export default function StoragePanel() {
   const report = useStorageReport();
@@ -98,8 +98,8 @@ export default function StoragePanel() {
         )}
         <div className="groupRow">
           <div className="rowText">
-            <p className="rowLabel">Speech model</p>
-            <p className="rowHint">Whisper, downloaded once. Manage it under Models.</p>
+            <p className="rowLabel">Speech models</p>
+            <p className="rowHint">Whisper, downloaded once. Manage them in Advanced.</p>
           </div>
           <div className="rowControl">{r ? <span className="chip">{formatBytes(r.models_bytes)}</span> : <span className="ghostText">Not yet captured</span>}</div>
         </div>

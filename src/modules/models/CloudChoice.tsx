@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  GEMINI_MODEL,
   modelLabel,
   useChooseAiProvider,
   useCloudSettings,
@@ -11,7 +12,6 @@ import styles from "./ModelsPanel.module.css";
 
 const NAME: Record<Provider, string> = { local: "On this Mac", claude: "Claude", gemini: "Gemini" };
 const CLAUDE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
-const GEMINI_MODEL = "gemini-3.8-flash";
 
 const BILLING: Record<"claude" | "gemini", string> = {
   claude:
@@ -31,7 +31,7 @@ function inUse(s: CloudSettings): string {
   return `${modelLabel(model)} — transcript text, notes and names go to ${s.provider === "claude" ? "Anthropic" : "Google"}.`;
 }
 
-/** Settings → Models → Where your AI runs (D-107): one choice for every text job — this Mac, Claude
+/** Settings → AI → Where your AI runs (D-107): one choice for every text job — this Mac, Claude
  *  or Gemini — with each provider's key (checked, kept owner-only on this Mac) and what it costs.
  *  Switching to a cloud provider asks once what leaves the Mac. */
 export default function CloudChoice() {
@@ -75,7 +75,7 @@ export default function CloudChoice() {
           <div className="groupRow">
             <div className="rowText">
               <p className="rowLabel">On this Mac</p>
-              <p className="rowHint">Qwen through Ollama, set below. Private: nothing leaves this Mac.</p>
+              <p className="rowHint">Ollama writes them here. Private: nothing leaves this Mac.</p>
             </div>
             <div className="rowControl">
               {s.provider === "local" ? (

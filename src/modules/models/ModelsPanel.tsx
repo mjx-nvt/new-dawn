@@ -1,27 +1,20 @@
+import { Link } from "@tanstack/react-router";
 import {
-  revealModelsFolder,
-  useSetWhisperIdleUnload,
-  useWhisperIdleUnload,
   useCancelModelDownload,
   useDeleteModel,
   useModelDownloads,
   useModels,
-  useSetSpeechModel,
-  useSpeechChoices,
   useStartModelDownload,
   type DownloadProgress,
   type ModelInfo,
-  type SpeechJob,
 } from "../../kernel/bridge/models";
 import { useAiPolicy, useSetAiPolicy } from "../../kernel/bridge/activity";
+import { useReadiness } from "../../kernel/bridge/readiness";
 import type { AppError } from "../../kernel/bridge/unwrap";
 import MenuButton from "../../kernel/shell/MenuButton";
 import styles from "./ModelsPanel.module.css";
 import CloudChoice from "./CloudChoice";
-import ModelCheckSection from "./ModelCheck";
-import TextModels from "./TextModels";
-import { useOllamaPull } from "../../kernel/bridge/onboarding";
-import { useOllamaStatus, useRemoveOllamaModel } from "../../kernel/bridge/summary";
+import { formatMb } from "./TextModels";
 
 const MB = 1024 * 1024;
 
@@ -29,71 +22,25 @@ function formatSize(bytes: number): string {
   return bytes >= 1024 * MB ? `${(bytes / (1024 * MB)).toFixed(2)} GB` : `${Math.round(bytes / MB)} MB`;
 }
 
-/** The Whisper models with download / resume / delete (also shown in the welcome steps). */
+/** The Whisper models with download / resume / delete (Settings → Advanced, and the welcome steps). */
 export function SpeechModels() {
   const models = useModels();
   const { progress, errors } = useModelDownloads();
   return <ModelList models={models.data ?? []} progress={progress} errors={errors} loading={models.isPending} />;
 }
 
-/** Settings → Models: where the text jobs run (this Mac, Claude or Gemini, D-107), the text model
- *  (Ollama) and the local Whisper and VAD models. */
+/** Settings → AI (plan 0.13.8 S2): where the text jobs run (this Mac, Claude or Gemini, D-107),
+ *  what's ready, in plain words, and how the work shares the Mac. The model details are in
+ *  Settings → Advanced. */
 export default function ModelsPanel() {
   return (
     <>
       <CloudChoice />
 
       <section className="section">
-        <h2 className="sectionTitle">Text model on this Mac</h2>
-        <p className="sectionSubtitle">Writes the summaries when they run on this Mac, and Live's translation always, through Ollama</p>
-        <TextModels />
-      </section>
-
-      <section className="section">
-        <h2 className="sectionTitle">Search by meaning</h2>
-        <p className="sectionSubtitle">Finds meetings by what was meant, in Vietnamese or English, through Ollama on this Mac</p>
-        <EmbedModel />
-      </section>
-
-      <section className="section">
-        <h2 className="sectionTitle">Speech model</h2>
-        <p className="sectionSubtitle">Whisper transcribes on this Mac: the most accurate model for meetings, the fastest for Live</p>
-        <SpeechModels />
-        <SpeechChoices />
-      </section>
-
-      <section className="section">
-        <h2 className="sectionTitle">Voice detection</h2>
-        <p className="sectionSubtitle">Silero finds where people speak, so Whisper skips the silence</p>
-        <ul className={styles.list}>
-          <li className={`card ${styles.row}`}>
-            <div className={styles.main}>
-              <p className={styles.name}>
-                Silero VAD v5.1.2
-                <span className="fieldHint">0.9 MB</span>
-                <span className="chip chipPrimary">Built in</span>
-              </p>
-              <p className="fieldHint">Ships with New Dawn; nothing to download.</p>
-            </div>
-          </li>
-        </ul>
-      </section>
-
-      <section className="section">
-        <h2 className="sectionTitle">Who spoke</h2>
-        <p className="sectionSubtitle">Finds who speaks when and recognises voices you’ve named — on this Mac’s Neural Engine, beside Whisper</p>
-        <ul className={styles.list}>
-          <li className={`card ${styles.row}`}>
-            <div className={styles.main}>
-              <p className={styles.name}>
-                pyannote community-1 (FluidAudio)
-                <span className="fieldHint">22 MB</span>
-                <span className="chip chipPrimary">Built in</span>
-              </p>
-              <p className="fieldHint">Ships with New Dawn: an hour of audio in about 20 seconds, live lines as they come.</p>
-            </div>
-          </li>
-        </ul>
+        <h2 className="sectionTitle">What's ready</h2>
+        <p className="sectionSubtitle">What a meeting needs: a transcript, then a summary</p>
+        <WhatsReady />
       </section>
 
       <section className="section">
@@ -102,73 +49,105 @@ export default function ModelsPanel() {
         <PolicyChoice />
       </section>
 
-      <ModelCheckSection />
-
-      <section className="section">
-        <h2 className="sectionTitle">Memory</h2>
-        <p className="sectionSubtitle">How long Whisper stays loaded after a transcription (it uses 1.5–3 GB)</p>
-        <IdleUnload />
-      </section>
-
-      <section className="section">
-        <h2 className="sectionTitle">Storage</h2>
-        <p className="sectionSubtitle">Files come from Hugging Face at a pinned version and are checked (SHA-256) before use</p>
-        <button type="button" className="btn btnGhost btnCompact" onClick={() => void revealModelsFolder()}>
-          Reveal models folder
-        </button>
-      </section>
+      <p className={`fieldHint ${styles.spaced}`}>
+        The models themselves, the agents and memory are in{" "}
+        <Link to="/settings" search={{ tab: "advanced" }} replace>
+          Advanced
+        </Link>
+        .
+      </p>
     </>
   );
 }
 
-const JOBS: { job: SpeechJob; label: string; hint: string }[] = [
-  { job: "meetings", label: "Meetings", hint: "Transcripts after Stop and imports. Automatic: large-v3, the most accurate." },
-  { job: "live", label: "Live", hint: "Lines as people speak. Automatic: turbo, twice as fast." },
-];
+const SPEECH_ACTION = { download: "Download", resume: "Resume", cancel: "Cancel" } as const;
 
-/** Which downloaded model each job uses; "Automatic" follows the job's order. */
-function SpeechChoices() {
-  const { data: models } = useModels();
-  const { data: choices } = useSpeechChoices();
-  const save = useSetSpeechModel();
-  const ready = (models ?? []).filter((m) => m.status.state === "ready");
-  const label = (id: string | null | undefined) => models?.find((m) => m.id === id)?.label ?? "no model downloaded";
+/** Speech recognition and Writing summaries: Ready, or the one thing to do. */
+function WhatsReady() {
+  const { loading, speech, text } = useReadiness();
+  if (loading) return <div className={`${styles.ghost} ghostCard`} />;
+
+  const speechHint = speech.ready
+    ? speech.label
+    : speech.downloading
+      ? `${speech.label} · ${formatSize(speech.downloadedBytes)} of ${formatSize(speech.sizeBytes)}`
+      : speech.action === "resume"
+        ? `${speech.label} · paused at ${speech.percent} %`
+        : `${speech.label} · ${formatSize(speech.sizeBytes)}. Transcribes on this Mac.`;
+
+  const where = text.mode === "local" ? "On this Mac" : text.mode === "claude" ? "Claude" : "Gemini";
+  const textHint = (() => {
+    switch (text.problem) {
+      case null:
+        return text.mode === "local" ? `${where} · ${text.label}` : `${text.label} · key saved`;
+      case "no-key":
+        return `${text.label} · no key saved. Paste one above.`;
+      case "ollama-not-running":
+        return "Ollama isn't running. It writes the summaries on this Mac.";
+      case "ollama-not-installed":
+        return "Ollama isn't installed. Install it (free, from ollama.com), then open it — this page notices.";
+      case "model-missing":
+        return text.downloading
+          ? `${text.label} · ${text.totalMb > 0 ? `${formatMb(text.completedMb)} of ${formatMb(text.totalMb)}` : "starting"}`
+          : `${text.label} isn't downloaded yet.`;
+    }
+  })();
+
   return (
-    <>
-      <p className="groupTitle">Used for</p>
-      <div className="group">
-        {JOBS.map(({ job, label: jobLabel, hint }) => {
-          const choice = choices?.find((c) => c.job === job);
-          return (
-            <div key={job} className="groupRow">
-              <div className="rowText">
-                <p className="rowLabel">{jobLabel}</p>
-                <p className="rowHint">{hint}</p>
-              </div>
-              <div className="rowControl">
-                <select
-                  className="input"
-                  aria-label={`Speech model for ${jobLabel}`}
-                  value={choice?.chosen ?? ""}
-                  disabled={!choice}
-                  onChange={(e) => save.mutate({ job, model: e.target.value || null })}
-                >
-                  <option value="">Automatic ({label(choice?.automatic)})</option>
-                  {ready.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                  {choice?.chosen && !ready.some((m) => m.id === choice.chosen) && (
-                    <option value={choice.chosen}>{label(choice.chosen)} (not downloaded: automatic runs)</option>
-                  )}
-                </select>
-              </div>
-            </div>
-          );
-        })}
+    <div className="group">
+      <div className="groupRow">
+        <div className="rowText">
+          <p className="rowLabel">Speech recognition</p>
+          <p className="rowHint">{speechHint}</p>
+          {speech.downloading && <Bar percent={speech.percent} />}
+          {speech.error?.message && <p className={styles.error}>{speech.error.message}</p>}
+        </div>
+        <div className="rowControl">
+          {speech.ready ? (
+            <span className="chip chipPositive">Ready</span>
+          ) : (
+            speech.action && (
+              <button type="button" className={`btn ${speech.action === "cancel" ? "btnGhost" : "btnSecondary"} btnCompact`} onClick={speech.run}>
+                {SPEECH_ACTION[speech.action]}
+              </button>
+            )
+          )}
+        </div>
       </div>
-    </>
+      <div className="groupRow">
+        <div className="rowText">
+          <p className="rowLabel">Writing summaries</p>
+          <p className="rowHint">{textHint}</p>
+          {text.downloading && <Bar percent={text.totalMb > 0 ? Math.round((text.completedMb / text.totalMb) * 100) : 0} />}
+          {text.error && <p className={styles.error}>{text.error.message}</p>}
+        </div>
+        <div className="rowControl">
+          {text.ready ? (
+            <span className="chip chipPositive">Ready</span>
+          ) : text.problem === "no-key" ? (
+            <span className="chip chipWarning">No key</span>
+          ) : text.problem === "model-missing" ? (
+            <button type="button" className="btn btnSecondary btnCompact" disabled={text.downloading} onClick={text.download}>
+              {text.downloading ? "Downloading…" : "Download"}
+            </button>
+          ) : (
+            <button type="button" className="btn btnSecondary btnCompact" onClick={text.openOllama}>
+              Open Ollama
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Bar({ percent }: { percent: number }) {
+  return (
+    <div className={styles.progress}>
+      <div className={styles.bar}>
+        <span style={{ width: `${percent}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -223,27 +202,6 @@ function PolicyChoice() {
         </div>
       </div>
     </>
-  );
-}
-
-const IDLE_CHOICES = [
-  [60, "1 min"],
-  [120, "2 min"],
-  [300, "5 min"],
-  [900, "15 min"],
-] as const;
-
-function IdleUnload() {
-  const { data: secs } = useWhisperIdleUnload();
-  const save = useSetWhisperIdleUnload();
-  return (
-    <div className="segmented" role="group" aria-label="Unload Whisper after">
-      {IDLE_CHOICES.map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={secs === value} onClick={() => save.mutate(value)}>
-          {label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -322,57 +280,5 @@ function ModelRow({ model, progress, error }: { model: ModelInfo; progress?: Dow
         />
       </div>
     </li>
-  );
-}
-
-
-/** The embedding model behind search by meaning (D-053): download it through Ollama; once there,
- *  meetings are indexed in the background when the Mac is free. */
-function EmbedModel() {
-  const status = useOllamaStatus();
-  const pull = useOllamaPull();
-  const remove = useRemoveOllamaModel();
-  const s = status.data;
-  if (!s) return <div className={`${styles.ghost} ghostCard`} />;
-  const pulling = pull.running && pull.model === "bge-m3";
-  const percent = pull.totalMb > 0 ? Math.round((pull.completedMb / pull.totalMb) * 100) : 0;
-  return (
-    <ul className={styles.list}>
-      <li className={`card ${styles.row}`}>
-        <div className={styles.main}>
-          <p className={styles.name}>
-            bge-m3
-            <span className="fieldHint">1.2 GB</span>
-            {s.embed_installed && <span className="chip chipPrimary">Installed</span>}
-          </p>
-          <p className="fieldHint">
-            {s.embed_installed
-              ? "Your meetings are indexed in the background when the Mac is free; search on the Meetings page."
-              : !s.running
-                ? "Needs Ollama running on this Mac."
-                : pulling
-                  ? `Downloading… ${percent} %`
-                  : "Not downloaded. Text search works without it."}
-          </p>
-          {pull.error && pull.model === "bge-m3" && <p className="formError">{pull.error.message}</p>}
-          {remove.error && <p className="formError">{remove.error.message}</p>}
-        </div>
-        {s.embed_installed && (
-          <div className={styles.actions}>
-            <MenuButton
-              label="More actions for bge-m3"
-              items={[{ label: "Remove from Ollama", onSelect: () => remove.mutate("bge-m3"), danger: true, disabled: remove.isPending }]}
-            />
-          </div>
-        )}
-        {!s.embed_installed && s.running && (
-          <div className={styles.actions}>
-            <button type="button" className="btn btnPrimary btnCompact" disabled={pulling} aria-busy={pulling || undefined} onClick={() => pull.start("bge-m3")}>
-              {pulling ? "Downloading…" : "Download"}
-            </button>
-          </div>
-        )}
-      </li>
-    </ul>
   );
 }
