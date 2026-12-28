@@ -540,8 +540,15 @@ export const commands = {
 	webhookDeliveries: (webhookId: string) => typedError<Delivery_Serialize[], AppError>(__TAURI_INVOKE("webhook_deliveries", { webhookId })),
 	listPeople: () => typedError<Person[], AppError>(__TAURI_INVOKE("list_people")),
 	listMeetingSpeakers: (meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("list_meeting_speakers", { meetingId })),
-	/**  Finds who spoke in a meeting that has a transcript; returns when done (about 20 s for an hour). */
-	findMeetingSpeakers: (meetingId: string) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("find_meeting_speakers", { meetingId })),
+	/**
+	 *  Finds who spoke in a meeting that has a transcript; returns when done (about 20 s for an hour).
+	 *  `speakers`: how many people spoke, when the owner says (2–10).
+	 */
+	findMeetingSpeakers: (meetingId: string, speakers: number | null) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("find_meeting_speakers", { meetingId, speakers })),
+	/**  Several voices are one person: they join `keep`. */
+	mergeMeetingSpeakers: (meetingId: string, keep: string, others: string[]) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("merge_meeting_speakers", { meetingId, keep, others })),
+	/**  A line said by someone with no voice in the meeting yet: a new voice from that line. */
+	newLineSpeaker: (meetingId: string, seq: number) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("new_line_speaker", { meetingId, seq })),
 	nameMeetingSpeaker: (meetingId: string, speakerId: string, who: Who) => typedError<MeetingSpeakers_Serialize, AppError>(__TAURI_INVOKE("name_meeting_speaker", { meetingId, speakerId, who })),
 	/**  One line said by another of the meeting's voices (None: no one known). */
 	setLineSpeaker: (meetingId: string, seq: number, speakerId: string | null) => typedError<null, AppError>(__TAURI_INVOKE("set_line_speaker", { meetingId, seq, speakerId })),
@@ -1302,7 +1309,7 @@ export type CalendarAccount_Deserialize = {
 	checked_at?: string | null,
 	/**  What went wrong at the last read, in words. */
 	problem?: string | null,
-	/**  Its upcoming meetings with a link, as last read. */
+	/**  Its upcoming meetings (with a link, or in person), as last read. */
 	upcoming: number,
 };
 
@@ -1318,7 +1325,7 @@ export type CalendarAccount_Serialize = {
 	checked_at: string | null,
 	/**  What went wrong at the last read, in words. */
 	problem: string | null,
-	/**  Its upcoming meetings with a link, as last read. */
+	/**  Its upcoming meetings (with a link, or in person), as last read. */
 	upcoming: number,
 };
 
@@ -3032,6 +3039,8 @@ export type Meeting_Deserialize = {
 	reference: boolean,
 	/**  What it is about (plan v6, D-097): its entity's brand styles its minutes. */
 	entity_id?: string | null,
+	/**  Its summary waits for the voices to be named until then (D-109); None = not waiting. */
+	names_wait_until?: string | null,
 };
 
 export type Meeting_Serialize = {
@@ -3059,6 +3068,8 @@ export type Meeting_Serialize = {
 	reference: boolean,
 	/**  What it is about (plan v6, D-097): its entity's brand styles its minutes. */
 	entity_id: string | null,
+	/**  Its summary waits for the voices to be named until then (D-109); None = not waiting. */
+	names_wait_until: string | null,
 };
 
 /**  A native menu item that the UI has to act on. */
@@ -6099,10 +6110,10 @@ export type TranslatedSection = {
 	markdown: string,
 };
 
-/**  A meeting with a link coming up, for the Meetings page. */
+/**  A meeting coming up (with a link, or in person), for the Meetings and Today pages. */
 export type UpcomingMeeting = UpcomingMeeting_Serialize | UpcomingMeeting_Deserialize;
 
-/**  A meeting with a link coming up, for the Meetings page. */
+/**  A meeting coming up (with a link, or in person), for the Meetings and Today pages. */
 export type UpcomingMeeting_Deserialize = {
 	/**  "<event uid>@<start unix seconds>": kept on a meeting recorded from it. */
 	key: string,
@@ -6110,15 +6121,16 @@ export type UpcomingMeeting_Deserialize = {
 	title: string,
 	starts_at: string,
 	ends_at: string,
+	/**  Empty for a meeting in person. */
 	link: string,
-	/**  "meet", "teams" or "zoom". */
+	/**  "meet", "teams", "zoom" or "in_person". */
 	platform: string,
 	repeats: boolean,
 	/**  The meeting recorded from it, if any. */
 	meeting_id?: string | null,
 };
 
-/**  A meeting with a link coming up, for the Meetings page. */
+/**  A meeting coming up (with a link, or in person), for the Meetings and Today pages. */
 export type UpcomingMeeting_Serialize = {
 	/**  "<event uid>@<start unix seconds>": kept on a meeting recorded from it. */
 	key: string,
@@ -6126,8 +6138,9 @@ export type UpcomingMeeting_Serialize = {
 	title: string,
 	starts_at: string,
 	ends_at: string,
+	/**  Empty for a meeting in person. */
 	link: string,
-	/**  "meet", "teams" or "zoom". */
+	/**  "meet", "teams", "zoom" or "in_person". */
 	platform: string,
 	repeats: boolean,
 	/**  The meeting recorded from it, if any. */

@@ -99,7 +99,7 @@ export default function MeetingPage() {
             showTab("summary");
           },
           disabled: !ollamaReady || summarise.isPending,
-          title: ollamaReady ? undefined : "Ollama isn't running with the text model — see Settings → Models",
+          title: ollamaReady ? undefined : "Ollama isn't running with the text model — see Settings → AI",
         };
       case "summarised":
         return { label: "Export minutes", ai: false, busy: false, onClick: () => showTab("minutes"), disabled: false };

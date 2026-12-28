@@ -281,8 +281,8 @@ function ByMeaning({
       ) : state === "no-model" ? (
         <p className="fieldHint">
           Finds meetings by what was meant, in Vietnamese or English, even without the words.{" "}
-          <button type="button" className={styles.clear} onClick={() => void openSettings("models")}>
-            Download bge-m3 in Settings → Models
+          <button type="button" className={styles.clear} onClick={() => void openSettings("advanced")}>
+            Download bge-m3 in Settings → Advanced
           </button>
         </p>
       ) : (

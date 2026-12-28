@@ -1762,6 +1762,7 @@ mod tests {
             tasks_at: None,
             reference: false,
             entity_id: None,
+            names_wait_until: None,
         };
         let line = |speaker, name: Option<&str>| TranscriptSegment { speaker, speaker_name: name.map(str::to_owned), ..TranscriptSegment::default() };
         let lines = || vec![line(None, None), line(Some(Speaker::You), None), line(None, Some("Minh"))];

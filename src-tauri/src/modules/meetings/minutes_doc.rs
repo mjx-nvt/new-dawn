@@ -611,6 +611,7 @@ mod tests {
             tasks_at: None,
             reference: false,
             entity_id: None,
+            names_wait_until: None,
         }
     }
 

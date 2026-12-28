@@ -137,7 +137,7 @@ function OllamaCard({ running, model }: { running: boolean; model: string }) {
         <p className={styles.noticeTitle}>{running ? `${model} isn't installed in Ollama` : "Ollama isn't running"}</p>
         <p className="fieldHint">
           {running
-            ? "Download it in Settings → Models."
+            ? "Download it in Settings → AI."
             : openFailed
               ? "Not found in Applications — start it yourself; this page picks it up within seconds."
               : "Summaries are written on this Mac by Qwen through Ollama. Open it and this page picks it up within seconds."}
