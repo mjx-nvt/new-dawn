@@ -1024,17 +1024,17 @@ mod tests {
             assert!(object(&pool, "person").await.unwrap().field("partnerships").is_some());
 
             // Records through the engine, with the new fields.
-            let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();
+            let initech = query::create(&pool, &company, &json!({ "name": "Initech Land" }), &actor).await.unwrap();
             let partnership = object(&pool, "partnership").await.unwrap();
-            let deal = query::create(&pool, &partnership, &json!({ "name": "VIFC × Keppel", "stage": "SIGNED", "company": keppel["id"] }), &actor).await.unwrap();
+            let deal = query::create(&pool, &partnership, &json!({ "name": "Contoso × Initech", "stage": "SIGNED", "company": initech["id"] }), &actor).await.unwrap();
             assert_eq!(deal["stage"], "SIGNED");
-            assert_eq!(deal["company"]["label"], "Keppel Land");
+            assert_eq!(deal["company"]["label"], "Initech Land");
             let signed = Query { filter: Some(Json(json!({ "field": "stage", "op": "is", "value": ["SIGNED"] }))), ..Default::default() };
             assert_eq!(query::list(&pool, &partnership, &signed).await.unwrap().total, 1);
-            let link = query::create(&pool, &junction, &json!({ "partnership": deal["id"], "person": query::create(&pool, &object(&pool, "person").await.unwrap(), &json!({ "name": { "firstName": "Harry", "lastName": "Do" } }), &actor).await.unwrap()["id"] }), &actor)
+            let link = query::create(&pool, &junction, &json!({ "partnership": deal["id"], "person": query::create(&pool, &object(&pool, "person").await.unwrap(), &json!({ "name": { "firstName": "Henry", "lastName": "Vo" } }), &actor).await.unwrap()["id"] }), &actor)
                 .await
                 .unwrap();
-            assert_eq!(link["partnership"]["label"], "VIFC × Keppel");
+            assert_eq!(link["partnership"]["label"], "Contoso × Initech");
 
             // Edits — and what the guards refuse.
 
@@ -1051,7 +1051,7 @@ mod tests {
             assert!(create_field(&pool, &partnership, FieldInput { label: "Tier".into(), r#type: FieldType::Select, description: String::new(), icon: String::new(), options: FieldOptions { select: vec![SelectOption { value: String::new(), label: "Gold".into(), color: "yellow".into(), position: 0.0 }], ..Default::default() }, default_value: Some(Json(json!("Platinum"))), required: false, unique: false, relation: None }).await.is_err(), "a default outside the options");
             let renamed = update_field(&pool, &partnership, &stage.id, FieldPatch { label: Some("Status".into()), ..Default::default() }).await.unwrap();
             assert_eq!((renamed.label.as_str(), renamed.name.as_str()), ("Status", "stage"));
-            query::create(&pool, &partnership, &json!({ "name": "VIFC × Keppel" }), &actor).await.unwrap();
+            query::create(&pool, &partnership, &json!({ "name": "Contoso × Initech" }), &actor).await.unwrap();
             let name_id = partnership.label_field().unwrap().id.clone();
             assert!(update_field(&pool, &partnership, &name_id, FieldPatch { unique: Some(true), ..Default::default() }).await.is_err(), "duplicates");
             assert!(set_field_active(&pool, &partnership, &name_id, false).await.is_err(), "the label identifier stays on");

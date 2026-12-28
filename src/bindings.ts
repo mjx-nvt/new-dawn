@@ -1755,7 +1755,7 @@ export type DueWork = {
 	id: string,
 	project_id: string,
 	project_name: string,
-	/**  "VIFC-12". */
+	/**  "CTSO-12". */
 	key: string,
 	name: string,
 	/**  YYYY-MM-DD. */
@@ -3462,7 +3462,7 @@ export type Notice_Deserialize = {
 	kind: NoticeKind,
 	item_id: string,
 	project_id: string,
-	/**  "VIFC-12". */
+	/**  "CTSO-12". */
 	item_key: string,
 	item_name: string,
 	/**  Who did it ("" for a reminder). */
@@ -3484,7 +3484,7 @@ export type Notice_Serialize = {
 	kind: NoticeKind,
 	item_id: string,
 	project_id: string,
-	/**  "VIFC-12". */
+	/**  "CTSO-12". */
 	item_key: string,
 	item_name: string,
 	/**  Who did it ("" for a reminder). */
@@ -4169,7 +4169,7 @@ export type PmItem_Deserialize = {
 	id: string,
 	project_id: string,
 	sequence: number,
-	/**  "VIFC-12". */
+	/**  "CTSO-12". */
 	key: string,
 	name: string,
 	/**  The editor's document, as stored. */
@@ -4218,7 +4218,7 @@ export type PmItem_Serialize = {
 	id: string,
 	project_id: string,
 	sequence: number,
-	/**  "VIFC-12". */
+	/**  "CTSO-12". */
 	key: string,
 	name: string,
 	/**  The editor's document, as stored. */
@@ -4553,7 +4553,7 @@ export type PmRecent = {
 	kind: RecentKind,
 	ref_id: string,
 	project_id: string,
-	/**  "VIFC-12 Draft the rules", a page's name, a project's. */
+	/**  "CTSO-12 Draft the rules", a page's name, a project's. */
 	label: string,
 	project_name: string,
 	visited_at: string,

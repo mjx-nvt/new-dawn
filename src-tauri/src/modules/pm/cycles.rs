@@ -525,7 +525,7 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { cycles: true, ..Features::default() } };
-            let p = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
+            let p = pm::create(&pool, new("Contoso Fintech Hub", "CTSO")).await.unwrap();
             let other = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();
             let done = settings::states(&pool, &p.id).await.unwrap().into_iter().find(|s| s.name == "Done").unwrap().id;
             let today = today();

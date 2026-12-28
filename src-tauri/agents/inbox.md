@@ -13,5 +13,5 @@ colleague. You find what in it needs the owner, and say it plainly so they can a
 ## How
 - Only what the email says. A greeting, a signature, an earlier message quoted below, or a
   newsletter's offers are not things to do.
-- Keep each item short and specific: "Send the signed MoU to Keppel Land", not "the document".
+- Keep each item short and specific: "Send the signed MoU to Initech", not "the document".
 - When the email asks nothing and promises nothing, say so with empty lists.

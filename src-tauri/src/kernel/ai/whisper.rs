@@ -1524,10 +1524,10 @@ mod tests {
         assert_eq!(clean_text(alone), None);
         assert_eq!(
             clean_text(
-                "Hãy đăng ký kênh để nhận thêm nhiều video mới nhé. Vì vậy, Vikki One sẽ làm hết."
+                "Hãy đăng ký kênh để nhận thêm nhiều video mới nhé. Vì vậy, Zeta One sẽ làm hết."
             )
             .as_deref(),
-            Some("Vì vậy, Vikki One sẽ làm hết.")
+            Some("Vì vậy, Zeta One sẽ làm hết.")
         );
         // A dot inside a word doesn't end a sentence.
         assert_eq!(clean_text("Subtitles by the Amara.org community"), None);
@@ -1556,18 +1556,18 @@ mod tests {
             segments: Vec::new(),
             attempts: 0,
         };
-        let mut saved = place("People: Ryan", 40);
+        let mut saved = place("People: Owen", 40);
         saved.done = 16;
         saved.write(&path).unwrap();
         let read = Checkpoint::read(&path).unwrap();
         assert_eq!(read.done, 16);
-        assert!(read.continues(&place("People: Ryan", 40)));
+        assert!(read.continues(&place("People: Owen", 40)));
         assert!(
-            !read.continues(&place("People: Ryan, Tom", 40)),
+            !read.continues(&place("People: Owen, Tom", 40)),
             "new names start over"
         );
         assert!(
-            !read.continues(&place("People: Ryan", 41)),
+            !read.continues(&place("People: Owen", 41)),
             "other speech starts over"
         );
         std::fs::remove_file(path).unwrap();

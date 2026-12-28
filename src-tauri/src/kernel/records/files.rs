@@ -129,8 +129,8 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = object(&pool, "company").await.unwrap();
-            let keppel = query::create(&pool, &company, &serde_json::json!({ "name": "Keppel Land" }), &actor).await.unwrap();
-            let id = keppel["id"].as_str().unwrap();
+            let initech = query::create(&pool, &company, &serde_json::json!({ "name": "Initech Land" }), &actor).await.unwrap();
+            let id = initech["id"].as_str().unwrap();
             let source = root.join("Term sheet.txt");
             std::fs::write(&source, b"draft").unwrap();
             let made = add(&pool, &library, &company, id, &source, &actor).await.unwrap();
@@ -138,7 +138,7 @@ mod tests {
             assert!(stored.starts_with(Path::new(&library).join("files")));
             assert_eq!(std::fs::read(&stored).unwrap(), b"draft");
             assert_eq!(made["type"], "txt");
-            assert_eq!(made["company"]["label"], "Keppel Land");
+            assert_eq!(made["company"]["label"], "Initech Land");
             let picture = add_bytes(&pool, &library, &company, id, "shot.png", &[0x89, b'P', b'N', b'G'], &actor).await.unwrap();
             assert_eq!(picture["type"], "png");
             let listed = super::super::linked::attachments(&pool, &company, id).await.unwrap();

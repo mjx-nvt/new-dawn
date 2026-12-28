@@ -848,12 +848,12 @@ mod tests {
                 .await
                 .unwrap();
             let corrected = TranscriptSegment {
-                raw_text: Some("Đồng ý với Wired Score".into()),
+                raw_text: Some("Đồng ý với Clear Path".into()),
                 clarity: Some(Clarity::Uncertain),
-                ..line(1, "Đồng ý với WiredScore")
+                ..line(1, "Đồng ý với ClearPath")
             };
             append_segment(&pool, "m1", &corrected).await.unwrap();
-            set_translation(&pool, "m1", 1, "Agreed with WiredScore")
+            set_translation(&pool, "m1", 1, "Agreed with ClearPath")
                 .await
                 .unwrap();
             // The first call line: the microphone's lines before it were the owner's.
@@ -871,10 +871,10 @@ mod tests {
             assert_eq!(lines.len(), 3);
             assert_eq!((lines[0].seq, lines[0].translation.as_deref()), (0, None));
             assert_eq!(lines[1].start_ms, 3_000);
-            assert_eq!(lines[1].raw_text.as_deref(), Some("Đồng ý với Wired Score"));
+            assert_eq!(lines[1].raw_text.as_deref(), Some("Đồng ý với Clear Path"));
             assert_eq!(
                 lines[1].translation.as_deref(),
-                Some("Agreed with WiredScore")
+                Some("Agreed with ClearPath")
             );
             let labels: Vec<_> = lines
                 .iter()
@@ -900,7 +900,7 @@ mod tests {
                 "a line number is used once"
             );
             // A hand edit settles an unclear line; an uncertain one keeps its marked translation.
-            super::review::update_segment(&pool, "m1", 1, "Đồng ý với WiredScore nhé")
+            super::review::update_segment(&pool, "m1", 1, "Đồng ý với ClearPath nhé")
                 .await
                 .unwrap();
             super::review::update_segment(&pool, "m1", 2, "Sounds good to me")

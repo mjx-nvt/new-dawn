@@ -676,7 +676,7 @@ fn parse(content: &str, email: &Email) -> Option<Found> {
     found
         .tasks
         .retain(|t| !t.item.trim().is_empty() && real(&t.evidence));
-    // "Keppel Land (implied via Chi)": the name, without the model's remark.
+    // "Initech Land (implied via Yen)": the name, without the model's remark.
     for c in &mut found.commitments {
         c.who = c.who.split('(').next().unwrap_or("").trim().to_owned();
     }
@@ -700,12 +700,12 @@ mod tests {
             let pool = hub.pool().unwrap();
             sqlx::query(
                 "INSERT INTO email_item (id, message_id, subject, sender, received_text, source) \
-                 VALUES ('e1', 'm1', 'Defect list', 'Chi', 'Thu, 29 Oct 2026 09:12:00 +0700', 'eml')",
+                 VALUES ('e1', 'm1', 'Defect list', 'Yen', 'Thu, 29 Oct 2026 09:12:00 +0700', 'eml')",
             )
             .execute(&pool)
             .await
             .unwrap();
-            for (id, item) in [("p1", "Send the signed defect list"), ("p2", "Call SQC")] {
+            for (id, item) in [("p1", "Send the signed defect list"), ("p2", "Call QTX")] {
                 sqlx::query("INSERT INTO email_task (id, email_item_id, item, due_text) VALUES (?, 'e1', ?, 'Friday')")
                     .bind(id)
                     .bind(item)
@@ -763,7 +763,7 @@ mod tests {
     fn only_entries_quoting_the_email_are_kept() {
         let email = Email {
             subject: "Defect list".into(),
-            body: "Dear Tien, please send the signed defect list by Friday. SQC will deliver the core test report next Monday.".into(),
+            body: "Dear Khoa, please send the signed defect list by Friday. QTX will deliver the core test report next Monday.".into(),
             ..Default::default()
         };
         let answer = r#"Note first. {"note": "…",
@@ -772,13 +772,13 @@ mod tests {
                 {"item": "Call the mayor", "due": "", "evidence": "Please call the mayor today."}
             ],
             "commitments": [
-                {"who": "SQC", "what": "Deliver the core test report", "due": "next Monday", "evidence": "SQC will deliver the core test report next Monday."},
-                {"who": "", "what": "Something", "due": "", "evidence": "SQC will deliver the core test report next Monday."}
+                {"who": "QTX", "what": "Deliver the core test report", "due": "next Monday", "evidence": "QTX will deliver the core test report next Monday."},
+                {"who": "", "what": "Something", "due": "", "evidence": "QTX will deliver the core test report next Monday."}
             ],
             "project_updates": [],
             "requests": [
-                {"project": "VIFC", "title": "Send the defect list", "evidence": "please send the signed defect list by Friday"},
-                {"project": "VIFC", "title": "Call the mayor", "evidence": "Please call the mayor today."}
+                {"project": "Contoso", "title": "Send the defect list", "evidence": "please send the signed defect list by Friday"},
+                {"project": "Contoso", "title": "Call the mayor", "evidence": "Please call the mayor today."}
             ]}"#;
         let found = parse(answer, &email).expect("a readable answer");
         assert_eq!(found.requests.len(), 1, "a request the email doesn't make is dropped");

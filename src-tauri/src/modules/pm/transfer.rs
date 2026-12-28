@@ -608,7 +608,7 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
-            let a = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
+            let a = pm::create(&pool, new("Contoso Fintech Hub", "CTSO")).await.unwrap();
             let b = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();
             // In A: a custom state, a label, a parent with a sub-item, a comment, a link.
             settings::create_state(&pool, &a.id, settings::StateInput { name: "In Review".into(), description: String::new(), color: "blue".into(), group: settings::StateGroup::Started }).await.unwrap();
@@ -619,17 +619,17 @@ mod tests {
             // A name that a spreadsheet would run as a formula: text out, itself back in.
             items::create(&pool, ItemInput { project_id: a.id.clone(), name: "=1+1".into(), ..ItemInput::default() }, "me").await.unwrap();
             super::super::comments::add(&pool, &child.id, &rich_doc("Ask Minh, by Friday").to_string(), None, "me").await.unwrap();
-            super::super::relations::add_link(&pool, &parent.id, "vifc.gov.vn/sandbox", "", "me").await.unwrap();
+            super::super::relations::add_link(&pool, &parent.id, "contoso.vn/sandbox", "", "me").await.unwrap();
 
             // Out as CSV, then into B.
             let dir = root.join("out");
             std::fs::create_dir_all(&dir).unwrap();
-            let file = dir.join("vifc.csv");
+            let file = dir.join("contoso.csv");
             let list = items::query(&pool, Some(&a.id), &[], super::super::cycles::today(), WeekStart::Monday).await.unwrap();
-            let report = export(&pool, &list, ExportFormat::Csv, &file, "VIFC").await.unwrap();
+            let report = export(&pool, &list, ExportFormat::Csv, &file, "CTSO").await.unwrap();
             assert_eq!(report.row_count, 3);
             assert!(std::fs::read_to_string(&file).unwrap().contains("'=1+1"), "guarded in the file");
-            assert!(export(&pool, &list, ExportFormat::Csv, &dir.join("x.txt"), "VIFC").await.is_err(), "the format's extension");
+            assert!(export(&pool, &list, ExportFormat::Csv, &dir.join("x.txt"), "CTSO").await.is_err(), "the format's extension");
             let p = preview(&pool, &b.id, &file).await.unwrap();
             assert_eq!((p.rows, p.columns.len()), (3, COLUMNS.len()));
             assert!(p.problems.iter().any(|x| x.message.contains("“In Review” is made")), "{:?}", p.problems);
@@ -646,11 +646,11 @@ mod tests {
             assert_eq!(super::super::relations::links(&pool, &rules.id).await.unwrap().len(), 1);
 
             // XLSX reads back as the same table; JSON is an array of objects.
-            let x = dir.join("vifc.xlsx");
-            export(&pool, &list, ExportFormat::Xlsx, &x, "VIFC").await.unwrap();
+            let x = dir.join("contoso.xlsx");
+            export(&pool, &list, ExportFormat::Xlsx, &x, "CTSO").await.unwrap();
             assert_eq!(read_table(&x).unwrap().rows.len(), 3);
-            let j = dir.join("vifc.json");
-            export(&pool, &list, ExportFormat::Json, &j, "VIFC").await.unwrap();
+            let j = dir.join("contoso.json");
+            export(&pool, &list, ExportFormat::Json, &j, "CTSO").await.unwrap();
             let parsed: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(&j).unwrap()).unwrap();
             assert_eq!(parsed[0]["State Name"], "In Review");
             hub.close_all().await;

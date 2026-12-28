@@ -1,5 +1,5 @@
-//! The corrections agent (D-037): the owner writes what is wrong ("Duke is Đức – APD, Marina
-//! Center", "Wired Score → WiredScore", "go-live was 10 Oct"); one Qwen call turns it into exact
+//! The corrections agent (D-037): the owner writes what is wrong ("Dean is Đạt – KTC, Fabrikam
+//! Center", "Clear Path → ClearPath", "go-live was 10 Oct"); one Qwen call turns it into exact
 //! replacements, people and, for facts, rewritten sections. The app applies them to the summary,
 //! the email and the transcript, and teaches the people memory and the vocabulary — no re-run.
 
@@ -148,7 +148,7 @@ type Named<'a> = (&'a PersonFact, Vec<String>);
 
 /// The guardrails (D-045): the exact changes (wrong → right) to make, and each person's other
 /// spellings to remember. The model sometimes turns a correction into changes nobody asked for
-/// ("Giang is the structural consultant" became "Hoang Phong → Giang"; a sentence became
+/// ("Phuong is the structural consultant" became "Dang Phong → Phuong"; a sentence became
 /// another sentence), so a change stays only when
 /// - its wrong text is in this meeting: in `written` (summary, email, transcript), or for a
 ///   person's other spelling in `said` (the transcript, where names are misheard);
@@ -156,8 +156,8 @@ type Named<'a> = (&'a PersonFact, Vec<String>);
 ///   correction `text` (bigger changes come as rewritten sections);
 /// - it doesn't make someone `known` (attendees, the people memory, the owner) someone else,
 ///   unless the correction names them;
-/// - a change of accents or case only goes to the spelling the correction wrote ("Hưng", never
-///   back to "Hung"), and a spelling has one right form (a replacement wins over a person's).
+/// - a change of accents or case only goes to the spelling the correction wrote ("Hải", never
+///   back to "Hai"), and a spelling has one right form (a replacement wins over a person's).
 ///
 /// People the correction doesn't name are left out: the memory learns only who it's about.
 fn changes<'a>(
@@ -487,20 +487,20 @@ mod tests {
 
     #[test]
     fn the_request_fences_the_text_and_the_answer_is_read_leniently() {
-        let request = request("Guide.", "Duke is <Đức>", "## Overview\nDuke agreed.\n");
+        let request = request("Guide.", "Dean is <Đạt>", "## Overview\nDean agreed.\n");
         let user = &request.messages[1].content;
-        assert!(user.contains("Duke is ‹Đức›") && user.contains("## Overview"));
+        assert!(user.contains("Dean is ‹Đạt›") && user.contains("## Overview"));
         assert!(
             request.messages[0]
                 .content
                 .starts_with("Guide.\n\nRules the app relies on")
         );
         let answer = parse(
-            "Here you go: {\"replacements\": [{\"from\": \"Duke\", \"to\": \"Đức\"}], \"people\": null} Done.",
+            "Here you go: {\"replacements\": [{\"from\": \"Dean\", \"to\": \"Đạt\"}], \"people\": null} Done.",
         )
         .unwrap();
         assert_eq!(answer.replacements.len(), 1);
-        assert_eq!(answer.replacements[0].to, "Đức");
+        assert_eq!(answer.replacements[0].to, "Đạt");
         assert!(answer.people.is_empty() && answer.sections.is_empty());
         assert!(parse("no json").is_err());
     }
@@ -518,61 +518,61 @@ mod tests {
             ..Default::default()
         };
         let known: Vec<String> = [
-            "Tien Nguyen",
-            "Mr. Ba Hoc",
-            "Mr. Thien",
+            "Khoa Pham",
+            "Mr. Ba Lam",
+            "Mr. Thai",
             "Mr. Tom",
-            "Mr. Hung",
-            "Mr. Hoang Phong",
+            "Mr. Hai",
+            "Mr. Dang Phong",
         ]
         .map(String::from)
         .to_vec();
-        let said = "June from VIFCore. Mr. Thien and Mr. Ba Hoc joined, then Mr. Duck. Anh Hưng and anh Hoang Phong.";
+        let said = "Jade from ClearCore. Mr. Thai and Mr. Ba Lam joined, then Mr. Dart. Anh Hải and anh Dang Phong.";
         let written = format!(
-            "{said}\nThe certification is with VIFCore, APEC region. Mr. Tom, Chief Engineer of Saigon Marina IFC, joined the call today. Mr. Hung asked; Mr. Hoang Phong disagreed."
+            "{said}\nThe certification is with ClearCore, APEC region. Mr. Tom, Chief Engineer of Fabrikam Tower, joined the call today. Mr. Hai asked; Mr. Dang Phong disagreed."
         );
         let answer = Answer {
             replacements: vec![
-                rule("VIFCore", "WiredScore"),
+                rule("ClearCore", "ClearPath"),
                 rule("APEC", "APAC"),
-                rule("Mr. Ba Hoc", "Duc"),
+                rule("Mr. Ba Lam", "Dat"),
                 rule(
-                    "Mr. Tom, Chief Engineer of Saigon Marina IFC, joined",
-                    "Stu leads operations",
+                    "Mr. Tom, Chief Engineer of Fabrikam Tower, joined",
+                    "Ben leads operations",
                 ),
-                rule("Mr. Hoang Phong", "Anh Long"),
-                rule("Mr. Hung", "Anh Hưng"),
-                rule("SmartScore", "Smart Score"),
-                rule("Anh Hưng", "Anh Hung"),
+                rule("Mr. Dang Phong", "Anh Long"),
+                rule("Mr. Hai", "Anh Hải"),
+                rule("BrightScore", "Bright Score"),
+                rule("Anh Hải", "Anh Hai"),
             ],
             people: vec![
-                person("Duc", &["Mr. Duck", "Mr. Thien", "Mr. Ba Hoc"]),
-                person("June", &["WiredScore", "VIFCore"]),
+                person("Dat", &["Mr. Dart", "Mr. Thai", "Mr. Ba Lam"]),
+                person("Jade", &["ClearPath", "ClearCore"]),
             ],
             sections: Vec::new(),
         };
-        let text = "VIFCore is WiredScore. \"Mr. Duck\" is Duc, APD. Anh Hưng is the contractor's QA/QC; anh Long sent the letter. SmartScore is their rating.";
+        let text = "ClearCore is ClearPath. \"Mr. Dart\" is Dat, KTC. Anh Hải is the contractor's QA/QC; anh Long sent the letter. BrightScore is their rating.";
         let (pairs, named) = changes(&answer, text, &written, said, &known);
         let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
         assert_eq!(
             pairs,
             vec![
-                pair("VIFCore", "WiredScore"),
+                pair("ClearCore", "ClearPath"),
                 pair("APEC", "APAC"),         // a short fact
-                pair("Mr. Hung", "Anh Hưng"), // the same person
-                pair("Mr. Duck", "Duc"),      // the correction names him
+                pair("Mr. Hai", "Anh Hải"), // the same person
+                pair("Mr. Dart", "Dat"),      // the correction names him
             ]
         );
-        // The memory learns only about Duc, the correction doesn't name June, and only how the
+        // The memory learns only about Dat, the correction doesn't name Jade, and only how the
         // transcript heard him.
         let named: Vec<(&str, &[String])> = named
             .iter()
             .map(|(p, heard)| (p.name.as_str(), heard.as_slice()))
             .collect();
-        assert_eq!(named, vec![("Duc", &["Mr. Duck".to_owned()][..])]);
+        assert_eq!(named, vec![("Dat", &["Mr. Dart".to_owned()][..])]);
         // Someone called by their given name is named; a family name alone isn't enough.
         let answer = Answer {
-            replacements: vec![rule("Mr. Hoang Phong", "Mr. Hoàng Phúc")],
+            replacements: vec![rule("Mr. Dang Phong", "Mr. Đặng Phúc")],
             ..Default::default()
         };
         assert_eq!(
@@ -582,7 +582,7 @@ mod tests {
             1
         );
         assert!(
-            changes(&answer, "Hoang is Phúc", &written, said, &known)
+            changes(&answer, "Dang is Phúc", &written, said, &known)
                 .0
                 .is_empty()
         );

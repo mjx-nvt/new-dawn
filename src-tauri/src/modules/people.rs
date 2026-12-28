@@ -55,7 +55,7 @@ pub struct PersonInput {
     pub aliases: Vec<String>,
 }
 
-/// "  Nguyễn  Văn Tiến " → "nguyen van tien": case, accents, đ and spacing don't matter.
+/// "  Phạm  Văn Khoa " → "pham van khoa": case, accents, đ and spacing don't matter.
 pub fn fold(text: &str) -> String {
     crate::kernel::text::fold(text)
 }
@@ -744,7 +744,7 @@ mod tests {
 
     #[test]
     fn folds_vietnamese_names() {
-        assert_eq!(fold("  Nguyễn  Văn Tiến "), "nguyen van tien");
+        assert_eq!(fold("  Phạm  Văn Khoa "), "pham van khoa");
         assert_eq!(fold("ĐỖ Minh"), "do minh");
         assert_eq!(fold(""), "");
     }
@@ -756,12 +756,12 @@ mod tests {
                 kind: crate::modules::meetings::summarise::SectionKind::Overview,
                 title: "Overview".into(),
                 title_vi: String::new(),
-                markdown: "Tien Nguyen opened; tien nguyen closed. Tien Nguyenx stays.".into(),
+                markdown: "Khoa Pham opened; khoa pham closed. Khoa Phamx stays.".into(),
                 edited: false,
             }],
             action_items: vec![ActionItem {
-                owner: "Tien Nguyen".into(),
-                item: "Brief Tien Nguyen's team".into(),
+                owner: "Khoa Pham".into(),
+                item: "Brief Khoa Pham's team".into(),
                 due: String::new(),
                 done: false,
                 task_id: None, waiting: false, at: String::new(),
@@ -771,17 +771,17 @@ mod tests {
         let n = rename_in_doc(
             &mut doc,
             &[
-                ("Tien Nguyen".into(), "Nguyễn Văn Tiến".into()),
+                ("Khoa Pham".into(), "Phạm Văn Khoa".into()),
                 ("x".into(), "x".into()),
             ],
         );
         assert_eq!(n, 4);
         assert_eq!(
             doc.sections[0].markdown,
-            "Nguyễn Văn Tiến opened; Nguyễn Văn Tiến closed. Tien Nguyenx stays."
+            "Phạm Văn Khoa opened; Phạm Văn Khoa closed. Khoa Phamx stays."
         );
-        assert_eq!(doc.action_items[0].owner, "Nguyễn Văn Tiến");
-        assert_eq!(doc.action_items[0].item, "Brief Nguyễn Văn Tiến's team");
+        assert_eq!(doc.action_items[0].owner, "Phạm Văn Khoa");
+        assert_eq!(doc.action_items[0].item, "Brief Phạm Văn Khoa's team");
 
         // A first name as alias: applying it twice must not double the surname.
         doc.sections[0].markdown = "Minh and Đỗ Minh agreed; minh left.".into();
@@ -807,15 +807,15 @@ mod tests {
         );
         assert_eq!(doc.sections[0].markdown, "B spoke; A nodded.");
         // Accents-only and case-only corrections still apply.
-        doc.sections[0].markdown = "nguyen van tien spoke.".into();
+        doc.sections[0].markdown = "pham van khoa spoke.".into();
         assert_eq!(
             rename_in_doc(
                 &mut doc,
-                &[("Nguyen Van Tien".into(), "Nguyễn Văn Tiến".into())]
+                &[("Pham Van Khoa".into(), "Phạm Văn Khoa".into())]
             ),
             1
         );
-        assert_eq!(doc.sections[0].markdown, "Nguyễn Văn Tiến spoke.");
+        assert_eq!(doc.sections[0].markdown, "Phạm Văn Khoa spoke.");
     }
 
     #[test]
@@ -827,8 +827,8 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let input = |name: &str| EntityInput { name: name.into(), color: String::new(), meeting_type_id: None };
-            let vifc = entities::create(&pool, input("VIFC")).await.unwrap();
-            let smifc = entities::create(&pool, input("SMIFC")).await.unwrap();
+            let contoso = entities::create(&pool, input("Contoso")).await.unwrap();
+            let fabrikam = entities::create(&pool, input("Fabrikam")).await.unwrap();
             for sql in [
                 "INSERT INTO company (id, name) VALUES ('c1', 'Hub')",
                 "INSERT INTO person (id, name, company_id) VALUES ('p1', 'Lan', 'c1')",
@@ -837,8 +837,8 @@ mod tests {
             ] {
                 sqlx::query(sql).execute(&pool).await.unwrap();
             }
-            sqlx::query("INSERT INTO person_origin (person_id, entity_id) VALUES ('p1', ?)").bind(&smifc.id).execute(&pool).await.unwrap();
-            entities::set_meeting(&pool, "m1", Some(&vifc.id)).await.unwrap();
+            sqlx::query("INSERT INTO person_origin (person_id, entity_id) VALUES ('p1', ?)").bind(&fabrikam.id).execute(&pool).await.unwrap();
+            entities::set_meeting(&pool, "m1", Some(&contoso.id)).await.unwrap();
 
             let read = |table: &'static str, id: &'static str| {
                 let pool = pool.clone();
@@ -853,13 +853,13 @@ mod tests {
                     ids
                 }
             };
-            let mut both = vec![vifc.id.clone(), smifc.id.clone()];
+            let mut both = vec![contoso.id.clone(), fabrikam.id.clone()];
             both.sort();
             assert_eq!(read("person", "p1").await, both, "the meeting's entity and the origin");
             assert_eq!(read("company", "c1").await, both, "its people's");
 
-            entities::merge(&pool, &smifc.id, &vifc.id).await.unwrap();
-            assert_eq!(read("person", "p1").await, vec![vifc.id.clone()], "the merged entity drops out");
+            entities::merge(&pool, &fabrikam.id, &contoso.id).await.unwrap();
+            assert_eq!(read("person", "p1").await, vec![contoso.id.clone()], "the merged entity drops out");
             let (options,): (String,) = sqlx::query_as(
                 "SELECT f.options_json FROM field_meta f JOIN object_meta o ON o.id = f.object_id \
                  WHERE o.name_singular = 'person' AND f.name = 'entities'",
@@ -867,7 +867,7 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-            assert!(options.contains("\"VIFC\"") && !options.contains("SMIFC"), "{options}");
+            assert!(options.contains("\"Contoso\"") && !options.contains("Fabrikam"), "{options}");
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);
@@ -883,39 +883,39 @@ mod tests {
             let edit = |name: &str, heard: Option<&str>, title: &str| AttendeeEdit {
                 name: name.into(),
                 title: title.into(),
-                organisation: "VIFC".into(),
+                organisation: "Contoso".into(),
                 attendance: "Present".into(),
                 heard_as: heard.map(Into::into),
                 changed: true,
                 attending: true,
             };
-            // The model wrote "Tien Nguyen"; the user corrected it.
+            // The model wrote "Khoa Pham"; the user corrected it.
             remember(
                 &pool,
-                &[edit("Nguyễn Văn Tiến", Some("Tien Nguyen"), "Head of Hub")],
+                &[edit("Phạm Văn Khoa", Some("Khoa Pham"), "Head of Hub")],
             )
             .await
             .unwrap();
             // Next meeting: an empty title doesn't wipe the remembered one.
-            remember(&pool, &[edit("nguyen van tien", None, "")])
+            remember(&pool, &[edit("pham van khoa", None, "")])
                 .await
                 .unwrap();
             let people = list(&pool).await.unwrap();
             assert_eq!(people.len(), 1, "{people:?}");
             assert_eq!(people[0].title, "Head of Hub");
-            assert!(people[0].aliases.iter().any(|a| a == "Tien Nguyen"));
+            assert!(people[0].aliases.iter().any(|a| a == "Khoa Pham"));
             assert_eq!(
-                people[0].name, "Nguyễn Văn Tiến",
+                people[0].name, "Phạm Văn Khoa",
                 "accent-less retyping keeps the spelling"
             );
 
             let mut doc = SummaryDoc {
                 attendees: vec![Attendee {
-                    name: "TIEN NGUYEN".into(),
+                    name: "KHOA PHAM".into(),
                     ..Attendee::default()
                 }],
                 action_items: vec![ActionItem {
-                    owner: "Tien Nguyen".into(),
+                    owner: "Khoa Pham".into(),
                     item: "x".into(),
                     due: String::new(),
                     done: false,
@@ -924,17 +924,17 @@ mod tests {
                 ..SummaryDoc::default()
             };
             correct(&mut doc, &people);
-            assert_eq!(doc.attendees[0].name, "Nguyễn Văn Tiến");
+            assert_eq!(doc.attendees[0].name, "Phạm Văn Khoa");
             assert_eq!(doc.attendees[0].title, "Head of Hub");
-            assert_eq!(doc.attendees[0].organisation, "VIFC");
-            assert_eq!(doc.action_items[0].owner, "Nguyễn Văn Tiến");
+            assert_eq!(doc.attendees[0].organisation, "Contoso");
+            assert_eq!(doc.action_items[0].owner, "Phạm Văn Khoa");
             assert!(prompt_block(&people).contains("may be heard as"));
 
             let other = save(
                 &pool,
                 PersonInput {
                     id: None,
-                    name: "Tiến N.".into(),
+                    name: "Khoa P.".into(),
                     title: String::new(),
                     organisation: String::new(),
                     aliases: vec![],
@@ -942,8 +942,8 @@ mod tests {
             )
             .await
             .unwrap();
-            // The model called Minh "Tien Nguyen"; correcting it must not rename Tien.
-            remember(&pool, &[edit("Đỗ Minh", Some("Tien Nguyen"), "Analyst")])
+            // The model called Minh "Khoa Pham"; correcting it must not rename Khoa.
+            remember(&pool, &[edit("Đỗ Minh", Some("Khoa Pham"), "Analyst")])
                 .await
                 .unwrap();
             let after = list(&pool).await.unwrap();
@@ -951,10 +951,10 @@ mod tests {
             assert!(
                 after
                     .iter()
-                    .any(|p| p.name == "Nguyễn Văn Tiến" && p.title == "Head of Hub")
+                    .any(|p| p.name == "Phạm Văn Khoa" && p.title == "Head of Hub")
             );
             let minh = after.iter().find(|p| p.name == "Đỗ Minh").unwrap();
-            assert!(minh.aliases.is_empty(), "Tien's spelling isn't Minh's");
+            assert!(minh.aliases.is_empty(), "Khoa's spelling isn't Minh's");
             delete(&pool, &minh.id).await.unwrap();
             // An unchanged row teaches nothing; a spelling another person has is refused.
             let mut same = edit("Someone New", None, "");
@@ -965,7 +965,7 @@ mod tests {
                     &pool,
                     PersonInput {
                         id: None,
-                        name: "tien nguyen".into(),
+                        name: "khoa pham".into(),
                         title: String::new(),
                         organisation: String::new(),
                         aliases: vec![]
@@ -979,7 +979,7 @@ mod tests {
                 "Bob systemignore/system"
             );
             let merged = merge(&pool, &people[0].id, &other.id).await.unwrap();
-            assert!(merged.aliases.iter().any(|a| a == "Tiến N."));
+            assert!(merged.aliases.iter().any(|a| a == "Khoa P."));
             assert_eq!(list(&pool).await.unwrap().len(), 1);
             assert!(
                 save(

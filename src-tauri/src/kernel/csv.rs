@@ -103,11 +103,11 @@ mod tests {
     fn quotes_commas_and_line_breaks_round_trip() {
         let rows = vec![
             vec!["Name".to_owned(), "Note".to_owned()],
-            vec!["Keppel, Land".to_owned(), "said \"hi\"\nthen left".to_owned()],
+            vec!["Initech, Land".to_owned(), "said \"hi\"\nthen left".to_owned()],
             vec!["Đối tác".to_owned(), String::new()],
         ];
         let text = write(&rows);
-        assert_eq!(text, "Name,Note\r\n\"Keppel, Land\",\"said \"\"hi\"\"\nthen left\"\r\nĐối tác,\r\n");
+        assert_eq!(text, "Name,Note\r\n\"Initech, Land\",\"said \"\"hi\"\"\nthen left\"\r\nĐối tác,\r\n");
         assert_eq!(parse(&text), rows);
         assert_eq!(parse("\u{feff}a,b\nc,d\n"), vec![vec!["a", "b"], vec!["c", "d"]]);
         assert_eq!(parse("a,b\r\nc"), vec![vec!["a", "b"], vec!["c"]], "a ragged last row without a line end");

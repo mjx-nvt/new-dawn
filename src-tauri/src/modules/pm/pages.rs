@@ -644,7 +644,7 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let folder = hub.folder();
-            let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { pages: true, ..Features::default() } })
+            let p = pm::create(&pool, NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { pages: true, ..Features::default() } })
                 .await
                 .unwrap();
             let doc = |text: &str| serde_json::json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": text }] }] }).to_string();
@@ -705,7 +705,7 @@ mod tests {
     fn markdown_reads_every_block() {
         let doc = serde_json::json!({ "type": "doc", "content": [
             { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "Rules" }] },
-            { "type": "paragraph", "content": [{ "type": "text", "text": "Ask " }, { "type": "mention", "attrs": { "id": "x", "label": "VIFC-1 Draft the rules" } }, { "type": "text", "text": " now", "marks": [{ "type": "bold" }] }] },
+            { "type": "paragraph", "content": [{ "type": "text", "text": "Ask " }, { "type": "mention", "attrs": { "id": "x", "label": "CTSO-1 Draft the rules" } }, { "type": "text", "text": " now", "marks": [{ "type": "bold" }] }] },
             { "type": "callout", "attrs": { "emoji": "⚠️", "color": "yellow" }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Mind the dates" }] }] },
             { "type": "codeBlock", "attrs": { "language": "mermaid" }, "content": [{ "type": "text", "text": "graph TD\nA-->B" }] },
             { "type": "taskList", "content": [{ "type": "taskItem", "attrs": { "checked": true }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Done" }] }] }] },
@@ -717,7 +717,7 @@ mod tests {
             { "type": "pageLink", "attrs": { "id": "p2", "title": "Annex" } }
         ] });
         let md = markdown("Sandbox", Some(&doc));
-        let want = "# Sandbox\n\n## Rules\n\nAsk @VIFC-1 Draft the rules **now**\n\n> ⚠️ Mind the dates\n\n```mermaid\ngraph TD\nA-->B\n```\n\n- [x] Done\n\n| Who | When |\n| --- | --- |\n| Minh | a\\|b |\n\n---\n\n📄 Annex\n";
+        let want = "# Sandbox\n\n## Rules\n\nAsk @CTSO-1 Draft the rules **now**\n\n> ⚠️ Mind the dates\n\n```mermaid\ngraph TD\nA-->B\n```\n\n- [x] Done\n\n| Who | When |\n| --- | --- |\n| Minh | a\\|b |\n\n---\n\n📄 Annex\n";
         assert_eq!(md, want);
     }
 }

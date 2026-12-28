@@ -107,8 +107,8 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = super::super::object(&pool, "company").await.unwrap();
-            let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();
-            let id = keppel["id"].as_str().unwrap();
+            let initech = query::create(&pool, &company, &json!({ "name": "Initech Land" }), &actor).await.unwrap();
+            let id = initech["id"].as_str().unwrap();
             assert!(list(&pool, &company, id, "task").await.unwrap().is_empty());
             let task = add(&pool, &company, id, "task", "  Send the proposal ", &actor).await.unwrap();
             assert_eq!(task["title"], "Send the proposal");

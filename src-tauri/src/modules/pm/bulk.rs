@@ -19,7 +19,7 @@ pub enum PmBulkAction {
     Delete,
 }
 
-/// An item's refusal, named: "VIFC-3: The start date comes before the due date".
+/// An item's refusal, named: "CTSO-3: The start date comes before the due date".
 fn named(key: &str, err: anyhow::Error) -> anyhow::Error {
     match err.downcast::<AppError>() {
         Ok(e) => anyhow!(AppError::new(&e.code, format!("{key}: {}", e.message))),

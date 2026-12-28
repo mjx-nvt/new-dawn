@@ -169,7 +169,7 @@ macro_rules! select {
     };
 }
 
-/// "WiredScore certification" → "WC"; "Marina" → "MARIN": the initials of two words or more,
+/// "ClearPath certification" → "CC"; "Fabrikam" → "FABRI": the initials of two words or more,
 /// else the first five letters or digits; upper case, at most ten.
 pub fn identifier_from(name: &str) -> String {
     let words: Vec<String> = crate::kernel::text::fold(name)
@@ -189,7 +189,7 @@ pub fn identifier_from(name: &str) -> String {
 fn clean_identifier(text: &str) -> Result<String> {
     let id = text.trim().to_uppercase();
     if id.is_empty() || id.chars().count() > IDENTIFIER_MAX || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(invalid(format!("An identifier is 1 to {IDENTIFIER_MAX} letters or digits, like VIFC")));
+        return Err(invalid(format!("An identifier is 1 to {IDENTIFIER_MAX} letters or digits, like OPS")));
     }
     Ok(id)
 }
@@ -555,12 +555,12 @@ mod tests {
 
     #[test]
     fn identifiers_come_from_names() {
-        assert_eq!(identifier_from("WiredScore certification"), "WC");
-        assert_eq!(identifier_from("Marina"), "MARIN");
+        assert_eq!(identifier_from("ClearPath certification"), "CC");
+        assert_eq!(identifier_from("Fabrikam"), "FABRI");
         assert_eq!(identifier_from("Tòa nhà Đông Á — giai đoạn 2"), "TNDAGD2");
         assert_eq!(identifier_from("   "), "P");
         assert_eq!(identifier_from("Đà Nẵng"), "DN");
-        assert!(clean_identifier("vifc").is_ok_and(|i| i == "VIFC"));
+        assert!(clean_identifier("ctso").is_ok_and(|i| i == "CTSO"));
         assert!(clean_identifier("TOO-LONG").is_err() && clean_identifier("ELEVENCHARS").is_err() && clean_identifier("").is_err());
     }
 
@@ -572,9 +572,9 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             // A dossier made before 0.11.0 gets its Plane side when the module reads.
-            sqlx::query("INSERT INTO project (id, name) VALUES ('old', 'WiredScore certification')").execute(&pool).await.unwrap();
+            sqlx::query("INSERT INTO project (id, name) VALUES ('old', 'ClearPath certification')").execute(&pool).await.unwrap();
             let all = list(&pool).await.unwrap();
-            assert_eq!((all.len(), all[0].identifier.as_str()), (1, "WC"));
+            assert_eq!((all.len(), all[0].identifier.as_str()), (1, "CC"));
             assert_eq!(settings::states(&pool, &all[0].id).await.unwrap().len(), 5);
             let new = |name: &str, id: &str| NewPmProject {
                 name: name.into(),
@@ -586,7 +586,7 @@ mod tests {
                 lead: Some("me".into()),
                 features: Features { cycles: true, intake: true, ..Features::default() },
             };
-            let made = create(&pool, new("VIFC Fintech Hub", "vifc")).await.unwrap();
+            let made = create(&pool, new("Contoso Fintech Hub", "ctso")).await.unwrap();
             // A subscriber now in Deleted records doesn't block the others' edits.
             sqlx::query("INSERT INTO person (id, name, name_first) VALUES ('p1', 'Lan Pham', 'Lan')").execute(&pool).await.unwrap();
             update(&pool, &made.id, PmProjectPatch { subscribers: Some(vec!["p1".into()]), ..PmProjectPatch::default() }, "me").await.unwrap();
@@ -595,22 +595,22 @@ mod tests {
             assert_eq!(both.subscribers, ["p1", "me"]);
             assert!(update(&pool, &made.id, PmProjectPatch { lead: Some("p1".into()), ..PmProjectPatch::default() }, "me").await.is_err(), "a new lead must be live");
             assert_eq!(update(&pool, &made.id, PmProjectPatch { lead: Some(String::new()), ..PmProjectPatch::default() }, "me").await.unwrap().lead, None, "empty clears");
-            assert_eq!((made.identifier.as_str(), made.features.cycles, made.features.intake, made.features.modules, made.lead.as_deref()), ("VIFC", true, true, false, Some("me")));
-            let twice = create(&pool, new("Another hub", "VIFC")).await.unwrap_err().to_string();
-            assert!(twice.contains("Another project uses VIFC"), "{twice}");
+            assert_eq!((made.identifier.as_str(), made.features.cycles, made.features.intake, made.features.modules, made.lead.as_deref()), ("CTSO", true, true, false, Some("me")));
+            let twice = create(&pool, new("Another hub", "CTSO")).await.unwrap_err().to_string();
+            assert!(twice.contains("Another project uses CTSO"), "{twice}");
             assert_eq!(list(&pool).await.unwrap().len(), 2, "nothing left of the refused one");
             assert!(create(&pool, new("Third project", "TP")).await.is_ok());
             assert!(create(&pool, NewPmProject { lead: Some("nobody".into()), ..new("No such lead", "NSL") }).await.is_err());
             // Settings: a renamed identifier stays unique; features, automations, favorite.
-            let refused = update(&pool, &made.id, PmProjectPatch { name: Some("Renamed".into()), identifier: Some("wc".into()), ..PmProjectPatch::default() }, "me").await.unwrap_err().to_string();
-            assert!(refused.contains("Another project uses WC"), "{refused}");
-            assert_eq!(get(&pool, &made.id).await.unwrap().name, "VIFC Fintech Hub", "nothing written when one field is refused");
+            let refused = update(&pool, &made.id, PmProjectPatch { name: Some("Renamed".into()), identifier: Some("cc".into()), ..PmProjectPatch::default() }, "me").await.unwrap_err().to_string();
+            assert!(refused.contains("Another project uses CC"), "{refused}");
+            assert_eq!(get(&pool, &made.id).await.unwrap().name, "Contoso Fintech Hub", "nothing written when one field is refused");
             let cancelled = settings::states(&pool, &made.id).await.unwrap().into_iter().find(|s| s.group == settings::StateGroup::Cancelled).unwrap();
             let changed = update(
                 &pool,
                 &made.id,
                 PmProjectPatch {
-                    name: Some("VIFC Hub".into()),
+                    name: Some("Contoso Hub".into()),
                     automations: Some(Automations { archive_in: 3, close_in: 6, close_state_id: Some(cancelled.id.clone()), due_reminders: true }),
                     favorite: Some(true),
                     subscribers: Some(vec!["me".into(), "me".into()]),
@@ -620,7 +620,7 @@ mod tests {
             )
             .await
             .unwrap();
-            assert_eq!((changed.name.as_str(), changed.automations.close_in, changed.favorite, changed.subscribers.len()), ("VIFC Hub", 6, true, 1));
+            assert_eq!((changed.name.as_str(), changed.automations.close_in, changed.favorite, changed.subscribers.len()), ("Contoso Hub", 6, true, 1));
             let backlog = settings::states(&pool, &made.id).await.unwrap().remove(0);
             assert!(update(&pool, &made.id, PmProjectPatch { automations: Some(Automations { archive_in: 0, close_in: 1, close_state_id: Some(backlog.id), due_reminders: false }), ..PmProjectPatch::default() }, "me").await.is_err(), "only into a cancelled state");
             assert_eq!(list(&pool).await.unwrap()[0].id, made.id, "favorites first");

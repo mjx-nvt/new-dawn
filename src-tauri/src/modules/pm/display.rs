@@ -158,7 +158,7 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let new = NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
+            let new = NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
             let p = pm::create(&pool, new).await.unwrap();
             assert_eq!(get(&pool, &p.id).await.unwrap(), PmDisplay::default(), "none kept: the defaults");
             let board = PmDisplay { layout: "board".into(), sub_group: "assignees".into(), collapsed: vec!["done".into()], ..PmDisplay::default() };

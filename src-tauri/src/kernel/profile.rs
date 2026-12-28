@@ -111,8 +111,8 @@ mod tests {
     #[test]
     fn cleans_what_the_owner_types() {
         assert_eq!(
-            super::clean("  Nguyễn  Văn\tTiến <x> ", 120),
-            "Nguyễn Văn Tiến x"
+            super::clean("  Phạm  Văn\tKhoa <x> ", 120),
+            "Phạm Văn Khoa x"
         );
         assert_eq!(super::clean("abcdef", 3), "abc");
     }
@@ -128,14 +128,14 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             assert!(super::owner(&hub, None).await.unwrap().is_none(), "no name yet");
-            let named = super::ProfilePatch { name: Some("Tien".into()), everyone_attends: None, summary_language: None };
+            let named = super::ProfilePatch { name: Some("Khoa".into()), everyone_attends: None, summary_language: None };
             super::set(&hub, named).await.unwrap();
 
             let library = crate::kernel::upgrade::library_dir(hub.root());
             let input = EntityInput { name: "Board".into(), color: String::new(), meeting_type_id: None };
             let board = entities::create(&pool, input).await.unwrap();
             let tokens = brands::BrandTokens { signature_title: "Director".into(), ..Default::default() };
-            let edit = BrandEdit { organisation: Some("Saigon IFC".into()), tokens: Some(tokens) };
+            let edit = BrandEdit { organisation: Some("Fabrikam Center".into()), tokens: Some(tokens) };
             brands::update(&pool, &library, &board.brand_id, edit).await.unwrap();
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z')")
                 .execute(&pool)
@@ -144,7 +144,7 @@ mod tests {
             entities::set_meeting(&pool, "m1", Some(&board.id)).await.unwrap();
 
             let o = super::owner(&hub, Some("m1")).await.unwrap().unwrap();
-            assert_eq!((o.name.as_str(), o.title.as_str(), o.organisation.as_str()), ("Tien", "Director", "Saigon IFC"));
+            assert_eq!((o.name.as_str(), o.title.as_str(), o.organisation.as_str()), ("Khoa", "Director", "Fabrikam Center"));
             let o = super::owner(&hub, None).await.unwrap().unwrap();
             assert_eq!(o.title, "Director", "the Default entity's, no meeting");
             sqlx::query("UPDATE entity SET is_default = 0").execute(&pool).await.unwrap();

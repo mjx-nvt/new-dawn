@@ -11,14 +11,14 @@ const p = (q: string) => {
 };
 
 assert.deepEqual(p("24 Oct"), ["Sat Oct 24 2026", "Sun Oct 25 2026", ""]);
-assert.deepEqual(p("24/10/2026 Wired Score"), ["Sat Oct 24 2026", "Sun Oct 25 2026", "Wired Score"]);
+assert.deepEqual(p("24/10/2026 Clear Path"), ["Sat Oct 24 2026", "Sun Oct 25 2026", "Clear Path"]);
 assert.deepEqual(p("Oct 2026 kickoff"), ["Thu Oct 01 2026", "Sun Nov 01 2026", "kickoff"]);
 assert.deepEqual(p("2026-09"), ["Tue Sep 01 2026", "Thu Oct 01 2026", ""]);
 assert.deepEqual(p("yesterday"), ["Fri Oct 23 2026", "Sat Oct 24 2026", ""]);
-assert.deepEqual(p("last week harry"), ["Mon Oct 12 2026", "Mon Oct 19 2026", "harry"]);
+assert.deepEqual(p("last week henry"), ["Mon Oct 12 2026", "Mon Oct 19 2026", "henry"]);
 assert.deepEqual(p("31/02/2026"), [null, null, "31/02/2026"], "an impossible date is just text");
 assert.deepEqual(p("may the budget"), ["Fri May 01 2026", "Mon Jun 01 2026", "the budget"]);
-assert.deepEqual(p("Wired Score"), [null, null, "Wired Score"]);
+assert.deepEqual(p("Clear Path"), [null, null, "Clear Path"]);
 assert.deepEqual(p("Market review"), [null, null, "Market review"], "not March");
 assert.deepEqual(p("decision log"), [null, null, "decision log"], "not December");
 assert.deepEqual(p("Octo"), ["Thu Oct 01 2026", "Sun Nov 01 2026", ""]);

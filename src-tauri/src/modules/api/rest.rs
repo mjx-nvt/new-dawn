@@ -368,12 +368,12 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::api("test");
             let no = HashMap::new();
-            let made = create(&pool, "companies", json!({ "name": "Keppel Land", "employees": 120 }), &actor).await.unwrap();
-            let keppel = made["data"]["createCompany"]["id"].as_str().unwrap().to_owned();
+            let made = create(&pool, "companies", json!({ "name": "Initech Land", "employees": 120 }), &actor).await.unwrap();
+            let initech = made["data"]["createCompany"]["id"].as_str().unwrap().to_owned();
             assert_eq!(made["data"]["createCompany"]["createdBy"]["source"], "API");
-            let made_people = batch(&pool, "people", json!([{ "name": { "firstName": "Minh", "lastName": "Tran" }, "companyId": keppel }, { "name": { "firstName": "Lan", "lastName": "Pham" }, "jobTitle": "CFO" }, { "name": { "firstName": "An", "lastName": "Le" } }]), &actor).await.unwrap();
+            let made_people = batch(&pool, "people", json!([{ "name": { "firstName": "Minh", "lastName": "Tran" }, "companyId": initech }, { "name": { "firstName": "Lan", "lastName": "Pham" }, "jobTitle": "CFO" }, { "name": { "firstName": "An", "lastName": "Le" } }]), &actor).await.unwrap();
             assert_eq!(made_people["data"]["createPeople"].as_array().unwrap().len(), 3);
-            assert_eq!(made_people["data"]["createPeople"][0]["company"]["label"], "Keppel Land", "companyId is the company relation");
+            assert_eq!(made_people["data"]["createPeople"][0]["company"]["label"], "Initech Land", "companyId is the company relation");
 
             let first = list(&pool, "people", &HashMap::from([("limit".into(), "2".into()), ("orderBy".into(), "name.firstName[AscNullsFirst]".into())])).await.unwrap();
             let names: Vec<&str> = first["data"]["people"].as_array().unwrap().iter().map(|p| p["name"]["firstName"].as_str().unwrap()).collect();

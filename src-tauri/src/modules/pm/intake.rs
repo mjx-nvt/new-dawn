@@ -285,7 +285,7 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let folder = hub.folder();
-            let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { intake: true, ..Features::default() } })
+            let p = pm::create(&pool, NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { intake: true, ..Features::default() } })
                 .await
                 .unwrap();
             let today = super::super::cycles::today();
@@ -296,7 +296,7 @@ mod tests {
             let a = create(&pool, ask("Add the pilot list to the site"), "me", today).await.unwrap();
             let b = create(&pool, ask("Translate the rules"), "me", today).await.unwrap();
             let c = create(&pool, ask("Draft the rules again"), "me", today).await.unwrap();
-            assert_eq!((a.status, a.item.key.as_str(), a.item.state_name.as_str()), (IntakeStatus::Pending, "VIFC-2", "Triage"));
+            assert_eq!((a.status, a.item.key.as_str(), a.item.state_name.as_str()), (IntakeStatus::Pending, "CTSO-2", "Triage"));
             // Not work yet: no list, no search, no state of the project's.
             assert_eq!(items::list(&pool, &p.id, false).await.unwrap().len(), 1);
             assert!(relations::search(&pool, "pilot list", None, None).await.unwrap().is_empty());
@@ -304,9 +304,9 @@ mod tests {
             assert!(items::update(&pool, &a.item.id, ItemPatch { state_id: Some(todo.clone()), ..ItemPatch::default() }, "me").await.is_err(), "accepted, not moved");
             assert_eq!(open_count(&pool, &p.id, today).await.unwrap(), 3);
 
-            // Accepted into Todo: VIFC-2, a work item in its state, in the lists.
+            // Accepted into Todo: CTSO-2, a work item in its state, in the lists.
             let accepted = accept(&pool, &a.item.id, Some(&todo), "me", today).await.unwrap();
-            assert_eq!((accepted.status, accepted.item.key.as_str(), accepted.item.state_name.as_str()), (IntakeStatus::Accepted, "VIFC-2", "Todo"));
+            assert_eq!((accepted.status, accepted.item.key.as_str(), accepted.item.state_name.as_str()), (IntakeStatus::Accepted, "CTSO-2", "Todo"));
             assert_eq!(items::list(&pool, &p.id, false).await.unwrap().len(), 2);
             assert!(accept(&pool, &a.item.id, None, "me", today).await.is_err(), "once");
             assert!(delete(&pool, &folder, &a.item.id, today).await.is_err(), "a work item now");
@@ -321,7 +321,7 @@ mod tests {
 
             // A duplicate of the work it repeats; declined; deleted.
             let dup = duplicate(&pool, &c.item.id, &work.id, "me", today).await.unwrap();
-            assert_eq!((dup.status, dup.duplicate_key.as_deref()), (IntakeStatus::Duplicate, Some("VIFC-1")));
+            assert_eq!((dup.status, dup.duplicate_key.as_deref()), (IntakeStatus::Duplicate, Some("CTSO-1")));
             assert_eq!(relations::relations(&pool, &c.item.id).await.unwrap().len(), 1);
             assert_eq!(decline(&pool, &b.item.id, "me", day).await.unwrap().status, IntakeStatus::Declined);
             delete(&pool, &folder, &b.item.id, today).await.unwrap();

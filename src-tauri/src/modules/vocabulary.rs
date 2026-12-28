@@ -243,7 +243,7 @@ pub fn whisper_prompt(
     };
     let mut recent: Vec<&Person> = people.iter().collect();
     recent.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    // Group entries ("Richard and Harry", "the CMO team") are not names Whisper should learn.
+    // Group entries ("Paul and Henry", "the CMO team") are not names Whisper should learn.
     let names = recent
         .iter()
         .map(|p| p.name.clone())
@@ -393,14 +393,14 @@ mod tests {
     fn learns_term_replacements_but_not_wording() {
         assert_eq!(
             word_diff(
-                "Email sent to June of Wired Score Singapore.",
-                "Email sent to June of WiredScore Singapore."
+                "Email sent to Jade of Clear Path Singapore.",
+                "Email sent to Jade of ClearPath Singapore."
             ),
-            vec![("Wired Score".to_owned(), "WiredScore".to_owned())]
+            vec![("Clear Path".to_owned(), "ClearPath".to_owned())]
         );
         assert_eq!(
-            word_diff("So, Duke and I agreed", "So, Đức and I agreed"),
-            vec![("Duke".to_owned(), "Đức".to_owned())]
+            word_diff("So, Dean and I agreed", "So, Đạt and I agreed"),
+            vec![("Dean".to_owned(), "Đạt".to_owned())]
         );
         assert!(
             word_diff("we have to take care of it", "we must take care of it").is_empty(),
@@ -423,55 +423,55 @@ mod tests {
     fn corrects_lines_and_keeps_what_whisper_wrote() {
         let terms = vec![Term {
             id: "1".into(),
-            term: "WiredScore".into(),
-            heard_as: vec!["Wired Score".into()],
+            term: "ClearPath".into(),
+            heard_as: vec!["Clear Path".into()],
             source: "learned".into(),
             updated_at: String::new(),
         }];
-        let people = vec![person("Đức", &["Duke", "Du"])];
+        let people = vec![person("Đạt", &["Dean", "De"])];
         let pairs = replacements(&people, &terms);
         assert!(
-            !pairs.iter().any(|(f, _)| f == "Du"),
+            !pairs.iter().any(|(f, _)| f == "De"),
             "too short to replace safely"
         );
         let mut lines = vec![
-            "Duke met Wired Score.".to_owned(),
+            "Dean met Clear Path.".to_owned(),
             "Nothing here.".to_owned(),
-            "a duke of wired score".to_owned(),
+            "a dean of clear path".to_owned(),
         ];
         let raw = correct_lines(&mut lines, &pairs);
-        assert_eq!(lines[0], "Đức met WiredScore.");
+        assert_eq!(lines[0], "Đạt met ClearPath.");
         assert_eq!(
-            lines[2], "a duke of wired score",
+            lines[2], "a dean of clear path",
             "exact spelling only in speech"
         );
         assert_eq!(
             raw,
-            vec![Some("Duke met Wired Score.".to_owned()), None, None]
+            vec![Some("Dean met Clear Path.".to_owned()), None, None]
         );
         assert!(echoes_prompt(
-            "People: Đức. Terms: WiredScore.",
-            "Meeting: x. People: Đức. Terms: WiredScore."
+            "People: Đạt. Terms: ClearPath.",
+            "Meeting: x. People: Đạt. Terms: ClearPath."
         ));
         assert!(!echoes_prompt(
-            "We met Đức about WiredScore today.",
-            "Meeting: x. People: Đức. Terms: WiredScore."
+            "We met Đạt about ClearPath today.",
+            "Meeting: x. People: Đạt. Terms: ClearPath."
         ));
         let prompt = whisper_prompt("Weekly <meeting>", None, &people, &terms);
         assert_eq!(
             prompt,
-            "Meeting: Weekly meeting. People: Đức. Terms: WiredScore."
+            "Meeting: Weekly meeting. People: Đạt. Terms: ClearPath."
         );
         // The owner leads the people (their spelling), whatever the memory holds.
         let owner = crate::kernel::profile::Owner {
-            name: "Nguyễn Văn Tiến".into(),
+            name: "Phạm Văn Khoa".into(),
             title: "Head of Hub".into(),
-            organisation: "VIFC".into(),
+            organisation: "Contoso".into(),
         };
         let with_me = people::with_owner(people.clone(), Some(&owner));
         assert_eq!(
             whisper_prompt("x", None, &with_me, &[]),
-            "Meeting: x. People: Nguyễn Văn Tiến, Đức."
+            "Meeting: x. People: Phạm Văn Khoa, Đạt."
         );
         assert_eq!(people::with_owner(people, None).len(), 1);
     }

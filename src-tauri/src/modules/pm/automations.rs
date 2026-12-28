@@ -176,7 +176,7 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { modules: true, ..Default::default() } })
+            let p = pm::create(&pool, NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { modules: true, ..Default::default() } })
                 .await
                 .unwrap();
             let it = items::create(&pool, ItemInput { project_id: p.id.clone(), name: "Draft the rules".into(), ..ItemInput::default() }, "me").await.unwrap();
@@ -213,7 +213,7 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let folder = hub.folder();
-            let new = NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
+            let new = NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
             let p = pm::create(&pool, new).await.unwrap();
             let states = settings::states(&pool, &p.id).await.unwrap();
             let state = |name: &str| states.iter().find(|s| s.name == name).unwrap().id.clone();
@@ -230,19 +230,19 @@ mod tests {
             assert_eq!(rows.0, 10, "ten activities");
             let backwards = items::ItemPatch { start_date: Some("2026-12-10".into()), target_date: Some("2026-12-01".into()), ..items::ItemPatch::default() };
             let err = bulk::update(&pool, &ten[..2], &backwards, "me").await.unwrap_err().to_string();
-            assert!(err.contains("VIFC-1: "), "{err}");
+            assert!(err.contains("CTSO-1: "), "{err}");
             assert!(items::get(&pool, &ten[1]).await.unwrap().start_date.is_none(), "nothing written");
             let refused = bulk::act(&pool, &folder, &ten[..2], PmBulkAction::Archive, "me").await.unwrap_err().to_string();
-            assert!(refused.contains("VIFC-1, VIFC-2 are not"), "{refused}");
+            assert!(refused.contains("CTSO-1, CTSO-2 are not"), "{refused}");
             assert_eq!(bulk::copy(&pool, &folder, &ten[..2], &p.id, "me").await.unwrap(), 2);
 
             // Relations both ways, one a pair; links; votes.
             let blocked = relations::relate(&pool, &ten[0], PmRelationKind::BlockedBy, &ten[1], "me").await.unwrap();
-            assert_eq!((blocked.kind, blocked.item.key.as_str()), (PmRelationKind::BlockedBy, "VIFC-2"));
+            assert_eq!((blocked.kind, blocked.item.key.as_str()), (PmRelationKind::BlockedBy, "CTSO-2"));
             let other_side = relations::relations(&pool, &ten[1]).await.unwrap();
-            assert_eq!((other_side[0].kind, other_side[0].item.key.as_str()), (PmRelationKind::Blocking, "VIFC-1"));
+            assert_eq!((other_side[0].kind, other_side[0].item.key.as_str()), (PmRelationKind::Blocking, "CTSO-1"));
             assert!(relations::relate(&pool, &ten[1], PmRelationKind::RelatesTo, &ten[0], "me").await.unwrap_err().to_string().contains("already related"));
-            assert_eq!(relations::search(&pool, "vifc-2", None, None).await.unwrap()[0].id, ten[1]);
+            assert_eq!(relations::search(&pool, "ctso-2", None, None).await.unwrap()[0].id, ten[1]);
             relations::unrelate(&pool, &blocked.id, "me").await.unwrap();
             assert!(relations::relations(&pool, &ten[1]).await.unwrap().is_empty());
             let link = relations::add_link(&pool, &ten[0], "sbv.gov.vn/sandbox", "", "me").await.unwrap();

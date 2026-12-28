@@ -27,12 +27,13 @@ pub fn use_model() -> String {
     model
 }
 
-/// The owner as the user's VIFC library had them.
+/// The owner: `NEWDAWN_OWNER` and `NEWDAWN_OWNER_ORG` (the real ones stay out of the repo, like
+/// the meetings), else a made-up one.
 pub fn owner() -> Owner {
     Owner {
-        name: "Tien Nguyen".into(),
+        name: var("NEWDAWN_OWNER").unwrap_or_else(|| "Khoa Pham".into()),
         title: "Growth Manager".into(),
-        organisation: "VIFC".into(),
+        organisation: var("NEWDAWN_OWNER_ORG").unwrap_or_else(|| "Contoso".into()),
     }
 }
 

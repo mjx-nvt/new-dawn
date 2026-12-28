@@ -73,7 +73,7 @@ export default function MeetingsPage() {
   };
 
   // Text search gives hits (meeting + snippet); otherwise every meeting. Filters and the searched
-  // date then narrow either, so "Oct 2026 Wired Score" is that month's meetings mentioning it.
+  // date then narrow either, so "Oct 2026 Clear Path" is that month's meetings mentioning it.
   const hits = searching ? (textSearch.data ?? []) : (meetings.data ?? []).map((meeting) => ({ meeting, snippet: null, at_ms: null }));
   const byId = new Map(hits.map((h) => [h.meeting.id, h]));
   const shown = applyFilters(

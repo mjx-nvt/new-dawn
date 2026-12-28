@@ -372,12 +372,12 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = super::super::object(&pool, "company").await.unwrap();
-            let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();
+            let initech = query::create(&pool, &company, &json!({ "name": "Initech Land" }), &actor).await.unwrap();
             let opportunity = super::super::object(&pool, "opportunity").await.unwrap();
             let stage = opportunity.field("stage").unwrap().options.select.clone();
             let (first, second) = (stage[0].value.clone(), stage[1].value.clone());
             for (name, amount, st, close) in [("A", 100.0, &first, "2026-01-15"), ("B", 250.0, &first, "2026-02-03"), ("C", 50.0, &second, "2026-02-20")] {
-                query::create(&pool, &opportunity, &json!({ "name": name, "amount": { "amountMicros": (amount * 1e6) as i64, "currencyCode": "USD" }, "stage": st, "closeDate": close, "company": keppel["id"] }), &actor).await.unwrap();
+                query::create(&pool, &opportunity, &json!({ "name": name, "amount": { "amountMicros": (amount * 1e6) as i64, "currencyCode": "USD" }, "stage": st, "closeDate": close, "company": initech["id"] }), &actor).await.unwrap();
             }
             let by_stage = chart_data(&pool, &opportunity, &ChartConfig { source: "opportunity".into(), filter: None, x: Some(Axis { field: "stage".into(), granularity: None }), y: Measure { op: "SUM".into(), field: Some("amount".into()), sub: None, ratio_value: None }, group: None, sort: None, omit_zero: false, cumulative: false }).await.unwrap();
             assert_eq!(by_stage.categories.len(), stage.len(), "every option, in order, zeros kept");
@@ -389,7 +389,7 @@ mod tests {
             assert_eq!(by_month.categories.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["2026-01", "2026-02"]);
             assert_eq!(by_month.series[0].values, [1.0, 2.0], "cumulative");
             let by_company = chart_data(&pool, &opportunity, &ChartConfig { source: "opportunity".into(), filter: None, x: Some(Axis { field: "company".into(), granularity: None }), y: Measure { op: "COUNT".into(), field: None, sub: None, ratio_value: None }, group: Some(Axis { field: "stage".into(), granularity: None }), sort: Some("VALUE_DESC".into()), omit_zero: true, cumulative: false }).await.unwrap();
-            assert_eq!(by_company.categories[0].label, "Keppel Land");
+            assert_eq!(by_company.categories[0].label, "Initech Land");
             assert_eq!(by_company.series.len(), 2, "one series a stage seen");
             let ratio = chart_data(&pool, &opportunity, &ChartConfig { source: "opportunity".into(), filter: None, x: None, y: Measure { op: "RATIO".into(), field: Some("stage".into()), sub: None, ratio_value: Some(second.clone()) }, group: None, sort: None, omit_zero: false, cumulative: false }).await.unwrap();
             assert!((ratio.total - 33.33).abs() < 0.1, "{}", ratio.total);

@@ -34,7 +34,7 @@ POST   /rest/batch/&lt;objects&gt;           → {{ "data": {{ "create&lt;Object
 <p><b>filter</b>: <code>field[op]:value</code>, joined by commas (all hold), grouped with <code>and(…)</code>, <code>or(…)</code>, <code>not(…)</code>; ops <code>eq neq in containsAny is gt gte lt lte startsWith like ilike</code> (<code>startsWith</code>, <code>like</code> and <code>ilike</code> match anywhere in the text, any case); <code>is</code> takes <code>NULL</code> or <code>NOT_NULL</code>; a composite's part as <code>name.firstName</code>, an amount as <code>amount.amountMicros</code>. <b>orderBy</b>: <code>field[AscNullsFirst]</code>, <code>field[DescNullsLast]</code>, … <b>limit</b>: 1–200 (60). A relation is written as <code>companyId</code> or <code>company</code>.</p>
 <pre>curl -H "Authorization: Bearer $KEY" "{base}/rest/people?limit=2"
 curl -H "Authorization: Bearer $KEY" "{base}/rest/opportunities?filter=amount.amountMicros%5Bgt%5D:50000000000&amp;orderBy=closeDate%5BAscNullsFirst%5D"
-curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{{"name":"Keppel Land"}}' "{base}/rest/companies"</pre>
+curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{{"name":"Initech Land"}}' "{base}/rest/companies"</pre>
 <h2>Workflows</h2>
 <p>A workflow with a webhook trigger: <code>POST {base}/webhooks/workflows/library/&lt;workflowId&gt;</code> (any name works in place of <code>library</code>, as old scripts have it) with a JSON body — the body is the run's trigger data (<code>{{{{trigger.field}}}}</code>). No key; this Mac only.</p>
 <h2>Webhooks</h2>

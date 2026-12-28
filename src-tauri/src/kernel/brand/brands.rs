@@ -535,49 +535,49 @@ mod tests {
             let pool = hub.pool().unwrap();
             let library = root.join("library");
             let input = |name: &str| crate::modules::entities::EntityInput { name: name.into(), color: String::new(), meeting_type_id: None };
-            let smifc = crate::modules::entities::create(&pool, input("SMIFC")).await.unwrap();
+            let fabrikam = crate::modules::entities::create(&pool, input("Fabrikam")).await.unwrap();
             // The old pack, as the upgrade copied it, and the upgrade's still-empty brand.
             std::fs::create_dir_all(library.join("brand/logo")).unwrap();
             std::fs::write(library.join("brand/logo/logo-1.png"), b"png").unwrap();
             std::fs::write(
                 library.join("brand/tokens.json"),
                 r##"{"logo":{"primary":"logo/logo-1.png"},"colors":{"primary":"#253c48","text":"#0B1220"},
-                    "slogan":{"en":"Heart beat of Saigon","vi":"Nhịp đập của Sài Gòn"},
+                    "slogan":{"en":"Heart of the city","vi":"Trái tim thành phố"},
                     "document_fonts":{"heading":"Palatino","body":"Inter"}}"##,
             )
             .unwrap();
             sqlx::query("UPDATE brand SET tokens_json = '{}'").execute(&pool).await.unwrap();
             adopt_pack(&pool, &library, "Growth Manager").await.unwrap();
-            let brand = get(&pool, &library, &smifc.brand_id).await.unwrap();
-            assert_eq!(brand.name, "SMIFC", "named after its entity");
+            let brand = get(&pool, &library, &fabrikam.brand_id).await.unwrap();
+            assert_eq!(brand.name, "Fabrikam", "named after its entity");
             let t = &brand.tokens;
             assert_eq!(t.logo.as_deref(), Some("logo-1.png"));
             assert!(library.join("brands").join(&brand.id).join("logo-1.png").is_file(), "the logo copied");
             assert_eq!(t.primary, "#253C48");
             assert_eq!((t.heading_font.kind, t.heading_font.family.as_str()), (FontKind::System, "Palatino"));
             assert_eq!((t.body_font.kind, t.body_font.source.as_str()), (FontKind::Bundled, "inter"));
-            assert_eq!(t.header_lines, ["Heart beat of Saigon", "Nhịp đập của Sài Gòn"]);
+            assert_eq!(t.header_lines, ["Heart of the city", "Trái tim thành phố"]);
             assert_eq!(t.signature_title, "Growth Manager");
             adopt_pack(&pool, &library, "x").await.unwrap();
             assert_eq!(get(&pool, &library, &brand.id).await.unwrap().tokens.signature_title, "Growth Manager", "once");
 
             // Another entity copies the look, files and all; a bad colour is refused.
-            let vifc = crate::modules::entities::create(&pool, input("VIFC")).await.unwrap();
-            update(&pool, &library, &brand.id, BrandEdit { organisation: Some("Saigon IFC".into()), tokens: None }).await.unwrap();
-            let copied = copy_look(&pool, &library, &brand.id, &vifc.brand_id).await.unwrap();
-            assert_eq!((copied.tokens.clone(), copied.name.as_str()), (brand.tokens.clone(), "VIFC"));
+            let contoso = crate::modules::entities::create(&pool, input("Contoso")).await.unwrap();
+            update(&pool, &library, &brand.id, BrandEdit { organisation: Some("Fabrikam Center".into()), tokens: None }).await.unwrap();
+            let copied = copy_look(&pool, &library, &brand.id, &contoso.brand_id).await.unwrap();
+            assert_eq!((copied.tokens.clone(), copied.name.as_str()), (brand.tokens.clone(), "Contoso"));
             assert_eq!(copied.organisation, "", "it keeps its own organisation");
-            assert!(library.join("brands").join(&vifc.brand_id).join("logo-1.png").is_file(), "its files too");
+            assert!(library.join("brands").join(&contoso.brand_id).join("logo-1.png").is_file(), "its files too");
             let bad = BrandTokens { primary: "red".into(), ..BrandTokens::default() };
-            assert!(update(&pool, &library, &vifc.brand_id, BrandEdit { organisation: None, tokens: Some(bad) }).await.is_err());
+            assert!(update(&pool, &library, &contoso.brand_id, BrandEdit { organisation: None, tokens: Some(bad) }).await.is_err());
 
             // A meeting with no entity: the Default entity's brand (the first made), else plain.
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z')").execute(&pool).await.unwrap();
-            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, smifc.brand_id);
+            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, fabrikam.brand_id);
             sqlx::query("UPDATE entity SET is_default = 0").execute(&pool).await.unwrap();
             assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, "", "the plain look");
-            crate::modules::entities::set_meeting(&pool, "m1", Some(&vifc.id)).await.unwrap();
-            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, vifc.brand_id);
+            crate::modules::entities::set_meeting(&pool, "m1", Some(&contoso.id)).await.unwrap();
+            assert_eq!(of_meeting(&pool, &library, "m1").await.unwrap().id, contoso.brand_id);
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);

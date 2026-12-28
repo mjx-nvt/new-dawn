@@ -200,8 +200,8 @@ mod tests {
     #[test]
     fn file_names_are_safe_and_unique() {
         assert_eq!(
-            file_stem("2026-10-24 Q3 review: Acme/VIFC\n"),
-            "2026-10-24 Q3 review- Acme-VIFC"
+            file_stem("2026-10-24 Q3 review: Acme/Contoso\n"),
+            "2026-10-24 Q3 review- Acme-Contoso"
         );
         assert_eq!(file_stem("../../x"), "-..-x");
         assert_eq!(file_stem("Biên bản.docx "), "Biên bản");

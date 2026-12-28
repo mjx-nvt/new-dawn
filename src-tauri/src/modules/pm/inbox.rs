@@ -56,7 +56,7 @@ pub struct Notice {
     pub kind: NoticeKind,
     pub item_id: String,
     pub project_id: String,
-    /// "VIFC-12".
+    /// "CTSO-12".
     pub item_key: String,
     pub item_name: String,
     /// Who did it ("" for a reminder).

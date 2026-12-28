@@ -35,7 +35,7 @@ interface Line {
   translation?: string | null;
   speaker?: Speaker | null;
   clarity?: Clarity | null;
-  /** The voice that said it and its name (D-093): "Ryan", "Speaker 2". */
+  /** The voice that said it and its name (D-093): "Owen", "Speaker 2". */
   speaker_id?: string | null;
   speaker_name?: string | null;
 }

@@ -49,8 +49,8 @@ struct Known {
 
 impl Known {
     /// `part` (one name of an owner field) is them: another spelling, their title, the same
-    /// person (`same_person`), or one word that is their first or last name ("Hà" is Nguyễn Thu
-    /// Hà, "Mr. Nguyen" Nguyễn Văn Tiến — `same_person` skips short names and family names).
+    /// person (`same_person`), or one word that is their first or last name ("Hà" is Phạm Thu
+    /// Hà, "Mr. Pham" Phạm Văn Khoa — `same_person` skips short names and family names).
     fn is(&self, part: &str) -> bool {
         let key = fold(part);
         let named: Vec<String> = words(part)
@@ -109,13 +109,13 @@ impl Who {
         }
     }
 
-    /// The owner and nobody else in the meeting ("Mr. Nguyen" beside another Nguyễn is unclear).
+    /// The owner and nobody else in the meeting ("Mr. Pham" beside another Phạm is unclear).
     fn is_me(&self, part: &str) -> bool {
         self.me.is(part) && !self.others.iter().any(|k| k.is(part))
     }
 
     /// Yes: some name in the owner field is the owner's. No: each is someone else in the meeting
-    /// and neither the item nor its owner field ("Minh (phối hợp với Tiến)") names the owner.
+    /// and neither the item nor its owner field ("Minh (phối hợp với Khoa)") names the owner.
     /// Maybe: the rest — Unassigned, a group, an unknown or unclear name, or someone else's item
     /// that names the owner.
     pub(crate) fn sort(&self, item: &ActionItem) -> Mine {
@@ -155,7 +155,7 @@ impl Who {
 }
 
 /// Who a task is for, as Tasks shows it: "" when the item is the owner's own or nobody's yet,
-/// else its owner as written ("Minh", "Tiến và Minh").
+/// else its owner as written ("Minh", "Khoa và Minh").
 pub(crate) fn shown_owner(field: &str, who: Option<&Who>) -> String {
     let yours = |p: &String| fold(p) == "unassigned" || who.is_some_and(|w| w.is_me(p));
     if parts(field).iter().all(yours) {
@@ -165,7 +165,7 @@ pub(crate) fn shown_owner(field: &str, who: Option<&Who>) -> String {
     }
 }
 
-/// The names in an owner field: "Tiến và Minh (VIFC)" → ["tiến", "minh"].
+/// The names in an owner field: "Khoa và Minh (Contoso)" → ["khoa", "minh"].
 fn parts(owner: &str) -> Vec<String> {
     let mut depth = 0u32;
     let plain: String = owner
@@ -397,7 +397,7 @@ async fn ask(
         (MeetingFormat::Discussion, _) => "a discussion".to_owned(),
     };
     let about = format!("Title: {}\nDate: {date}\nFormat: {format}", meeting.title);
-    // The items the rules just gave the owner: what is said about them ("Tiến will prepare the
+    // The items the rules just gave the owner: what is said about them ("Khoa will prepare the
     // note") must not be pinned on an item below.
     let taken: Vec<&ActionItem> = doc
         .action_items
@@ -570,7 +570,7 @@ fn evidence(
             picked.push(i);
         }
     };
-    // First, so a long list of items can't crowd out "Tiến, can you…" (≤ 25 items + 10 < 40).
+    // First, so a long list of items can't crowd out "Khoa, can you…" (≤ 25 items + 10 < 40).
     for i in (0..segments.len())
         .filter(|&i| who.named_in(&segments[i].text))
         .take(10)
@@ -614,7 +614,7 @@ mod tests {
         Owner {
             name: name.into(),
             title: "Head of Hub".into(),
-            organisation: "VIFC".into(),
+            organisation: "Contoso".into(),
         }
     }
 
@@ -642,37 +642,37 @@ mod tests {
 
     #[test]
     fn sorts_items_by_the_rules() {
-        let tony = Person {
+        let kyle = Person {
             id: "p1".into(),
-            name: "Nguyễn Văn Tiến".into(),
+            name: "Phạm Văn Khoa".into(),
             title: String::new(),
             organisation: String::new(),
-            aliases: vec!["Tony".into()],
+            aliases: vec!["Kyle".into()],
             updated_at: String::new(),
         };
-        let tien = owner("Nguyễn Văn Tiến");
+        let khoa = owner("Phạm Văn Khoa");
         let who = Who::new(
-            &tien,
-            &[tony],
-            &attendees(&["Nguyễn Văn Tiến", "Đỗ Minh", "Nguyễn Thị Lan"]),
+            &khoa,
+            &[kyle],
+            &attendees(&["Phạm Văn Khoa", "Đỗ Minh", "Phạm Thị Lan"]),
         );
         let sort = |o: &str, text: &str| who.sort(&item(o, text));
-        assert_eq!(sort("Tiến và Minh", "Draft the MoU"), Mine::Yes, "split");
-        assert_eq!(sort("Tony", "Call the bank"), Mine::Yes, "another spelling");
+        assert_eq!(sort("Khoa và Minh", "Draft the MoU"), Mine::Yes, "split");
+        assert_eq!(sort("Kyle", "Call the bank"), Mine::Yes, "another spelling");
         assert_eq!(sort("Head of Hub", "Sign"), Mine::Yes, "the title here");
-        assert_eq!(sort("Anh Tiến (VIFC)", "Sign"), Mine::Yes);
+        assert_eq!(sort("Anh Khoa (Contoso)", "Sign"), Mine::Yes);
         assert_eq!(
-            sort("Mr. Nguyen", "Brief the board"),
+            sort("Mr. Pham", "Brief the board"),
             Mine::Maybe,
-            "another Nguyễn is in the meeting"
+            "another Phạm is in the meeting"
         );
         assert_eq!(sort("Unassigned", "Send the MoU"), Mine::Maybe);
-        assert_eq!(sort("VIFC team", "Prepare the booth"), Mine::Maybe);
+        assert_eq!(sort("Contoso team", "Prepare the booth"), Mine::Maybe);
         assert_eq!(sort("", "Book the room"), Mine::Maybe);
         assert_eq!(sort("Minh", "Send the deck"), Mine::No);
         assert_eq!(sort("Minh & Lan", "Send the deck"), Mine::No);
         assert_eq!(
-            sort("Minh", "Visit the bank with Tiến"),
+            sort("Minh", "Visit the bank with Khoa"),
             Mine::Maybe,
             "names the owner"
         );
@@ -682,17 +682,17 @@ mod tests {
             "a middle name is nobody"
         );
         assert_eq!(
-            sort("Minh (phối hợp với Tiến)", "Visit the bank"),
+            sort("Minh (phối hợp với Khoa)", "Visit the bank"),
             Mine::Maybe,
             "the owner field names the owner"
         );
-        assert_eq!(sort("Tiến cùng Minh", "Visit the bank"), Mine::Maybe);
+        assert_eq!(sort("Khoa cùng Minh", "Visit the bank"), Mine::Maybe);
 
-        // Without another Nguyễn, "Mr. Nguyen" is the owner; a short given name is found too.
-        let who = Who::new(&tien, &[], &attendees(&["Đỗ Minh"]));
-        assert_eq!(who.sort(&item("Mr. Nguyen", "Sign")), Mine::Yes);
-        let ha = owner("Nguyễn Thu Hà");
-        let who = Who::new(&ha, &[], &attendees(&["Nguyễn Thu Hà", "Lan"]));
+        // Without another Phạm, "Mr. Pham" is the owner; a short given name is found too.
+        let who = Who::new(&khoa, &[], &attendees(&["Đỗ Minh"]));
+        assert_eq!(who.sort(&item("Mr. Pham", "Sign")), Mine::Yes);
+        let ha = owner("Phạm Thu Hà");
+        let who = Who::new(&ha, &[], &attendees(&["Phạm Thu Hà", "Lan"]));
         assert_eq!(who.sort(&item("Hà", "Send the agenda")), Mine::Yes);
         assert_eq!(who.sort(&item("Ms. Hà", "Send the agenda")), Mine::Yes);
 
@@ -778,13 +778,13 @@ mod tests {
             "Fine, I'll send the memorandum tonight.",
             "Weather was nice in Hanoi.",
             "Lunch is at noon.",
-            "Tien will chair the next session.",
+            "Khoa will chair the next session.",
         ]
         .iter()
         .zip(0..)
         .map(|(t, n)| line(n, t))
         .collect();
-        let who = Who::new(&owner("Tien Nguyen"), &[], &[]);
+        let who = Who::new(&owner("Khoa Pham"), &[], &[]);
         let mou = item("Unassigned", "Send the memorandum to the bank");
         let got = evidence(&segments, &[&mou], &[], &who);
         assert_eq!(
@@ -794,12 +794,12 @@ mod tests {
                 "[00:30] The bank still needs the memorandum before signing.",
                 "[01:00] Fine, I'll send the memorandum tonight.",
                 "[01:30] Weather was nice in Hanoi.",
-                "[02:30] Tien will chair the next session.",
+                "[02:30] Khoa will chair the next session.",
             ],
             "the two best lines, the lines around them, the line naming the owner"
         );
         // Chairing is in Tasks already: its line is no evidence for the memorandum.
-        let chair = item("Tien Nguyen", "Chair the next session");
+        let chair = item("Khoa Pham", "Chair the next session");
         assert_eq!(evidence(&segments, &[&mou], &[&chair], &who), got[..4]);
 
         // A live discussion's lines say who spoke them, as the summary reads them.
@@ -811,7 +811,7 @@ mod tests {
             got_spoken[1..3],
             [
                 "[00:30] Call: The bank still needs the memorandum before signing.",
-                "[01:00] Tien Nguyen: Fine, I'll send the memorandum tonight.",
+                "[01:00] Khoa Pham: Fine, I'll send the memorandum tonight.",
             ]
         );
 
@@ -819,7 +819,7 @@ mod tests {
         let mut segments: Vec<TranscriptSegment> = (0..59)
             .map(|n| line(n, &format!("Point zeta{n}.")))
             .collect();
-        segments.push(line(59, "Tien, can you send it?"));
+        segments.push(line(59, "Khoa, can you send it?"));
         let items: Vec<ActionItem> = (0..20)
             .map(|k| {
                 item(
@@ -830,7 +830,7 @@ mod tests {
             .collect();
         let got = evidence(&segments, &items.iter().collect::<Vec<_>>(), &[], &who);
         assert_eq!(got.len(), 40);
-        assert_eq!(got[39], "[29:30] Tien, can you send it?");
+        assert_eq!(got[39], "[29:30] Khoa, can you send it?");
     }
 
     /// The meeting `m1` with this summary, and its session — no model is called while the rules
@@ -866,16 +866,16 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let hub = Hub::open(root.clone()).await.unwrap();
             let mut doc = SummaryDoc {
-                attendees: attendees(&["Tien Nguyen", "Minh"]),
+                attendees: attendees(&["Khoa Pham", "Minh"]),
                 action_items: vec![
                     ActionItem {
                         due: "Friday".into(),
-                        ..item("Tien", "Brief the authorities")
+                        ..item("Khoa", "Brief the authorities")
                     },
                     item("Minh", "Send the agenda"),
                     ActionItem {
                         done: true,
-                        ..item("Tien", "Book the hall")
+                        ..item("Khoa", "Book the hall")
                     },
                 ],
                 ..SummaryDoc::default()
@@ -886,7 +886,7 @@ mod tests {
                 queue.acquire(Lane::Foreground, Task::new("test")).await,
                 pool.clone(),
             );
-            let me = owner("Tien Nguyen");
+            let me = owner("Khoa Pham");
             let cancel = AtomicBool::new(false);
             let nowhere = Path::new("/nowhere");
 
@@ -971,7 +971,7 @@ mod tests {
             doc.action_items[0].done = false;
             doc.action_items[1].task_id = Some("made-up".into());
             doc.action_items
-                .push(item("Tien Nguyen", "Brief the authorities on Friday"));
+                .push(item("Khoa Pham", "Brief the authorities on Friday"));
             find(
                 &session,
                 nowhere,
@@ -1012,14 +1012,14 @@ mod live_tests {
     #[ignore]
     fn tasks_pass_with_qwen() {
         let lines = [
-            "Good morning, thanks for joining the VIFC partner sync.",
+            "Good morning, thanks for joining the Contoso partner sync.",
             "Minh, can you send the agenda for the delegation visit to everyone?",
             "Sure, I will send the agenda by Friday.",
             "The bank asked again for the signed MoU before they open the account.",
-            "Tien here — I'll send the MoU to the bank, I have the final version.",
-            "For the fintech fair, the VIFC team needs to prepare the booth by next week.",
+            "Khoa here — I'll send the MoU to the bank, I have the final version.",
+            "For the fintech fair, the Contoso team needs to prepare the booth by next week.",
             "Minh's team will handle the booth design and the printing.",
-            "Tien will also prepare the briefing note for the authorities by the end of the month.",
+            "Khoa will also prepare the briefing note for the authorities by the end of the month.",
         ];
         let segments: Vec<Segment> = lines
             .iter()
@@ -1032,7 +1032,7 @@ mod live_tests {
             })
             .collect();
         let mut doc = SummaryDoc {
-            attendees: ["Tien Nguyen", "Minh"]
+            attendees: ["Khoa Pham", "Minh"]
                 .map(|n| Attendee {
                     name: n.into(),
                     title: if n == "Minh" {
@@ -1040,7 +1040,7 @@ mod live_tests {
                     } else {
                         "Head of Hub".into()
                     },
-                    organisation: "VIFC".into(),
+                    organisation: "Contoso".into(),
                     ..Attendee::default()
                 })
                 .to_vec(),
@@ -1048,7 +1048,7 @@ mod live_tests {
                 ActionItem {
                     due: "End of month".into(),
                     ..item_for(
-                        "Tien Nguyen",
+                        "Khoa Pham",
                         "Prepare the briefing note for the authorities",
                     )
                 },
@@ -1059,7 +1059,7 @@ mod live_tests {
                 item_for("Unassigned", "Send the MoU to the bank"),
                 ActionItem {
                     due: "Next week".into(),
-                    ..item_for("VIFC team", "Prepare the booth for the fintech fair")
+                    ..item_for("Contoso team", "Prepare the booth for the fintech fair")
                 },
             ],
             ..SummaryDoc::default()
@@ -1075,7 +1075,7 @@ mod live_tests {
                 super::super::NewMeeting {
                     id: "m1",
                     meeting_type_id: None,
-                    title: "VIFC partner sync",
+                    title: "Contoso partner sync",
                     held_at_unix: 1_792_983_600, // Mon 26 Oct 2026, 03:00 UTC
                     language: Language::En,
                     audio_path: "/nowhere.wav",
@@ -1094,9 +1094,9 @@ mod live_tests {
             let meeting = super::super::get(&pool, "m1").await.unwrap();
             let transcript = super::super::transcript(&pool, "m1").await.unwrap();
             let me = Owner {
-                name: "Tien Nguyen".into(),
+                name: "Khoa Pham".into(),
                 title: "Head of Hub".into(),
-                organisation: "VIFC".into(),
+                organisation: "Contoso".into(),
             };
             let queue = AiQueue::default();
             let mut session = TextSession::for_test(

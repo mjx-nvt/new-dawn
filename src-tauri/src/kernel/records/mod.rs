@@ -204,9 +204,9 @@ mod tests {
 
     #[test]
     fn a_name_splits_at_its_last_space() {
-        assert_eq!(split_name("Harry Do"), ("Harry".into(), "Do".into()));
-        assert_eq!(split_name("Nguyen Van Tien"), ("Nguyen Van".into(), "Tien".into()));
-        assert_eq!(split_name("Duc"), ("Duc".into(), String::new()));
+        assert_eq!(split_name("Henry Vo"), ("Henry".into(), "Vo".into()));
+        assert_eq!(split_name("Pham Van Khoa"), ("Pham Van".into(), "Khoa".into()));
+        assert_eq!(split_name("Dat"), ("Dat".into(), String::new()));
         assert_eq!(split_name("  Mr. Tom "), ("Mr.".into(), "Tom".into()));
     }
 }

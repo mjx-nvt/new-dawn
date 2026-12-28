@@ -33,7 +33,7 @@ use crate::modules::people::{self, PersonInput};
 /// person 0.87–0.91 across meetings, different people ≤ 0.41 — but two voices of one meeting up
 /// to 0.70, hence one voice per person and a margin over the next, D-093, D-094).
 const AUTO: f32 = 0.70;
-/// Asked about ("Speaker 2 — Ryan?"): at least this alike.
+/// Asked about ("Speaker 2 — Owen?"): at least this alike.
 const PROPOSE: f32 = 0.50;
 /// A recognised voice must sound this much more like its person than like anyone else.
 const MARGIN: f32 = 0.05;
@@ -655,8 +655,8 @@ async fn shown_people(
     out
 }
 
-/// The same name however a meeting's app writes it — Teams shows Nguyễn Việt Tiến as
-/// "Tien, Nguyen Viet": the same words, in any order, accents and punctuation aside.
+/// The same name however a meeting's app writes it — Teams shows Phạm Việt Khoa as
+/// "Khoa, Pham Viet": the same words, in any order, accents and punctuation aside.
 fn same_name(a: &str, b: &str) -> bool {
     let (mut a, mut b) = (people::words(a), people::words(b));
     a.sort_unstable();
@@ -808,7 +808,7 @@ fn claim(
 }
 
 /// Who each voice is: (person — None for the owner —, score, recognised?) when someone is close
-/// enough. Best pairs first, each person once a meeting (two alike voices can't both be Ryan);
+/// enough. Best pairs first, each person once a meeting (two alike voices can't both be Owen);
 /// recognised only at `AUTO` and `MARGIN` clear of the voice's next-best person.
 fn recognise(
     voices: &[&[f32]],
@@ -1584,22 +1584,22 @@ mod tests {
 
     #[test]
     fn recognise_gives_each_person_one_voice() {
-        let ryan = Some("ryan".to_owned());
+        let owen = Some("owen".to_owned());
         let tom = Some("tom".to_owned());
         let known = vec![
-            (ryan.clone(), vec![1.0, 0.0, 0.0]),
-            (ryan.clone(), vec![0.9, 0.1, 0.0]),
+            (owen.clone(), vec![1.0, 0.0, 0.0]),
+            (owen.clone(), vec![0.9, 0.1, 0.0]),
             (tom.clone(), vec![0.0, 1.0, 0.0]),
             (None, vec![0.0, 0.0, 1.0]),
         ];
-        // Ryan (0.99); a voice like Ryan but less (0.8): Ryan is taken, so it's no one;
+        // Owen (0.99); a voice like Owen but less (0.8): Owen is taken, so it's no one;
         // half Tom (≈ 0.6): proposed, not recognised; the owner (1.0).
         let a = [0.99f32, 0.14, 0.0];
         let b = [0.8f32, 0.0, 0.6];
         let c = [0.0f32, 0.6, 0.8];
         let d = [0.0f32, 0.0, 1.0];
         let out = recognise(&[&a, &b, &c, &d], &known);
-        assert_eq!(out[0].as_ref().map(|w| (w.0.clone(), w.2)), Some((ryan, true)));
+        assert_eq!(out[0].as_ref().map(|w| (w.0.clone(), w.2)), Some((owen, true)));
         assert!(out[1].is_none());
         assert_eq!(out[2].as_ref().map(|w| (w.0.clone(), w.2)), Some((tom, false)));
         assert_eq!(out[3].as_ref().map(|w| (w.0.clone(), w.2)), Some((None, true)));
@@ -1759,9 +1759,9 @@ mod tests {
 
     #[test]
     fn a_name_is_the_same_in_any_order() {
-        assert!(same_name("Tien, Nguyen Viet", "Nguyễn Việt Tiến"));
-        assert!(same_name("Ryan Lee", "lee, ryan"));
-        assert!(!same_name("Nguyen Tien Dung", "Tien Nguyen"));
+        assert!(same_name("Khoa, Pham Viet", "Phạm Việt Khoa"));
+        assert!(same_name("Owen Lee", "lee, owen"));
+        assert!(!same_name("Pham Khoa Hieu", "Khoa Pham"));
         assert!(!same_name("", ""));
     }
 
@@ -1774,10 +1774,10 @@ mod tests {
             text: String::new(),
         };
         let marks = [
-            spoken("Ryan Lee", 0, 9_000),
+            spoken("Owen Lee", 0, 9_000),
             spoken("Mai Tran", 10_000, 19_000),
-            spoken("Ryan Lee", 20_000, 21_000),
-            spoken("Tien Nguyen", 30_000, 39_000),
+            spoken("Owen Lee", 20_000, 21_000),
+            spoken("Khoa Pham", 30_000, 39_000),
         ];
         let voices = [
             voice(&[1.0], &[(500, 8_500), (20_000, 21_000)]),
@@ -1790,7 +1790,7 @@ mod tests {
         let names = platform_names(&voices, &marks);
         assert_eq!(
             names,
-            vec![Some("Ryan Lee".into()), Some("Mai Tran".into()), Some("Tien Nguyen".into()), None]
+            vec![Some("Owen Lee".into()), Some("Mai Tran".into()), Some("Khoa Pham".into()), None]
         );
     }
 

@@ -442,7 +442,7 @@ async fn read_mail(handles: &[String], visibility: &str) -> Result<(MailState, A
 }
 
 /// A thread's key: the subject without Re:, Fwd: and their kin, lower case, with the domains
-/// of the other side (a "Meeting" with Keppel Land and one with Marina Center are two threads);
+/// of the other side (a "Meeting" with Initech Land and one with Fabrikam Center are two threads);
 /// a message without a subject is a thread of its own. A late cc from a new domain starts a
 /// new thread — the price of threads without Mail's own thread ids.
 fn thread_key(subject: &str, message_id: &str, participants: &[String], owner_domains: &[String]) -> String {
@@ -795,18 +795,18 @@ mod tests {
 
     #[test]
     fn subjects_senders_and_blocks_read_right() {
-        let people = vec!["marina@keppel.com".to_owned(), "me@majoris.co".to_owned(), "duc@keppel.com".to_owned()];
+        let people = vec!["linh@initech.com".to_owned(), "me@majoris.co".to_owned(), "dat@initech.com".to_owned()];
         let mine = vec!["majoris.co".to_owned()];
-        assert_eq!(thread_key("Re: RE: Fwd: Lease terms  ", "x", &people, &mine), "lease terms|keppel.com");
-        assert_eq!(thread_key("Meeting", "x", &["a@marina.vn".to_owned()], &mine), "meeting|marina.vn", "the same subject with another company is another thread");
+        assert_eq!(thread_key("Re: RE: Fwd: Lease terms  ", "x", &people, &mine), "lease terms|initech.com");
+        assert_eq!(thread_key("Meeting", "x", &["a@fabrikam.vn".to_owned()], &mine), "meeting|fabrikam.vn", "the same subject with another company is another thread");
         assert_eq!(thread_key("", "m9@x", &people, &mine), "msg:m9@x", "no subject: a thread of its own");
-        assert_eq!(split_sender("Marina Tran <Marina@Keppel.com>"), ("Marina Tran".into(), "marina@keppel.com".into()));
-        assert_eq!(split_sender("duc@keppel.com"), (String::new(), "duc@keppel.com".into()));
+        assert_eq!(split_sender("Linh Tran <Linh@Initech.com>"), ("Linh Tran".into(), "linh@initech.com".into()));
+        assert_eq!(split_sender("dat@initech.com"), (String::new(), "dat@initech.com".into()));
         assert!(is_blocked(&["@spam.example".into()], "x@spam.example"));
         assert!(is_blocked(&["bob@x.com".into()], "bob@x.com"));
         assert!(!is_blocked(&["@spam.example".into()], "x@fine.example"));
-        assert_eq!(host_of(concat!("https", "://www.Keppel.com/about")), "keppel.com");
-        let answer = parse_rows(&format!("ME{FS}Me@Majoris.co,me2@majoris.co{RS}<a1@x>{FS}Re: Lease{FS}Marina Tran <marina@keppel.com>{FS}2026-11-02T10:00:00{FS}me@majoris.co{FS}{FS}in{FS}Hi   there{RS}<a0@x>{FS}Older{FS}marina@keppel.com{FS}2026-10-02T10:00:00{FS}{FS}{FS}in{FS}{RS}"));
+        assert_eq!(host_of(concat!("https", "://www.Initech.com/about")), "initech.com");
+        let answer = parse_rows(&format!("ME{FS}Me@Majoris.co,me2@majoris.co{RS}<a1@x>{FS}Re: Lease{FS}Linh Tran <linh@initech.com>{FS}2026-11-02T10:00:00{FS}me@majoris.co{FS}{FS}in{FS}Hi   there{RS}<a0@x>{FS}Older{FS}linh@initech.com{FS}2026-10-02T10:00:00{FS}{FS}{FS}in{FS}{RS}"));
         assert_eq!(answer.owner, ["me@majoris.co", "me2@majoris.co"]);
         assert_eq!(answer.messages.len(), 2);
         assert_eq!(answer.messages[0].message_id, "a1@x", "newest first");
@@ -825,18 +825,18 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = records::object(&pool, "company").await.unwrap();
-            let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land", "domainName": { "primaryLinkUrl": "keppel.com" } }), &actor).await.unwrap();
+            let initech = query::create(&pool, &company, &json!({ "name": "Initech Land", "domainName": { "primaryLinkUrl": "initech.com" } }), &actor).await.unwrap();
             let person = records::object(&pool, "person").await.unwrap();
-            let marina = query::create(&pool, &person, &json!({ "name": { "firstName": "Marina", "lastName": "Tran" }, "emails": { "primaryEmail": "marina@keppel.com", "additionalEmails": ["mt@gmail.example"] }, "company": keppel["id"] }), &actor).await.unwrap();
-            let marina_id = marina["id"].as_str().unwrap().to_owned();
-            assert_eq!(handles_of(&pool, &person, &marina_id).await.unwrap(), ["marina@keppel.com", "mt@gmail.example"]);
-            let mut company_handles = handles_of(&pool, &company, keppel["id"].as_str().unwrap()).await.unwrap();
+            let linh = query::create(&pool, &person, &json!({ "name": { "firstName": "Linh", "lastName": "Tran" }, "emails": { "primaryEmail": "linh@initech.com", "additionalEmails": ["lt@gmail.example"] }, "company": initech["id"] }), &actor).await.unwrap();
+            let linh_id = linh["id"].as_str().unwrap().to_owned();
+            assert_eq!(handles_of(&pool, &person, &linh_id).await.unwrap(), ["linh@initech.com", "lt@gmail.example"]);
+            let mut company_handles = handles_of(&pool, &company, initech["id"].as_str().unwrap()).await.unwrap();
             company_handles.sort();
-            assert_eq!(company_handles, ["@keppel.com", "marina@keppel.com", "mt@gmail.example"]);
+            assert_eq!(company_handles, ["@initech.com", "linh@initech.com", "lt@gmail.example"]);
             let fetched = vec![
-                Fetched { message_id: "m1@x".into(), subject: "Lease terms".into(), sender_name: "Marina Tran".into(), sender_handle: "marina@keppel.com".into(), received_at: "2026-11-01T09:00:00".into(), to: vec!["me@majoris.co".into()], cc: vec!["duc@keppel.com".into()], direction: "in".into(), snippet: "Please find the terms".into() },
-                Fetched { message_id: "m2@x".into(), subject: "Re: Lease terms".into(), sender_name: "Tien".into(), sender_handle: "me@majoris.co".into(), received_at: "2026-11-02T09:00:00".into(), to: vec!["marina@keppel.com".into()], cc: vec![], direction: "out".into(), snippet: "Thanks, agreed".into() },
-                Fetched { message_id: "m3@x".into(), subject: "Newsletter".into(), sender_name: "".into(), sender_handle: "news@spam.example".into(), received_at: "2026-11-02T10:00:00".into(), to: vec!["mt@gmail.example".into()], cc: vec![], direction: "in".into(), snippet: "Buy".into() },
+                Fetched { message_id: "m1@x".into(), subject: "Lease terms".into(), sender_name: "Linh Tran".into(), sender_handle: "linh@initech.com".into(), received_at: "2026-11-01T09:00:00".into(), to: vec!["me@majoris.co".into()], cc: vec!["dat@initech.com".into()], direction: "in".into(), snippet: "Please find the terms".into() },
+                Fetched { message_id: "m2@x".into(), subject: "Re: Lease terms".into(), sender_name: "Khoa".into(), sender_handle: "me@majoris.co".into(), received_at: "2026-11-02T09:00:00".into(), to: vec!["linh@initech.com".into()], cc: vec![], direction: "out".into(), snippet: "Thanks, agreed".into() },
+                Fetched { message_id: "m3@x".into(), subject: "Newsletter".into(), sender_name: "".into(), sender_handle: "news@spam.example".into(), received_at: "2026-11-02T10:00:00".into(), to: vec!["lt@gmail.example".into()], cc: vec![], direction: "in".into(), snippet: "Buy".into() },
             ];
             block(&pool, "@spam.example").await.unwrap();
             let blocked: Vec<String> = blocklist(&pool).await.unwrap().into_iter().map(|b| b.handle).collect();
@@ -845,27 +845,27 @@ mod tests {
             let (threads,): (i64,) = sqlx::query_as("SELECT count(*) FROM message_thread").fetch_one(&pool).await.unwrap();
             assert_eq!(threads, 1, "the two lease messages share a thread; the blocked newsletter is left out");
             // Fresh enough: no Mail read (there is none in a test), the rows come from the cache.
-            set_setting(&pool, &format!("mail:refreshed:person:{marina_id}"), &chrono::Utc::now().to_rfc3339()).await.unwrap();
-            let got = threads_for_test(&pool, &person, &marina_id).await;
+            set_setting(&pool, &format!("mail:refreshed:person:{linh_id}"), &chrono::Utc::now().to_rfc3339()).await.unwrap();
+            let got = threads_for_test(&pool, &person, &linh_id).await;
             assert_eq!(got.threads.len(), 1);
             let t = &got.threads[0];
             assert_eq!((t.subject.as_str(), t.count, t.latest_message_id.as_str()), ("Lease terms", 2, "m2@x"));
             assert_eq!(t.snippet, "Thanks, agreed");
-            let marina_part = t.participants.iter().find(|p| p.handle == "marina@keppel.com").unwrap();
-            assert_eq!(marina_part.record.as_ref().map(|r| r.label.as_str()), Some("Marina Tran"));
-            let duc = t.participants.iter().find(|p| p.handle == "duc@keppel.com").unwrap();
-            assert_eq!(duc.record.as_ref().map(|r| (r.object.as_str(), r.label.as_str())), Some(("companies", "Keppel Land")), "an unknown address at a known domain points at the company");
-            assert_eq!(got.unknown.iter().map(|u| u.handle.as_str()).collect::<Vec<_>>(), ["duc@keppel.com"], "the owner's own address is never proposed");
+            let linh_part = t.participants.iter().find(|p| p.handle == "linh@initech.com").unwrap();
+            assert_eq!(linh_part.record.as_ref().map(|r| r.label.as_str()), Some("Linh Tran"));
+            let dat = t.participants.iter().find(|p| p.handle == "dat@initech.com").unwrap();
+            assert_eq!(dat.record.as_ref().map(|r| (r.object.as_str(), r.label.as_str())), Some(("companies", "Initech Land")), "an unknown address at a known domain points at the company");
+            assert_eq!(got.unknown.iter().map(|u| u.handle.as_str()).collect::<Vec<_>>(), ["dat@initech.com"], "the owner's own address is never proposed");
             set_settings(&pool, &MailSettings { auto_create: "sent_only".into(), visibility: "subject".into() }).await.unwrap();
-            assert!(threads_for_test(&pool, &person, &marina_id).await.unknown.is_empty(), "nothing was sent to Duc");
+            assert!(threads_for_test(&pool, &person, &linh_id).await.unknown.is_empty(), "nothing was sent to Dat");
             set_settings(&pool, &MailSettings { auto_create: "deactivated".into(), visibility: "everything".into() }).await.unwrap();
-            assert!(threads_for_test(&pool, &person, &marina_id).await.unknown.is_empty());
+            assert!(threads_for_test(&pool, &person, &linh_id).await.unknown.is_empty());
             assert!(set_settings(&pool, &MailSettings { auto_create: "maybe".into(), visibility: "subject".into() }).await.is_err());
-            let added = add_person(&pool, "duc@keppel.com", "", &actor).await.unwrap();
-            assert_eq!(added["name"]["firstName"], "duc");
-            assert_eq!(added["company"]["label"], "Keppel Land");
+            let added = add_person(&pool, "dat@initech.com", "", &actor).await.unwrap();
+            assert_eq!(added["name"]["firstName"], "dat");
+            assert_eq!(added["company"]["label"], "Initech Land");
             assert_eq!(messages(&pool, &t.id).await.unwrap().len(), 2);
-            let company_threads = threads_for_test(&pool, &company, keppel["id"].as_str().unwrap()).await;
+            let company_threads = threads_for_test(&pool, &company, initech["id"].as_str().unwrap()).await;
             assert_eq!(company_threads.threads.len(), 1, "the company sees its people's and its domain's threads");
             hub.close_all().await;
         });

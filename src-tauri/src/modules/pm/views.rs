@@ -308,7 +308,7 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let new = |name: &str, id: &str| NewPmProject { name: name.into(), identifier: id.into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() };
-            let p = pm::create(&pool, new("VIFC Fintech Hub", "VIFC")).await.unwrap();
+            let p = pm::create(&pool, new("Contoso Fintech Hub", "CTSO")).await.unwrap();
             let q = pm::create(&pool, new("Sandbox", "SB")).await.unwrap();
             let done = settings::states(&pool, &p.id).await.unwrap().into_iter().find(|s| s.name == "Done").unwrap().id;
             let make = |project: &str, name: &str, due: &str, mine: bool| ItemInput { project_id: project.into(), name: name.into(), target_date: Some(due.into()), assignees: if mine { vec!["me".into()] } else { vec![] }, ..ItemInput::default() };
@@ -324,15 +324,15 @@ mod tests {
             let found = items::query(&pool, None, &rules, today, WeekStart::Monday).await.unwrap();
             let mut keys: Vec<&str> = found.iter().map(|i| i.key.as_str()).collect();
             keys.sort();
-            assert_eq!(keys, ["SB-1", "VIFC-1"], "both projects, only what's mine, due this week and open");
+            assert_eq!(keys, ["CTSO-1", "SB-1"], "both projects, only what's mine, due this week and open");
             assert_eq!(items::query(&pool, Some(&p.id), &rules, today, WeekStart::Monday).await.unwrap().len(), 1, "one project");
             // A Sunday week (1–7 November) leaves the Monday-week edge as it is here; next week moves on.
             assert_eq!(items::query(&pool, None, &[rule("due", "is", &["next_week"])], today, WeekStart::Monday).await.unwrap().len(), 0);
             assert_eq!(items::query(&pool, None, &[rule("due", "between", &["2026-11-01", "2026-11-30"])], today, WeekStart::Monday).await.unwrap().len(), 4);
             assert_eq!(items::query(&pool, None, &[rule("assignees", "in", &["none"])], today, WeekStart::Monday).await.unwrap().len(), 1, "no assignee");
             assert_eq!(items::query(&pool, None, &[rule("title", "contains", &["the"])], today, WeekStart::Monday).await.unwrap().len(), 5);
-            // Entity: the project's (0.13.1). VIFC's four items are hers; Sandbox has none.
-            let input = crate::modules::entities::EntityInput { name: "VIFC".into(), color: String::new(), meeting_type_id: None };
+            // Entity: the project's (0.13.1). Contoso's four items are hers; Sandbox has none.
+            let input = crate::modules::entities::EntityInput { name: "Contoso".into(), color: String::new(), meeting_type_id: None };
             let e = crate::modules::entities::create(&pool, input).await.unwrap();
             crate::modules::entities::set_project(&pool, &p.id, Some(&e.id)).await.unwrap();
             let by = |op: &str, v: &[&str]| {
@@ -342,7 +342,7 @@ mod tests {
             assert_eq!((by("in", &[&e.id]).await, by("not_in", &[&e.id]).await, by("in", &["none"]).await), (4, 1, 1));
             assert_eq!(by("in", &[&e.id, "none"]).await, 5);
             let counts = crate::modules::pm::analytics::insights(&pool, None, "entity").await.unwrap();
-            assert_eq!(counts.iter().map(|c| (c.label.as_str(), c.total)).collect::<Vec<_>>(), [("VIFC", 4), ("No entity", 1)]);
+            assert_eq!(counts.iter().map(|c| (c.label.as_str(), c.total)).collect::<Vec<_>>(), [("Contoso", 4), ("No entity", 1)]);
             assert!(items::query(&pool, None, &[rule("colour", "in", &["red"])], today, WeekStart::Monday).await.is_err());
             assert!(items::query(&pool, None, &[rule("due", "between", &["this_week"])], today, WeekStart::Monday).await.is_err(), "between needs two days");
 

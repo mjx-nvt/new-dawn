@@ -403,51 +403,51 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let vifc = create(&pool, input("VIFC")).await.unwrap();
-            let smifc = create(&pool, input(" SMIFC ")).await.unwrap();
-            assert_eq!((vifc.color.as_str(), smifc.color.as_str()), ("entity-1", "entity-2"), "the next free colour");
-            assert_eq!(smifc.name, "SMIFC");
-            assert!(vifc.is_default && !smifc.is_default, "the first is the Default");
-            assert_ne!(vifc.brand_id, smifc.brand_id, "each its own brand");
-            assert!(create(&pool, input("vifc")).await.is_err(), "one name per active entity");
+            let contoso = create(&pool, input("Contoso")).await.unwrap();
+            let fabrikam = create(&pool, input(" Fabrikam ")).await.unwrap();
+            assert_eq!((contoso.color.as_str(), fabrikam.color.as_str()), ("entity-1", "entity-2"), "the next free colour");
+            assert_eq!(fabrikam.name, "Fabrikam");
+            assert!(contoso.is_default && !fabrikam.is_default, "the first is the Default");
+            assert_ne!(contoso.brand_id, fabrikam.brand_id, "each its own brand");
+            assert!(create(&pool, input("contoso")).await.is_err(), "one name per active entity");
 
             sqlx::query("INSERT INTO meeting (id, title, held_on) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z')")
                 .execute(&pool)
                 .await
                 .unwrap();
-            set_meeting(&pool, "m1", Some(&smifc.id)).await.unwrap();
-            assert_eq!(get(&pool, &smifc.id).await.unwrap().meetings, 1);
-            assert!(set_meeting(&pool, "nope", Some(&smifc.id)).await.is_err());
-            assert!(set_project(&pool, "nope", Some(&smifc.id)).await.is_err());
+            set_meeting(&pool, "m1", Some(&fabrikam.id)).await.unwrap();
+            assert_eq!(get(&pool, &fabrikam.id).await.unwrap().meetings, 1);
+            assert!(set_meeting(&pool, "nope", Some(&fabrikam.id)).await.is_err());
+            assert!(set_project(&pool, "nope", Some(&fabrikam.id)).await.is_err());
 
             // The Default moves; renaming renames its brand.
-            let made = update(&pool, &smifc.id, EntityPatch { is_default: Some(true), ..patch() }).await.unwrap();
-            assert!(made.is_default && !get(&pool, &vifc.id).await.unwrap().is_default);
-            update(&pool, &smifc.id, EntityPatch { name: Some("SMIFC Hub".into()), ..patch() }).await.unwrap();
-            let (brand,): (String,) = sqlx::query_as("SELECT name FROM brand WHERE id = ?").bind(&smifc.brand_id).fetch_one(&pool).await.unwrap();
-            assert_eq!(brand, "SMIFC Hub");
+            let made = update(&pool, &fabrikam.id, EntityPatch { is_default: Some(true), ..patch() }).await.unwrap();
+            assert!(made.is_default && !get(&pool, &contoso.id).await.unwrap().is_default);
+            update(&pool, &fabrikam.id, EntityPatch { name: Some("Fabrikam Hub".into()), ..patch() }).await.unwrap();
+            let (brand,): (String,) = sqlx::query_as("SELECT name FROM brand WHERE id = ?").bind(&fabrikam.brand_id).fetch_one(&pool).await.unwrap();
+            assert_eq!(brand, "Fabrikam Hub");
 
             // Merging the Default passes it on, and archives the merged one; a saved view's Entity
             // filter names the kept one, once.
             use crate::modules::pm::{display::PmDisplay, filters::PmRule, views};
             let rule = |values: &[&str]| vec![PmRule { field: "entity".into(), op: "in".into(), values: values.iter().map(|v| v.to_string()).collect() }];
-            let view = views::PmViewInput { project_id: None, name: "Theirs".into(), description: String::new(), rules: rule(&[&smifc.id, &vifc.id]), display: PmDisplay::default(), is_private: false };
+            let view = views::PmViewInput { project_id: None, name: "Theirs".into(), description: String::new(), rules: rule(&[&fabrikam.id, &contoso.id]), display: PmDisplay::default(), is_private: false };
             let view = views::create(&pool, view).await.unwrap();
-            let into = merge(&pool, &smifc.id, &vifc.id).await.unwrap();
-            assert_eq!(views::get(&pool, &view.id).await.unwrap().rules, rule(&[&vifc.id]));
+            let into = merge(&pool, &fabrikam.id, &contoso.id).await.unwrap();
+            assert_eq!(views::get(&pool, &view.id).await.unwrap().rules, rule(&[&contoso.id]));
             assert_eq!(into.meetings, 1, "the meeting moved");
             assert!(into.is_default, "the Default passed on");
-            let gone = get(&pool, &smifc.id).await.unwrap();
+            let gone = get(&pool, &fabrikam.id).await.unwrap();
             assert!(gone.archived && !gone.is_default);
             assert_eq!(list(&pool, false).await.unwrap().len(), 1);
             assert_eq!(list(&pool, true).await.unwrap().len(), 2);
             // Archiving the Default leaves none; the next one made becomes it.
-            assert!(!update(&pool, &vifc.id, EntityPatch { archived: Some(true), ..patch() }).await.unwrap().is_default);
+            assert!(!update(&pool, &contoso.id, EntityPatch { archived: Some(true), ..patch() }).await.unwrap().is_default);
             assert!(create(&pool, input("Majoris")).await.unwrap().is_default);
 
-            let renamed = update(&pool, &vifc.id, EntityPatch { archived: Some(false), color: Some("entity-5".into()), ..patch() }).await.unwrap();
+            let renamed = update(&pool, &contoso.id, EntityPatch { archived: Some(false), color: Some("entity-5".into()), ..patch() }).await.unwrap();
             assert_eq!(renamed.color, "entity-5");
-            assert!(update(&pool, &vifc.id, EntityPatch { color: Some("red".into()), ..patch() }).await.is_err());
+            assert!(update(&pool, &contoso.id, EntityPatch { color: Some("red".into()), ..patch() }).await.is_err());
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);
@@ -465,7 +465,7 @@ mod tests {
             // As 0.13.0 left a library: a default brand two entities share (with a logo), a filled-in
             // brand nobody uses, and an empty one nobody uses.
             for (id, name, org, tokens, default) in [
-                ("b-shared", "SMIFC", "SMIFC", look("SM"), 1),
+                ("b-shared", "Fabrikam", "Fabrikam", look("FB"), 1),
                 ("b-unused", "Majoris brand", "Majoris", look("MJ"), 0),
                 ("b-empty", "Default", "", serde_json::to_string(&BrandTokens { signature_title: "GM".into(), ..BrandTokens::default() }).unwrap(), 0),
             ] {
@@ -475,7 +475,7 @@ mod tests {
             }
             std::fs::create_dir_all(brands::folder(&library, "b-shared")).unwrap();
             std::fs::write(brands::folder(&library, "b-shared").join("logo-1.png"), b"png").unwrap();
-            for (id, name, at) in [("e1", "SMIFC", "2026-12-01T00:00:00Z"), ("e2", "VIFC", "2026-12-02T00:00:00Z")] {
+            for (id, name, at) in [("e1", "Fabrikam", "2026-12-01T00:00:00Z"), ("e2", "Contoso", "2026-12-02T00:00:00Z")] {
                 sqlx::query("INSERT INTO entity (id, name, color, brand_id, created_at) VALUES (?, ?, 'entity-1', 'b-shared', ?)")
                     .bind(id).bind(name).bind(at).execute(&pool).await.unwrap();
             }
@@ -488,7 +488,7 @@ mod tests {
             assert_eq!(e1.brand_id, "b-shared", "the oldest keeps it");
             assert_ne!(e2.brand_id, "b-shared", "the other gets a copy");
             let copy = brands::get(&pool, &library, &e2.brand_id).await.unwrap();
-            assert_eq!((copy.name.as_str(), copy.organisation.as_str(), copy.tokens.reference_prefix.as_str()), ("VIFC", "SMIFC", "SM"));
+            assert_eq!((copy.name.as_str(), copy.organisation.as_str(), copy.tokens.reference_prefix.as_str()), ("Contoso", "Fabrikam", "FB"));
             assert!(brands::folder(&library, &e2.brand_id).join("logo-1.png").is_file(), "with its files");
             let all = list(&pool, true).await.unwrap();
             let majoris = all.iter().find(|e| e.brand_id == "b-unused").expect("the unused brand became an entity");

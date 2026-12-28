@@ -946,7 +946,7 @@ mod tests {
         assert_eq!(excel_date(45_658.5), "2025-01-01T12:00:00");
         assert_eq!(number_text(1_234.0), "1234");
         assert_eq!(number_text(12.5), "12.5");
-        assert_eq!(host_of(concat!("https", "://www.Keppel.com/")), "keppel.com");
+        assert_eq!(host_of(concat!("https", "://www.Initech.com/")), "initech.com");
         assert!(looks_like_uuid("01a198a3-61da-7178-80a5-fbbafdf2e1f6"));
     }
 
@@ -963,10 +963,10 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::import(None, "people.csv");
             let company = object(&pool, "company").await.unwrap();
-            query::create(&pool, &company, &json!({ "name": "Keppel Land", "domainName": { "primaryLinkUrl": "www.keppel.com" } }), &actor).await.unwrap();
+            query::create(&pool, &company, &json!({ "name": "Initech Land", "domainName": { "primaryLinkUrl": "www.initech.com" } }), &actor).await.unwrap();
             let person = object(&pool, "person").await.unwrap();
             let file = root.join("people.csv");
-            std::fs::write(&file, "firstName,lastName,email,jobTitle,companyDomain\nMarina,Tran,marina@keppel.com,Leasing Manager,keppel.com\nDuc,Le,duc@keppel.com,CEO,www.keppel.com\nNo,Body,nobody@x.com,Clerk,nowhere.example\n").unwrap();
+            std::fs::write(&file, "firstName,lastName,email,jobTitle,companyDomain\nLinh,Tran,linh@initech.com,Leasing Manager,initech.com\nDat,Le,dat@initech.com,CEO,www.initech.com\nNo,Body,nobody@x.com,Clerk,nowhere.example\n").unwrap();
             let opened = open(&pool, &person, &file).await.unwrap();
             let fields: Vec<Option<&str>> = opened.mapping.iter().map(|m| m.field.as_deref()).collect();
             assert_eq!(fields, [Some("name"), Some("name"), Some("emails"), Some("jobTitle"), Some("company")]);
@@ -980,16 +980,16 @@ mod tests {
             assert!(preview.rows[2].errors[0].message.starts_with("Can't connect to company"), "{}", preview.rows[2].errors[0].message);
             let report = run(&pool, &person, "people.csv", &opened.table, &opened.mapping, opened.identifier.as_deref(), &actor).await.unwrap();
             assert_eq!((report.created, report.updated, report.skipped), (2, 0, 1));
-            let (linked,): (i64,) = sqlx::query_as("SELECT count(*) FROM person WHERE company_id = (SELECT id FROM company WHERE name = 'Keppel Land')").fetch_one(&pool).await.unwrap();
+            let (linked,): (i64,) = sqlx::query_as("SELECT count(*) FROM person WHERE company_id = (SELECT id FROM company WHERE name = 'Initech Land')").fetch_one(&pool).await.unwrap();
             assert_eq!(linked, 2, "both people point at the company");
             // The same people with new titles.
-            std::fs::write(&file, "firstName,lastName,email,jobTitle\nMarina,Tran,MARINA@keppel.com,Head of Leasing\nDuc,Le,duc@keppel.com,Chairman\n").unwrap();
+            std::fs::write(&file, "firstName,lastName,email,jobTitle\nLinh,Tran,LINH@initech.com,Head of Leasing\nDat,Le,dat@initech.com,Chairman\n").unwrap();
             let again = open(&pool, &person, &file).await.unwrap();
             let report = run(&pool, &person, "people.csv", &again.table, &again.mapping, again.identifier.as_deref(), &actor).await.unwrap();
             assert_eq!((report.created, report.updated, report.skipped), (0, 2, 0));
             let (people,): (i64,) = sqlx::query_as("SELECT count(*) FROM person WHERE deleted_at IS NULL").fetch_one(&pool).await.unwrap();
             assert_eq!(people, 2, "updated, not duplicated");
-            let (title,): (String,) = sqlx::query_as("SELECT title FROM person WHERE emails_primary = 'duc@keppel.com'").fetch_one(&pool).await.unwrap();
+            let (title,): (String,) = sqlx::query_as("SELECT title FROM person WHERE emails_primary = 'dat@initech.com'").fetch_one(&pool).await.unwrap();
             assert_eq!(title, "Chairman");
             // The export: Id, then the view's fields, a composite as its parts, a relation as label and id.
             let out = root.join("people-out.csv");
@@ -998,7 +998,7 @@ mod tests {
             assert_eq!(exported.row_count, 2);
             let rows = csv::parse(&std::fs::read_to_string(&out).unwrap());
             assert_eq!(rows[0], ["Id", "Name / First Name", "Name / Last Name", "Emails / Primary Email", "Emails / Additional Emails", "Job title", "Company", "Company / Id"]);
-            assert!(rows[1..].iter().any(|r| r[1] == "Duc" && r[5] == "Chairman" && r[6] == "Keppel Land" && looks_like_uuid(&r[7])));
+            assert!(rows[1..].iter().any(|r| r[1] == "Dat" && r[5] == "Chairman" && r[6] == "Initech Land" && looks_like_uuid(&r[7])));
             let jobs = jobs(&pool).await.unwrap();
             assert_eq!(jobs.len(), 3);
             assert_eq!(jobs[0].kind, "export");

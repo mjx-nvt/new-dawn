@@ -127,7 +127,7 @@ const WEEKDAYS: &[(&str, Weekday)] = &[
     ("cn", Weekday::Sun),
 ];
 
-/// Short forms that are also words or names ("doanh thu", "Sun Group", "CN Hà Nội"): a day only
+/// Short forms that are also words or names ("doanh thu", "Sun Harbor Group", "CN Hà Nội"): a day only
 /// alone or beside a word that dates it ("by Thu", "trước T6", "T3 tuần sau").
 const SHORT_DAYS: &[&str] = &[
     "thu", "sat", "sun", "cn", "t2", "t3", "t4", "t5", "t6", "t7",
@@ -482,7 +482,7 @@ mod tests {
             ("Sau khi chốt doanh thu", Due::Text),
             ("Chờ chị Mai duyệt", Due::Text),
             ("mai mốt", Due::Text),
-            ("Sau buổi làm việc với Sun Group", Due::Text),
+            ("Sau buổi làm việc với Sun Harbor Group", Due::Text),
             ("CN Hà Nội duyệt", Due::Text),
             ("tuần thứ 2 của tháng 11", Due::Text), // ordinals: the 2nd week, not Monday
             ("sau buổi họp thứ hai", Due::Text),

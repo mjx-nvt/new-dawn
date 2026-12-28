@@ -47,11 +47,11 @@ export default function VocabularyPanel() {
         >
           <label className="field">
             <span className="fieldLabel">Term</span>
-            <input className="input" value={term} placeholder="WiredScore" onChange={(e) => setTerm(e.target.value)} />
+            <input className="input" value={term} placeholder="ClearPath" onChange={(e) => setTerm(e.target.value)} />
           </label>
           <label className="field">
             <span className="fieldLabel">Misheard as (comma-separated)</span>
-            <input className="input" value={heard} placeholder="Wired Score, Wire Score" onChange={(e) => setHeard(e.target.value)} />
+            <input className="input" value={heard} placeholder="Clear Path, Clear Pass" onChange={(e) => setHeard(e.target.value)} />
           </label>
           <button type="submit" className="btn btnPrimary" disabled={!term.trim() || save.isPending}>
             Add

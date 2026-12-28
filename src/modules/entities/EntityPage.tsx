@@ -565,7 +565,7 @@ function Preview({ brand }: { brand: Brand }) {
               <tr>
                 <td>QĐ-01</td>
                 <td>Start the pilot on 15 January</td>
-                <td>Lan Tran</td>
+                <td>Mai Vo</td>
               </tr>
               <tr>
                 <td>QĐ-02</td>

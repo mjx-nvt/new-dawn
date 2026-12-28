@@ -198,19 +198,19 @@ mod tests {
     use super::*;
     use resvg::tiny_skia::Color;
 
-    fn vifc(name: &str) -> std::path::PathBuf {
+    fn pack_logo(name: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../brands/vifc/logo")
             .join(name)
     }
 
     #[test]
-    fn the_vifc_logo_turns_into_its_official_white_version() {
+    fn the_pack_logo_turns_into_its_official_white_version() {
         let original =
-            std::fs::read_to_string(vifc("smifc_fintech_hub_logo_original_tag_sm.svg")).unwrap();
+            std::fs::read_to_string(pack_logo("smifc_fintech_hub_logo_original_tag_sm.svg")).unwrap();
         let ours = raster(white_svg(&original).unwrap().as_bytes(), true, 600).unwrap();
         let official = raster(
-            &std::fs::read(vifc("smifc_fintech_hub_logo_full_white_tag_sm.svg")).unwrap(),
+            &std::fs::read(pack_logo("smifc_fintech_hub_logo_full_white_tag_sm.svg")).unwrap(),
             true,
             600,
         )

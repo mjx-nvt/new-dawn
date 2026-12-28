@@ -448,7 +448,7 @@ pub fn estimate_tokens(text: &str) -> u32 {
     (text.chars().count() as u32).div_ceil(3)
 }
 
-/// Who spoke a line, as the summary and the tasks agent read it: the voice's name ("Ryan: ",
+/// Who spoke a line, as the summary and the tasks agent read it: the voice's name ("Owen: ",
 /// "Speaker 2: "), else "{owner}: " for the owner (their microphone, or their voice), "Call: " for
 /// the call, nothing when not known.
 pub(crate) fn speaker_label(s: &TranscriptSegment, owner: Option<&str>) -> String {
@@ -572,8 +572,8 @@ pub(super) const FAMILY_NAMES: &[&str] = &[
 ];
 
 /// Whether two names are the same person: the same name (folded), or every name word of one is
-/// in the other ("Lan" and "Dr. Lan"; "Tien Nguyen" and "Nguyễn Văn Tiến"). A shared surname
-/// isn't enough — "Nguyễn Thị Lan" is someone else, and so is "Mr. Nguyen", who has nothing
+/// in the other ("Lan" and "Dr. Lan"; "Khoa Pham" and "Phạm Văn Khoa"). A shared surname
+/// isn't enough — "Phạm Thị Lan" is someone else, and so is "Mr. Pham", who has nothing
 /// but a family name.
 pub(crate) fn same_person(a: &str, b: &str) -> bool {
     let (words_a, words_b) = (name_words(a), name_words(b));
@@ -644,7 +644,7 @@ fn keep_mentioned(
 /// presenter. Then the owner — they recorded it — attends, first, with their title in this
 /// library: run after `apply_people`, so the people memory can't overwrite it. Their own row
 /// is the one with their name — a namesake ("Lê Minh") may be listed before "Đỗ Minh" — else
-/// another spelling of them ("Tien").
+/// another spelling of them ("Khoa").
 pub(super) fn settle_attendees(
     doc: &mut SummaryDoc,
     everyone_attends: bool,
@@ -1473,16 +1473,16 @@ mod tests {
     fn people_the_meeting_never_mentions_are_dropped() {
         let known = vec![Person {
             id: "1".into(),
-            name: "Đức".into(),
+            name: "Đạt".into(),
             title: String::new(),
             organisation: String::new(),
-            aliases: vec!["Duke".into()],
+            aliases: vec!["Dean".into()],
             updated_at: String::new(),
         }];
         let mut doc = SummaryDoc {
             attendees: vec![
                 Attendee {
-                    name: "Đức".into(),
+                    name: "Đạt".into(),
                     ..Attendee::default()
                 },
                 Attendee {
@@ -1494,7 +1494,7 @@ mod tests {
                     ..Attendee::default()
                 },
                 Attendee {
-                    name: "Tien".into(),
+                    name: "Khoa".into(),
                     title: "Director".into(),
                     ..Attendee::default()
                 },
@@ -1508,14 +1508,14 @@ mod tests {
                     task_id: None, waiting: false, at: String::new(),
                 },
                 ActionItem {
-                    owner: "Duke".into(),
+                    owner: "Dean".into(),
                     item: "send".into(),
                     due: String::new(),
                     done: false,
                     task_id: None, waiting: false, at: String::new(),
                 },
                 ActionItem {
-                    owner: "Nguyễn Văn Tiến".into(),
+                    owner: "Phạm Văn Khoa".into(),
                     item: "send the deck".into(),
                     due: String::new(),
                     done: false,
@@ -1524,24 +1524,24 @@ mod tests {
             ],
             ..SummaryDoc::default()
         };
-        let corpus = people::fold("[00:01] Duke will send the agenda. I'll send the deck.");
+        let corpus = people::fold("[00:01] Dean will send the agenda. I'll send the deck.");
         keep_mentioned(
             &mut doc,
             &known,
             &corpus,
             Some("Dr. Lan"),
-            Some("Nguyễn Văn Tiến"),
+            Some("Phạm Văn Khoa"),
         );
         let names: Vec<_> = doc.attendees.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(
             names,
-            vec!["Đức", "Dr. Lan", "Tien"],
-            "heard as Duke; the presenter and the owner stay unnamed; Ms. Chi was never mentioned"
+            vec!["Đạt", "Dr. Lan", "Khoa"],
+            "heard as Dean; the presenter and the owner stay unnamed; Ms. Chi was never mentioned"
         );
         assert_eq!(doc.attendees[2].title, "Director", "the title said is kept");
         assert_eq!(doc.action_items[0].owner, "Unassigned");
-        assert_eq!(doc.action_items[1].owner, "Duke");
-        assert_eq!(doc.action_items[2].owner, "Nguyễn Văn Tiến");
+        assert_eq!(doc.action_items[1].owner, "Dean");
+        assert_eq!(doc.action_items[2].owner, "Phạm Văn Khoa");
 
         // Short names and names that are also titles stay when said (here only in the notes).
         let mut doc = SummaryDoc {
@@ -1582,14 +1582,14 @@ mod tests {
             line(Speaker::Them, "Cảm ơn anh."),
         ];
         let mut doc = SummaryDoc {
-            attendees: ["Nguyễn Thị Lan", "Call participant", "Tien"]
+            attendees: ["Phạm Thị Lan", "Call participant", "Khoa"]
                 .map(|name| Attendee {
                     name: name.into(),
                     ..Attendee::default()
                 })
                 .to_vec(),
             action_items: vec![ActionItem {
-                owner: "Nguyễn Thị Lan".into(),
+                owner: "Phạm Thị Lan".into(),
                 item: "send the report".into(),
                 due: String::new(),
                 done: false,
@@ -1597,20 +1597,20 @@ mod tests {
             }],
             ..SummaryDoc::default()
         };
-        let owner = "Nguyễn Văn Tiến";
+        let owner = "Phạm Văn Khoa";
         let corpus = mention_corpus(&segments, None);
         keep_mentioned(&mut doc, &[], &corpus, None, Some(owner));
         let names: Vec<_> = doc.attendees.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, vec!["Tien"], "only the owner stays");
+        assert_eq!(names, vec!["Khoa"], "only the owner stays");
         assert_eq!(doc.action_items[0].owner, "Unassigned");
     }
 
     #[test]
     fn the_owner_attends_first_and_the_rest_follow_the_setting() {
         let owner = Owner {
-            name: "Nguyễn Văn Tiến".into(),
+            name: "Phạm Văn Khoa".into(),
             title: "Head of Hub".into(),
-            organisation: "VIFC".into(),
+            organisation: "Contoso".into(),
         };
         let doc_with = |names: &[&str]| SummaryDoc {
             attendees: names
@@ -1632,27 +1632,27 @@ mod tests {
         };
 
         // Off: only the presenter and the owner attend; a shared surname isn't the owner.
-        let mut doc = doc_with(&["Nguyễn Thị Lan", "Dr. Minh"]);
+        let mut doc = doc_with(&["Phạm Thị Lan", "Dr. Minh"]);
         settle_attendees(&mut doc, false, Some("Minh"), Some(&owner));
         let got: Vec<_> = doc.attendees.iter().map(row).collect();
         assert_eq!(
             got,
             vec![
                 (
-                    "Nguyễn Văn Tiến".into(),
+                    "Phạm Văn Khoa".into(),
                     "Head of Hub".into(),
-                    "VIFC".into(),
+                    "Contoso".into(),
                     true
                 ),
-                ("Nguyễn Thị Lan".into(), String::new(), String::new(), false),
+                ("Phạm Thị Lan".into(), String::new(), String::new(), false),
                 ("Dr. Minh".into(), String::new(), String::new(), true),
             ]
         );
         assert_eq!(doc.attendees[0].attendance, "Present");
 
-        // On: everyone attends; the model's "Tien" is the owner — their spelling, moved first,
+        // On: everyone attends; the model's "Khoa" is the owner — their spelling, moved first,
         // the title the meeting stated kept, the organisation filled.
-        let mut doc = doc_with(&["Lan", "Tien"]);
+        let mut doc = doc_with(&["Lan", "Khoa"]);
         doc.attendees[1].title = "Director".into();
         settle_attendees(&mut doc, true, None, Some(&owner));
         let got: Vec<_> = doc.attendees.iter().map(row).collect();
@@ -1660,9 +1660,9 @@ mod tests {
             got,
             vec![
                 (
-                    "Nguyễn Văn Tiến".into(),
+                    "Phạm Văn Khoa".into(),
                     "Director".into(),
-                    "VIFC".into(),
+                    "Contoso".into(),
                     true
                 ),
                 ("Lan".into(), String::new(), String::new(), true),
@@ -1675,13 +1675,13 @@ mod tests {
         assert_eq!(doc.attendees.len(), 1);
         assert!(!doc.attendees[0].attending);
 
-        assert!(same_person("Mr. Tien Nguyen", "Nguyễn Văn Tiến"));
+        assert!(same_person("Mr. Khoa Pham", "Phạm Văn Khoa"));
         assert!(!same_person("", "Lan"));
-        // A family name alone is nobody in particular: "Ms. Nguyen" isn't the owner.
-        assert!(!same_person("Mr. Nguyen", "Nguyễn Văn Tiến"));
-        assert!(!same_person("Nguyễn Văn Tiến", "Nguyễn"));
-        assert!(same_person("Nguyễn", "Nguyen"));
-        let mut doc = doc_with(&["Ms. Nguyen"]);
+        // A family name alone is nobody in particular: "Ms. Pham" isn't the owner.
+        assert!(!same_person("Mr. Pham", "Phạm Văn Khoa"));
+        assert!(!same_person("Phạm Văn Khoa", "Phạm"));
+        assert!(same_person("Phạm", "Pham"));
+        let mut doc = doc_with(&["Ms. Pham"]);
         doc.attendees[0].title = "Director".into();
         settle_attendees(&mut doc, true, None, Some(&owner));
         let got: Vec<_> = doc.attendees.iter().map(row).collect();
@@ -1689,12 +1689,12 @@ mod tests {
             got,
             vec![
                 (
-                    "Nguyễn Văn Tiến".into(),
+                    "Phạm Văn Khoa".into(),
                     "Head of Hub".into(),
-                    "VIFC".into(),
+                    "Contoso".into(),
                     true
                 ),
-                ("Ms. Nguyen".into(), "Director".into(), String::new(), true),
+                ("Ms. Pham".into(), "Director".into(), String::new(), true),
             ],
             "the owner is added, not swapped in for her"
         );
@@ -2012,8 +2012,8 @@ mod mailto_tests {
     #[test]
     fn encodes_mailto() {
         assert_eq!(
-            super::mailto("[VIFC] Họp — 1", "a&b\nc"),
-            "mailto:?subject=%5BVIFC%5D%20H%E1%BB%8Dp%20%E2%80%94%201&body=a%26b%0D%0Ac"
+            super::mailto("[Contoso] Họp — 1", "a&b\nc"),
+            "mailto:?subject=%5BContoso%5D%20H%E1%BB%8Dp%20%E2%80%94%201&body=a%26b%0D%0Ac"
         );
     }
 }

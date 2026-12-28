@@ -96,7 +96,7 @@ pub async fn get(
 }
 
 /// A markdown line split into what stays (list marker, checkbox, heading, quote — and an action
-/// item's bold owner, a name: "June" would become the month) and the words.
+/// item's bold owner, a name: "April" would become the month) and the words.
 fn split_marker(line: &str) -> (&str, &str) {
     let rest = line.trim_start();
     let mut at = line.len() - rest.len();
@@ -213,8 +213,8 @@ mod tests {
     #[test]
     fn keeps_markdown_markers_out_of_the_translation() {
         assert_eq!(
-            split_marker("- [ ] **June** — send it"),
-            ("- [ ] **June** — ", "send it")
+            split_marker("- [ ] **April** — send it"),
+            ("- [ ] **April** — ", "send it")
         );
         assert_eq!(
             split_marker("- [x] **Minh** - done"),
@@ -248,7 +248,7 @@ mod tests {
             let doc: SummaryDoc = serde_json::from_value(serde_json::json!({
                 "sections": [
                     {"kind": "overview", "title": "Overview", "markdown": "The team agreed to open the second entry point before the visit."},
-                    {"kind": "action_items", "title": "Action items", "markdown": "- [ ] **Ryan** — Send the basement layouts to Stu.\n- [x] **June** — Share the slides."}
+                    {"kind": "action_items", "title": "Action items", "markdown": "- [ ] **Owen** — Send the basement layouts to Ben.\n- [x] **April** — Share the slides."}
                 ],
                 "decisions": [], "action_items": [],
                 "highlights": ["A Gold rating is expected."],
@@ -264,12 +264,12 @@ mod tests {
             eprintln!("{:#?}", fr.sections);
             assert_eq!((fr.sections.len(), fr.highlights.len()), (2, 1));
             assert!(
-                fr.sections[1].markdown.starts_with("- [ ] **Ryan** — "),
+                fr.sections[1].markdown.starts_with("- [ ] **Owen** — "),
                 "{}",
                 fr.sections[1].markdown
             );
             assert!(
-                fr.sections[1].markdown.contains("**June** — "),
+                fr.sections[1].markdown.contains("**April** — "),
                 "a name, not the month"
             );
             assert!(
@@ -283,7 +283,7 @@ mod tests {
             let mut ticked = doc.clone();
             ticked.sections[1].markdown = ticked.sections[1]
                 .markdown
-                .replace("- [ ] **Ryan**", "- [x] **Ryan**");
+                .replace("- [ ] **Owen**", "- [x] **Owen**");
             let json = serde_json::to_string(&ticked).unwrap();
             save_summary(pool, "m1", &json, "", "", None, false, None)
                 .await
@@ -296,7 +296,7 @@ mod tests {
                     .stale
             );
             let mut newer = doc.clone();
-            newer.sections[1].markdown = newer.sections[1].markdown.replace("Ryan", "Ryan Do");
+            newer.sections[1].markdown = newer.sections[1].markdown.replace("Owen", "Owen Do");
             let json = serde_json::to_string(&newer).unwrap();
             save_summary(pool, "m1", &json, "", "", None, false, None)
                 .await

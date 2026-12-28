@@ -134,7 +134,7 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() })
+            let p = pm::create(&pool, NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() })
                 .await
                 .unwrap();
             let done = settings::states(&pool, &p.id).await.unwrap().into_iter().find(|s| s.name == "Done").unwrap().id;

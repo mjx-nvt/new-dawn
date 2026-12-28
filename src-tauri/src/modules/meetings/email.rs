@@ -24,7 +24,7 @@ pub struct EmailContext<'a> {
     pub owner: Option<&'a Owner>,
 }
 
-/// "Head of Hub · VIFC": the owner's title and organisation, the parts that are set.
+/// "Head of Hub · Contoso": the owner's title and organisation, the parts that are set.
 fn role(owner: &Owner, separator: &str) -> String {
     [owner.title.as_str(), owner.organisation.as_str()]
         .into_iter()
@@ -319,14 +319,14 @@ mod tests {
     #[test]
     fn renders_the_email() {
         let ctx = EmailContext {
-            label: "VIFC",
+            label: "Contoso",
             title: "Partner call",
             held_on: "2026-10-04T08:00:00.000Z",
             language: Language::En,
             owner: None,
         };
         let (subject, body) = render(&doc(), &ctx);
-        assert_eq!(subject, "[VIFC] Partner call — 4 Oct 2026");
+        assert_eq!(subject, "[Contoso] Partner call — 4 Oct 2026");
         assert!(body.starts_with(
             "Dear all,\n\nThe minutes of *Partner call* (4 Oct 2026) are attached. Key points:"
         ));
@@ -340,9 +340,9 @@ mod tests {
             "no name yet: no placeholder"
         );
         let owner = Owner {
-            name: "Nguyễn Văn Tiến".into(),
+            name: "Phạm Văn Khoa".into(),
             title: "Head of Hub".into(),
-            organisation: "VIFC".into(),
+            organisation: "Contoso".into(),
         };
         let (_, vi) = render(
             &doc(),
@@ -354,12 +354,12 @@ mod tests {
         );
         assert!(vi.starts_with("Kính gửi anh chị,"));
         assert!(
-            vi.ends_with("Trân trọng,  \nNguyễn Văn Tiến  \nHead of Hub · VIFC"),
+            vi.ends_with("Trân trọng,  \nPhạm Văn Khoa  \nHead of Hub · Contoso"),
             "{vi}"
         );
         let html = to_html(&vi);
         assert!(
-            html.contains("Trân trọng,<br />\nNguyễn Văn Tiến<br />"),
+            html.contains("Trân trọng,<br />\nPhạm Văn Khoa<br />"),
             "{html}"
         );
         let untitled = Owner {
@@ -373,25 +373,25 @@ mod tests {
                 ..ctx
             },
         );
-        assert!(body.ends_with("Best regards,  \nNguyễn Văn Tiến  \nVIFC"));
+        assert!(body.ends_with("Best regards,  \nPhạm Văn Khoa  \nContoso"));
     }
 
     #[test]
     fn the_models_sign_off_keeps_its_lines() {
         let md = line_breaks(
-            "Dear all,\n\nKey points:\n- Twelve deals\n- Sign by Friday\n\nBest regards,\nNguyễn Văn Tiến\nHead of Hub, VIFC",
+            "Dear all,\n\nKey points:\n- Twelve deals\n- Sign by Friday\n\nBest regards,\nPhạm Văn Khoa\nHead of Hub, Contoso",
         );
         let html = to_html(&md);
         assert!(
             html.starts_with("<p>Dear all,</p>\n<p>Key points:</p>\n<ul>\n<li>Twelve deals</li>")
                 && html.ends_with(
-                    "<p>Best regards,<br />\nNguyễn Văn Tiến<br />\nHead of Hub, VIFC</p>\n"
+                    "<p>Best regards,<br />\nPhạm Văn Khoa<br />\nHead of Hub, Contoso</p>\n"
                 ),
             "{html}"
         );
         assert_eq!(
             crate::kernel::export::model::plain(&md),
-            "Dear all,\nKey points:\n• Twelve deals\n• Sign by Friday\nBest regards,\nNguyễn Văn Tiến\nHead of Hub, VIFC"
+            "Dear all,\nKey points:\n• Twelve deals\n• Sign by Friday\nBest regards,\nPhạm Văn Khoa\nHead of Hub, Contoso"
         );
     }
 

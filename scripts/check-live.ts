@@ -136,8 +136,8 @@ assert.equal(copyText([], "discussion"), "");
 // owner's lines read "You"; a line no voice said has no label.
 const voiced = (start: number, id: string | null, name: string | null, speaker: "you" | null = null) => ({ ...line(start, start + 1_000, "x"), speaker_id: id, speaker_name: name, speaker });
 assert.deepEqual(
-  layoutLines([voiced(0, "a", "Ryan"), voiced(2_000, "a", "Ryan"), voiced(4_000, "b", "Ryan"), voiced(6_000, "c", "Speaker 3"), voiced(8_000, "o", null, "you"), voiced(10_000, null, null)], "discussion").map((l) => l.label),
-  ["Ryan", null, "Ryan", "Speaker 3", "You", null],
+  layoutLines([voiced(0, "a", "Owen"), voiced(2_000, "a", "Owen"), voiced(4_000, "b", "Owen"), voiced(6_000, "c", "Speaker 3"), voiced(8_000, "o", null, "you"), voiced(10_000, null, null)], "discussion").map((l) => l.label),
+  ["Owen", null, "Owen", "Speaker 3", "You", null],
   "voices label each change",
 );
 

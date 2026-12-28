@@ -219,7 +219,7 @@ pub struct PmRecent {
     pub kind: RecentKind,
     pub ref_id: String,
     pub project_id: String,
-    /// "VIFC-12 Draft the rules", a page's name, a project's.
+    /// "CTSO-12 Draft the rules", a page's name, a project's.
     pub label: String,
     pub project_name: String,
     pub visited_at: String,
@@ -394,7 +394,7 @@ pub struct DueWork {
     pub id: String,
     pub project_id: String,
     pub project_name: String,
-    /// "VIFC-12".
+    /// "CTSO-12".
     pub key: String,
     pub name: String,
     /// YYYY-MM-DD.
@@ -460,7 +460,7 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { cycles: true, pages: true, ..Features::default() } })
+            let p = pm::create(&pool, NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features { cycles: true, pages: true, ..Features::default() } })
                 .await
                 .unwrap();
 
@@ -474,8 +474,8 @@ mod tests {
             delete_sticky(&pool, &second.id).await.unwrap();
 
             // Quick links: an address once.
-            add_quick_link(&pool, "Sandbox rules", "vifc.gov.vn/sandbox").await.unwrap();
-            assert!(add_quick_link(&pool, "", &format!("{}://vifc.gov.vn/sandbox", "https")).await.is_err());
+            add_quick_link(&pool, "Sandbox rules", "contoso.vn/sandbox").await.unwrap();
+            assert!(add_quick_link(&pool, "", &format!("{}://contoso.vn/sandbox", "https")).await.is_err());
 
             // Widgets: all on by default; reordered and one off.
             assert_eq!(widgets(&pool).await.unwrap().iter().map(|w| w.key.as_str()).collect::<Vec<_>>(), WIDGETS);
@@ -490,7 +490,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(3));
             visit(&pool, RecentKind::Project, &p.id).await.unwrap();
             let seen = recents(&pool, None, 20).await.unwrap();
-            assert_eq!(seen.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), ["VIFC Fintech Hub", "VIFC-1 Draft the rules"]);
+            assert_eq!(seen.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), ["Contoso Fintech Hub", "CTSO-1 Draft the rules"]);
             assert_eq!(recents(&pool, Some(RecentKind::Item), 20).await.unwrap().len(), 1);
             super::super::cycles::create(&pool, super::super::cycles::CycleInput { project_id: p.id.clone(), name: "Sprint 1".into(), description: String::new(), start_date: None, end_date: None }, "me", super::super::cycles::today()).await.unwrap();
             assert_eq!(search(&pool, "sprint").await.unwrap().iter().map(|h| h.kind.as_str()).collect::<Vec<_>>(), ["cycle"]);

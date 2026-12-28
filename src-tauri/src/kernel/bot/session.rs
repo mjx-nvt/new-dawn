@@ -635,7 +635,7 @@ mod tests {
 <button aria-label="Turn off camera">c</button><button id=ask><span>Ask to join</span></button></div>
 <div id=lobby hidden>Asking to be let in…</div>
 <div id=call hidden>
- <div data-participant-id="1"><span class="notranslate">Ryan Lee</span><div id=i1></div></div>
+ <div data-participant-id="1"><span class="notranslate">Owen Lee</span><div id=i1></div></div>
  <div data-participant-id="2"><span class="notranslate">Mai Tran</span><div id=i2></div></div>
  <div data-participant-id="3"><div data-self-name="Notetaker"></div></div>
  <div data-avatar-count="4"></div>
@@ -660,8 +660,8 @@ async function talk() {
         let (report, bytes, level) = pretend(page, Platform::Meet, MEET.replace("!location.host.endsWith(\"meet.google.com\")", "false"));
         // The page plays the call in an element too (the Meet routes are heard): once, not twice.
         assert!((0.6..0.8).contains(&level), "a full-scale tone heard once: rms {level}");
-        assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
-        assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee") && report.spoken.iter().any(|s| s.name == "Mai Tran"));
+        assert!(report.participants.contains(&"Owen Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
+        assert!(report.spoken.iter().any(|s| s.name == "Owen Lee") && report.spoken.iter().any(|s| s.name == "Mai Tran"));
         assert!(bytes > 44 + 32_000 * 3, "seconds of the call's audio");
     }
 
@@ -680,7 +680,7 @@ async function talk() {
             people: 0,
             reason: None,
         }));
-        let (name, message) = super::super::introduce("Tien Nguyen");
+        let (name, message) = super::super::introduce("Khoa Pham");
         let run = Run {
             profile: dir.join("profile"),
             url: format!("file://{}", file.display()),
@@ -732,7 +732,7 @@ async function talk() {
  <button data-tid="roster-button">4</button>
  <button id="callingButtons-showMoreBtn" onclick="menu.hidden = false">More</button>
  <div id=menu hidden><div role="menuitem" onclick="caps.hidden = false; menu.hidden = true">Turn on live captions</div></div>
- <div data-stream-type="Video" data-tid="Ryan Lee"><div data-tid="voice-level-stream-outline" id=o1 style="display:none"></div></div>
+ <div data-stream-type="Video" data-tid="Owen Lee"><div data-tid="voice-level-stream-outline" id=o1 style="display:none"></div></div>
  <div data-stream-type="Video" data-tid="Mai Tran"><div data-tid="voice-level-stream-outline" id=o2 style="display:none"></div></div>
  <div data-tid="closed-caption-renderer-wrapper" id=caps hidden></div>
 </div><audio id=a autoplay></audio>
@@ -741,8 +741,8 @@ join.onclick = () => { if (!document.querySelector('[data-tid="prejoin-display-n
   setTimeout(() => { lobby.hidden = true; call.hidden = false; talk(); }, 2000); };
 async function talk() {
   let k = 0;
-  setInterval(() => { k++; const ryan = k % 4 < 2; o1.style.display = ryan ? 'block' : 'none'; o2.style.display = ryan ? 'none' : 'block';
-    if (k % 2 === 1) { const who = ryan ? 'Ryan Lee' : 'Mai Tran';
+  setInterval(() => { k++; const owen = k % 4 < 2; o1.style.display = owen ? 'block' : 'none'; o2.style.display = owen ? 'none' : 'block';
+    if (k % 2 === 1) { const who = owen ? 'Owen Lee' : 'Mai Tran';
       caps.insertAdjacentHTML('beforeend', `<div><span data-tid="author">${who}</span><span data-tid="closed-caption-text">line ${k} from ${who}</span></div>`); } }, 1000);
   const ctx = new AudioContext(); const osc = ctx.createOscillator(); const dest = ctx.createMediaStreamDestination(); osc.connect(dest); osc.start();
   const a = new RTCPeerConnection(), b = new RTCPeerConnection();
@@ -754,8 +754,8 @@ async function talk() {
 }
 </script>"#;
         let (report, bytes, _) = pretend(page, Platform::Teams, TEAMS.to_owned());
-        assert!(report.participants.contains(&"Ryan Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
-        assert!(report.spoken.iter().any(|s| s.name == "Ryan Lee" && s.text.starts_with("line")), "captions with their author");
+        assert!(report.participants.contains(&"Owen Lee".to_owned()) && report.participants.contains(&"Mai Tran".to_owned()));
+        assert!(report.spoken.iter().any(|s| s.name == "Owen Lee" && s.text.starts_with("line")), "captions with their author");
         assert!(report.spoken.iter().any(|s| s.name == "Mai Tran"), "both authors");
         // The tiles' speaking outline isn't read: on a real meeting it is drawn all the time.
         assert!(report.spoken.iter().all(|s| !s.text.is_empty()), "captions only");
@@ -805,7 +805,7 @@ async function talk() {
         let (platform, url) = Platform::of(&link).unwrap();
         let shared = Arc::new(Shared::default());
         let status = Arc::new(Mutex::new(NotetakerStatus { platform, state: NotetakerState::Starting, people: 0, reason: None }));
-        let owner = std::env::var("NEWDAWN_OWNER").unwrap_or_else(|_| "Tien Nguyen".into());
+        let owner = std::env::var("NEWDAWN_OWNER").unwrap_or_else(|_| "Khoa Pham".into());
         let (name, message) = super::super::introduce(&owner);
         let run = Run {
             profile: out.join("profile"),

@@ -3,7 +3,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-/// "  Nguyễn  Văn Tiến " → "nguyen van tien": case, accents, đ and spacing don't matter.
+/// "  Phạm  Văn Khoa " → "pham van khoa": case, accents, đ and spacing don't matter.
 pub fn fold(text: &str) -> String {
     let stripped: String = text
         .nfd()

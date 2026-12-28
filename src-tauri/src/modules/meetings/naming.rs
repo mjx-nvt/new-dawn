@@ -125,7 +125,7 @@ pub(crate) fn distance(a: &str, b: &str) -> usize {
 /// or whose surname-less form matches ("Minh" ↔ "Đỗ Minh").
 fn near<'a>(people: &'a [Person], name: &str) -> Option<&'a Person> {
     let key = people::fold(name);
-    // Two letters for names of four or more ("Duke" ↔ "Duc"), one for very short ones.
+    // Two letters for names of four or more ("Dean" ↔ "Dat"), one for very short ones.
     let allowed = if key.chars().count() >= 4 { 2 } else { 1 };
     people.iter().find(|p| {
         std::iter::once(p.name.as_str())
@@ -485,7 +485,7 @@ mod tests {
 
     #[test]
     fn reads_the_suspects_with_or_without_their_wrapper() {
-        let one = r#"{"name": "Tein", "suggestion": "Tien", "reason": "close"}"#;
+        let one = r#"{"name": "Khao", "suggestion": "Khoa", "reason": "close"}"#;
         for answer in [
             format!("{{\"suspects\": [{one}]}}"),
             format!("```json\n[{one}]\n```"),
@@ -493,7 +493,7 @@ mod tests {
             let read = read_suspects(&answer).unwrap();
             assert_eq!(
                 (read[0].name.as_str(), read[0].suggestion.as_str()),
-                ("Tein", "Tien")
+                ("Khao", "Khoa")
             );
         }
         assert!(read_suspects(r#"{"suspects": []}"#).unwrap().is_empty());
@@ -505,7 +505,7 @@ mod tests {
         let doc = SummaryDoc {
             attendees: vec![
                 Attendee {
-                    name: "Duke".into(),
+                    name: "Dean".into(),
                     ..Attendee::default()
                 },
                 Attendee {
@@ -526,7 +526,7 @@ mod tests {
             }],
             ..SummaryDoc::default()
         };
-        let people = vec![person("Duc", &[]), person("Đỗ Minh", &["Minh"])];
+        let people = vec![person("Dat", &[]), person("Đỗ Minh", &["Minh"])];
         let found = candidates(&doc, &people, &[]);
         let names: Vec<_> = found
             .iter()
@@ -534,10 +534,10 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            vec![("Duke", "Duc"), ("Mr. Foucault", "Mr. Foucault")]
+            vec![("Dean", "Dat"), ("Mr. Foucault", "Mr. Foucault")]
         );
         assert_eq!(found[0].title, "CEO"); // borrowed from the near person
         assert!(found[1].reason.contains("Not in the people memory"));
-        assert_eq!(distance("duke", "duc"), 2);
+        assert_eq!(distance("dean", "dat"), 2);
     }
 }

@@ -26,6 +26,11 @@ _2026-12-28 · plan `docs/plan-0.13.4.md` (your "go", D1–D8 as recommended; D3
   - Blind Sonnet fact-check: Standard has 2.0 unsupported sentences a meeting (18 of 88), against 5.4 for 0.13.3's written sentences judged the same way (49 of 191); the other templates have 1.0–2.7. The plan's ≤ 1 isn't met. Most of these errors start in the window reading, unchanged since 0.13.3. A compose rule against them was tried, made Standard worse, and was taken out.
   - All numbers are in D-106.
 
+## After the release (same day)
+- Real people's, companies' and buildings' names from the owner's meetings and workspaces are replaced with made-up ones across code, tests, comments, placeholders and the shipped agent guides (78 files; e.g. the Corrections placeholder now reads "Dean is Đạt – KTC, Fabrikam Center"). Tests keep their meaning (diacritics, near-name distances, shared family names).
+- Kept: the bundled brand-pack folder and file names that the logo tests load; `docs/`, `DECISIONS.md` and `LAST_BUILD.md` history; git history.
+- The ignored eval test takes the owner from `NEWDAWN_OWNER` / `NEWDAWN_OWNER_ORG` (default Khoa Pham / Contoso); the ignored live tests need `NEWDAWN_LIVE_WAV` (no recording path in code). A project-key error says "like OPS".
+
 ## Manual steps
 - None. No migration, no new setting. Existing meeting types become Standard; open one in Settings → Meeting types to pick another.
 

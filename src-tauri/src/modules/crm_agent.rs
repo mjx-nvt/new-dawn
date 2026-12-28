@@ -212,7 +212,7 @@ struct Known {
     object: &'static str,
     id: String,
     name: String,
-    /// "Site manager at INCONS", "Meeting · Keppel Land", a domain.
+    /// "Site manager at Vandelay", "Meeting · Initech Land", a domain.
     detail: String,
     /// The words it answers to (its full name; a person's first or last name too), as `words`.
     keys: Vec<String>,
@@ -366,7 +366,7 @@ fn clean_name(text: &str) -> String {
     trimmed
 }
 
-/// Whether the text writes the name after a person's title ("Mr. Mattel Rai"): then
+/// Whether the text writes the name after a person's title ("Mr. Marcel Roy"): then
 /// it is a person, whatever the model calls it. `folded`: the text through `text::fold`.
 fn titled(folded: &str, name: &str) -> bool {
     // English only: "anh", "chị", "ông", "bà" are everyday Vietnamese words too (the guide asks
@@ -384,7 +384,7 @@ fn day(text: &str) -> Option<String> {
     chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").ok().map(|d| d.format("%Y-%m-%d").to_string())
 }
 
-/// "https://www.keppelland.com/about" → "keppelland.com".
+/// "https://www.initechland.com/about" → "initechland.com".
 fn domain(text: &str) -> Option<String> {
     let t = text.trim().to_lowercase();
     let t = t.split_once("://").map_or(t.as_str(), |(_, rest)| rest);
@@ -897,38 +897,38 @@ mod tests {
 
     #[test]
     fn only_proposals_that_hold_up_are_kept() {
-        let crm = Crm { records: vec![known("company", "c1", "Keppel Land"), known("person", "p1", "Mr. Tom")] };
+        let crm = Crm { records: vec![known("company", "c1", "Initech Land"), known("person", "p1", "Mr. Tom")] };
         let stages: Vec<(String, String)> = ["NEW", "SCREENING", "MEETING", "PROPOSAL", "CUSTOMER"].iter().map(|v| (v.to_string(), format!("{}{}", &v[..1], v[1..].to_lowercase()))).collect();
-        let text = "## Key points\n- SQC presented the core drilling proposal for Tower B, about 45,000 USD, due by 30 November 2026.\n- Giang from SQC will send the drilling plan.\n- Keppel Land wants the defect list this week.\n- Tom confirmed the cracks are still active.\n- The audit must be reissued to Mr. Mattel Rai at Long Sovico.";
+        let text = "## Key points\n- QTX presented the core drilling proposal for Block C, about 45,000 USD, due by 30 November 2026.\n- Phuong from QTX will send the drilling plan.\n- Initech Land wants the defect list this week.\n- Tom confirmed the cracks are still active.\n- The audit must be reissued to Mr. Marcel Roy at Long Globex.";
         let answer = r#"{"reading": "…",
-          "companies": [{"name": "SQC", "domain": "www.sqc.vn/about", "quote": "SQC presented the core drilling proposal for Tower B"},
-                        {"name": "Keppel Land", "quote": "Keppel Land wants the defect list this week."},
+          "companies": [{"name": "QTX", "domain": "www.qtx.vn/about", "quote": "QTX presented the core drilling proposal for Block C"},
+                        {"name": "Initech Land", "quote": "Initech Land wants the defect list this week."},
                         {"name": "Invented Co", "quote": "Invented Co signed a contract."},
-                        {"name": "Mattel Rai", "quote": "The audit must be reissued to Mr. Mattel Rai at Long Sovico."},
-                        {"name": "Sovico", "quote": "The audit must be reissued to Mr. Mattel Rai at Long Sovico."}],
-          "people": [{"name": "Giang", "jobTitle": "Engineer", "company": "SQC", "email": "giang@sqc.vn", "quote": "Giang from SQC will send the drilling plan."},
+                        {"name": "Marcel Roy", "quote": "The audit must be reissued to Mr. Marcel Roy at Long Globex."},
+                        {"name": "Globex", "quote": "The audit must be reissued to Mr. Marcel Roy at Long Globex."}],
+          "people": [{"name": "Phuong", "jobTitle": "Engineer", "company": "QTX", "email": "phuong@qtx.vn", "quote": "Phuong from QTX will send the drilling plan."},
                      {"name": "Tom", "quote": "Tom confirmed the cracks are still active."},
-                     {"name": "Tiến Nguyễn", "quote": "Keppel Land wants the defect list this week."}],
-          "opportunities": [{"name": "Tower B core drilling", "company": "sqc", "stage": "meeting", "amount": "45,000", "currency": "usd", "closeDate": "2026-11-30", "quote": "SQC presented the core drilling proposal for Tower B, about 45,000 USD"},
-                            {"name": "Odd stage", "stage": "Won-ish", "amount": -5, "closeDate": "30/11/2026", "quote": "Keppel Land wants the defect list this week."}],
-          "notes": [{"about": "Keppel Land", "title": "Defect list wanted", "body": "This week.", "quote": "Keppel Land wants the defect list this week."},
-                    {"about": "Nobody Inc", "title": "x", "quote": "Keppel Land wants the defect list this week."}],
-          "tasks": [{"about": "Tower B core drilling", "title": "Send the drilling plan", "due": "soon", "quote": "Giang from SQC will send the drilling plan."}]}"#;
-        let got = parse(answer, &crm, &stages, "", "Tiến Nguyễn", text);
+                     {"name": "Khoa Phạm", "quote": "Initech Land wants the defect list this week."}],
+          "opportunities": [{"name": "Block C core drilling", "company": "qtx", "stage": "meeting", "amount": "45,000", "currency": "usd", "closeDate": "2026-11-30", "quote": "QTX presented the core drilling proposal for Block C, about 45,000 USD"},
+                            {"name": "Odd stage", "stage": "Won-ish", "amount": -5, "closeDate": "30/11/2026", "quote": "Initech Land wants the defect list this week."}],
+          "notes": [{"about": "Initech Land", "title": "Defect list wanted", "body": "This week.", "quote": "Initech Land wants the defect list this week."},
+                    {"about": "Nobody Inc", "title": "x", "quote": "Initech Land wants the defect list this week."}],
+          "tasks": [{"about": "Block C core drilling", "title": "Send the drilling plan", "due": "soon", "quote": "Phuong from QTX will send the drilling plan."}]}"#;
+        let got = parse(answer, &crm, &stages, "", "Khoa Phạm", text);
         let names: Vec<(&str, CrmProposalKind)> = got.iter().map(|p| (p.name.as_str(), p.kind)).collect();
         assert_eq!(
             names,
-            [("SQC", CrmProposalKind::Company), ("Sovico", CrmProposalKind::Company), ("Giang", CrmProposalKind::Person), ("Tower B core drilling", CrmProposalKind::Opportunity), ("Odd stage", CrmProposalKind::Opportunity), ("Defect list wanted", CrmProposalKind::Note), ("Send the drilling plan", CrmProposalKind::Task)],
-            "the known company and person, the owner, an invented quote, a person called a company (\"Mr. Mattel Rai\") and a note about nobody are left out; \"Long Sovico\" isn't a title"
+            [("QTX", CrmProposalKind::Company), ("Globex", CrmProposalKind::Company), ("Phuong", CrmProposalKind::Person), ("Block C core drilling", CrmProposalKind::Opportunity), ("Odd stage", CrmProposalKind::Opportunity), ("Defect list wanted", CrmProposalKind::Note), ("Send the drilling plan", CrmProposalKind::Task)],
+            "the known company and person, the owner, an invented quote, a person called a company (\"Mr. Marcel Roy\") and a note about nobody are left out; \"Long Globex\" isn't a title"
         );
-        assert_eq!(got[0].data["domainName"]["primaryLinkUrl"], "sqc.vn");
-        assert_eq!(domain("x://www.Keppel.com/about").as_deref(), Some("keppel.com"));
+        assert_eq!(got[0].data["domainName"]["primaryLinkUrl"], "qtx.vn");
+        assert_eq!(domain("x://www.Initech.com/about").as_deref(), Some("initech.com"));
         let dots = parse(r#"{"opportunities": [{"name": "Dots", "amount": "45.000", "quote": "Tom confirmed the cracks are still active."}, {"name": "Huge", "amount": 1e13, "quote": "Tom confirmed the cracks are still active."}]}"#, &crm, &stages, "", "", text);
         assert!(dots.iter().all(|p| p.data.get("amount").is_none()), "“45.000” might be either way; 1e13 doesn't fit");
         assert_eq!((domain("no domain"), email("a@b")), (None, None));
-        assert_eq!((got[2].about_object, got[2].about_name.as_str(), got[2].about_id.as_deref()), (Some("company"), "SQC", None), "a company proposed beside it, by name");
-        assert_eq!(got[2].data, json!({ "name": { "firstName": "Giang", "lastName": "" }, "jobTitle": "Engineer", "emails": { "primaryEmail": "giang@sqc.vn", "additionalEmails": [] } }));
-        assert_eq!(got[3].data, json!({ "name": "Tower B core drilling", "stage": "MEETING", "amount": { "amountMicros": 45_000_000_000_i64, "currencyCode": "USD" }, "closeDate": "2026-11-30" }));
+        assert_eq!((got[2].about_object, got[2].about_name.as_str(), got[2].about_id.as_deref()), (Some("company"), "QTX", None), "a company proposed beside it, by name");
+        assert_eq!(got[2].data, json!({ "name": { "firstName": "Phuong", "lastName": "" }, "jobTitle": "Engineer", "emails": { "primaryEmail": "phuong@qtx.vn", "additionalEmails": [] } }));
+        assert_eq!(got[3].data, json!({ "name": "Block C core drilling", "stage": "MEETING", "amount": { "amountMicros": 45_000_000_000_i64, "currencyCode": "USD" }, "closeDate": "2026-11-30" }));
         assert_eq!(got[4].data, json!({ "name": "Odd stage", "stage": "NEW" }), "an unknown stage is the first, a negative amount and a date that isn't one left out");
         assert_eq!((got[5].about_object, got[5].about_id.as_deref()), (Some("company"), Some("c1")), "a note about a known company");
         assert_eq!((got[6].about_object, got[6].about_id.as_deref(), got[6].data.get("dueAt")), (Some("opportunity"), None, None), "a task about the opportunity proposed beside it");
@@ -947,11 +947,11 @@ mod tests {
             let said = Said { meeting_id: Some("m1".into()), email_item_id: None, what: "the meeting's summary", heading: String::new(), text: String::new() };
             let crm = Crm::default();
             let stages = stages(&pool).await.unwrap();
-            let text = "- SQC presented the core drilling proposal for Tower B.\n- Giang from SQC will send the drilling plan.";
-            let answer = r#"{"companies": [{"name": "SQC", "quote": "SQC presented the core drilling proposal for Tower B."}],
-              "people": [{"name": "Giang Tran", "company": "SQC", "quote": "Giang from SQC will send the drilling plan."}],
-              "opportunities": [{"name": "Tower B core drilling", "company": "SQC", "stage": "Meeting", "quote": "SQC presented the core drilling proposal for Tower B."}],
-              "tasks": [{"about": "Tower B core drilling", "title": "Send the drilling plan", "quote": "Giang from SQC will send the drilling plan."}]}"#;
+            let text = "- QTX presented the core drilling proposal for Block C.\n- Phuong from QTX will send the drilling plan.";
+            let answer = r#"{"companies": [{"name": "QTX", "quote": "QTX presented the core drilling proposal for Block C."}],
+              "people": [{"name": "Phuong Tran", "company": "QTX", "quote": "Phuong from QTX will send the drilling plan."}],
+              "opportunities": [{"name": "Block C core drilling", "company": "QTX", "stage": "Meeting", "quote": "QTX presented the core drilling proposal for Block C."}],
+              "tasks": [{"about": "Block C core drilling", "title": "Send the drilling plan", "quote": "Phuong from QTX will send the drilling plan."}]}"#;
             for p in parse(answer, &crm, &stages, "", "", text) {
                 assert!(store(&pool, &said, &p, "qwen3.5:9b").await.unwrap());
             }
@@ -971,7 +971,7 @@ mod tests {
             assert_eq!(company.status, CrmProposalStatus::Applied, "the company it depends on");
             let (first, company_id, source, by): (String, Option<String>, String, String) =
                 sqlx::query_as("SELECT name_first, company_id, created_by_source, created_by_name FROM person WHERE id = ?").bind(person.record_id.as_deref().unwrap()).fetch_one(&pool).await.unwrap();
-            assert_eq!((first.as_str(), company_id.as_deref(), source.as_str(), by.as_str()), ("Giang", company.record_id.as_deref(), "AGENT", "CRM agent"));
+            assert_eq!((first.as_str(), company_id.as_deref(), source.as_str(), by.as_str()), ("Phuong", company.record_id.as_deref(), "AGENT", "CRM agent"));
             assert!(apply(&pool, &company.id).await.is_err(), "applied once");
             // The opportunity now points at the company made (its page lists it).
             let opp = get(&pool, &id_of(CrmProposalKind::Opportunity)).await.unwrap();
@@ -994,7 +994,7 @@ mod tests {
             let again = parse(answer, &crm, &stages, "", "", text);
             assert!(!store(&pool, &said, &again[3], "m").await.unwrap(), "the task applied from this meeting");
             // A dismissed one isn't proposed again; the ledger has every decision.
-            let p = parse(r#"{"companies": [{"name": "Other Co", "quote": "SQC presented the core drilling proposal for Tower B."}]}"#, &crm, &stages, "", "", text);
+            let p = parse(r#"{"companies": [{"name": "Other Co", "quote": "QTX presented the core drilling proposal for Block C."}]}"#, &crm, &stages, "", "", text);
             assert!(store(&pool, &said, &p[0], "m").await.unwrap());
             let other = waiting(&pool, None).await.unwrap().remove(0);
             assert_eq!(dismiss(&pool, &other.id).await.unwrap().status, CrmProposalStatus::Dismissed);
@@ -1046,16 +1046,16 @@ mod tests {
             let pool = hub.pool().unwrap();
             let people = records::object(&pool, "person").await.unwrap();
             let actor = Actor::system("test");
-            query::create(&pool, &people, &json!({ "name": { "firstName": "Hưng", "lastName": "Tran" } }), &actor).await.unwrap();
+            query::create(&pool, &people, &json!({ "name": { "firstName": "Hải", "lastName": "Tran" } }), &actor).await.unwrap();
             query::create(&pool, &people, &json!({ "name": { "firstName": "Lan", "lastName": "Do" } }), &actor).await.unwrap();
             // Seventy people named inside common words, all changed since.
             for i in 0..70 {
                 query::create(&pool, &people, &json!({ "name": { "firstName": "Tin", "lastName": format!("Le{i}") } }), &actor).await.unwrap();
             }
-            let crm = Crm::named_in(&pool, &words("At the meeting we plan to call Hưng Tran about the land.")).await.unwrap();
+            let crm = Crm::named_in(&pool, &words("At the meeting we plan to call Hải Tran about the land.")).await.unwrap();
             let names: Vec<&str> = crm.records.iter().map(|r| r.name.as_str()).collect();
-            assert_eq!(names, ["Hưng Tran"], "“plan” isn't Lan, “meeting” isn't Tin");
-            assert!(crm.find(Some("person"), "Hung Tran").is_some() && crm.find(Some("person"), "Tran").is_some() && crm.find(Some("person"), "Lan").is_none());
+            assert_eq!(names, ["Hải Tran"], "“plan” isn't Lan, “meeting” isn't Tin");
+            assert!(crm.find(Some("person"), "Hai Tran").is_some() && crm.find(Some("person"), "Tran").is_some() && crm.find(Some("person"), "Lan").is_none());
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);

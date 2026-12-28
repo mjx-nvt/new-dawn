@@ -409,15 +409,15 @@ mod tests {
             let pool = hub.pool().unwrap();
             let actor = Actor::system("test");
             let company = object(&pool, "company").await.unwrap();
-            let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();
-            let id = keppel["id"].as_str().unwrap().to_owned();
+            let initech = query::create(&pool, &company, &json!({ "name": "Initech Land" }), &actor).await.unwrap();
+            let id = initech["id"].as_str().unwrap().to_owned();
             let pin = add_favorite(&pool, FavoriteTarget { object: Some("companies".into()), record_id: Some(id.clone()), view_id: None }).await.unwrap();
             assert_eq!(add_favorite(&pool, FavoriteTarget { object: Some("company".into()), record_id: Some(id.clone()), view_id: None }).await.unwrap(), pin, "pinned once");
             let index = super::super::views::ensure_index(&pool, &company).await.unwrap();
             let view_pin = add_favorite(&pool, FavoriteTarget { object: None, record_id: None, view_id: Some(index.clone()) }).await.unwrap();
             let all = favorites(&pool).await.unwrap();
             assert_eq!(all.items.len(), 2);
-            assert_eq!(all.items[0].label, "Keppel Land");
+            assert_eq!(all.items[0].label, "Initech Land");
             assert_eq!(all.items[1].label, "All Companies");
             assert_eq!(all.items[1].object, "companies");
 
@@ -453,7 +453,7 @@ mod tests {
             note_visit(&pool, "company", &id).await.unwrap();
             let recent = recents(&pool, 8).await.unwrap();
             assert_eq!(recent.len(), 1, "one visit per record");
-            assert_eq!(recent[0].label, "Keppel Land");
+            assert_eq!(recent[0].label, "Initech Land");
             hub.close_all().await;
         });
         std::fs::remove_dir_all(&root).unwrap();

@@ -540,7 +540,7 @@ fn work(item: PmItem) -> Result<PmItem, PlaneError> {
     Ok(item)
 }
 
-/// "VIFC-12": the project by its identifier (any case), the item by its number.
+/// "CTSO-12": the project by its identifier (any case), the item by its number.
 async fn item_by_key(pool: &SqlitePool, key: &str) -> Result<PmItem, PlaneError> {
     let id = items::by_key(pool, key).await?.ok_or_else(PlaneError::missing)?;
     work(items::get(pool, &id).await?)
@@ -1143,14 +1143,14 @@ mod tests {
             let hub = Hub::open(root.clone()).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let c = Caller { pool: hub.pool().unwrap(), folder: hub.folder(), actor: "Script (API)".into() };
-            let made = call(&c, Method::POST, &[], &[], json!({ "name": "VIFC Fintech Hub", "identifier": "VIFC" })).await;
+            let made = call(&c, Method::POST, &[], &[], json!({ "name": "Contoso Fintech Hub", "identifier": "CTSO" })).await;
             assert_eq!(status(&made), 201);
             let p = body(made);
-            assert_eq!((p["identifier"].as_str(), p["network"].as_i64(), p["cycle_view"].as_bool(), p["intake_view"].as_bool()), (Some("VIFC"), Some(2), Some(true), Some(false)));
+            assert_eq!((p["identifier"].as_str(), p["network"].as_i64(), p["cycle_view"].as_bool(), p["intake_view"].as_bool()), (Some("CTSO"), Some(2), Some(true), Some(false)));
             assert!(p["default_state"].is_string(), "the project's default state");
             let pid = p["id"].as_str().unwrap().to_owned();
             let list = body(call(&c, Method::GET, &[], &[], Value::Null).await);
-            assert_eq!((list["total_count"].as_u64(), list["count"].as_u64(), list["next_page_results"].as_bool(), list["results"][0]["identifier"].as_str()), (Some(1), Some(1), Some(false), Some("VIFC")));
+            assert_eq!((list["total_count"].as_u64(), list["count"].as_u64(), list["next_page_results"].as_bool(), list["results"][0]["identifier"].as_str()), (Some(1), Some(1), Some(false), Some("CTSO")));
 
             let first = call(&c, Method::POST, &at(&pid, &[("kind", "issues")]), &[], json!({ "name": "Draft the rules", "priority": "high", "description_html": "<p>Ask <b>Minh</b></p><p>by Friday &amp; Monday</p>" })).await;
             assert_eq!(status(&first), 201);
@@ -1166,7 +1166,7 @@ mod tests {
             assert_eq!((page2["results"][0]["name"].as_str(), page2["prev_page_results"].as_bool(), page2["next_page_results"].as_bool()), (Some("Book the room"), Some(true), Some(false)));
             let names = body(call(&c, Method::GET, &at(&pid, &[("kind", "issues")]), &[("order_by", "-sequence_id"), ("fields", "id,name")], Value::Null).await);
             assert_eq!(names["results"][0], json!({ "id": two, "name": "Book the room" }), "ordered, and only the fields asked for");
-            assert_eq!(body(call(&c, Method::GET, &[("key", "vifc-1")], &[], Value::Null).await)["id"], one.as_str());
+            assert_eq!(body(call(&c, Method::GET, &[("key", "ctso-1")], &[], Value::Null).await)["id"], one.as_str());
             assert_eq!(first["workspace"], WORKSPACE_ID, "Plane's workspace: the library");
 
             // A description sent back as it was read keeps the rich one (its bold, here).
@@ -1229,7 +1229,7 @@ mod tests {
             assert_eq!(status(&call(&c, Method::DELETE, &[], &[], Value::Null).await), 405);
             assert_eq!(status(&call(&c, Method::GET, &[("project", "nope")], &[], Value::Null).await), 404);
             assert_eq!(status(&call(&c, Method::DELETE, &at(&pid, &[("kind", "issues"), ("id", one.as_str())]), &[], Value::Null).await), 204);
-            assert_eq!(status(&call(&c, Method::GET, &[("key", "VIFC-1")], &[], Value::Null).await), 404);
+            assert_eq!(status(&call(&c, Method::GET, &[("key", "CTSO-1")], &[], Value::Null).await), 404);
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);

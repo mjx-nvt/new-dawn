@@ -2024,7 +2024,7 @@ mod tests {
         assert_eq!(likelier(Lang::En, 0.0, 0.0), Lang::En);
         // A clear line is checked too when it doesn't look like the language it was heard in.
         assert!(!looks_like(
-            "I just finished sending an email to June of WiredScore Singapore.",
+            "I just finished sending an email to Jade of ClearPath Singapore.",
             Lang::Vi
         ));
         assert!(looks_like("Dạ, em nghe rõ ạ.", Lang::Vi));
@@ -2146,8 +2146,8 @@ mod tests {
     #[test]
     fn translation_answers_become_one_line() {
         assert_eq!(
-            clean_translation("English: \"We agreed with WiredScore.\"").as_deref(),
-            Some("We agreed with WiredScore.")
+            clean_translation("English: \"We agreed with ClearPath.\"").as_deref(),
+            Some("We agreed with ClearPath.")
         );
         assert_eq!(
             clean_translation("<en>First point.</en>\nSecond point.").as_deref(),
@@ -2311,7 +2311,7 @@ mod tests {
     fn the_request_carries_the_last_pairs_and_tags_the_line() {
         let people = vec![Person {
             id: "1".into(),
-            name: "Đức".into(),
+            name: "Đạt".into(),
             title: String::new(),
             organisation: String::new(),
             aliases: vec![],
@@ -2319,15 +2319,15 @@ mod tests {
         }];
         let prompts = Prompts::new(
             &setup(MeetingFormat::Discussion),
-            Some("Tiến"),
+            Some("Khoa"),
             &people,
             &[],
             "Guide.",
         );
         let vi = prompts.for_line(Lang::Vi, None);
         assert!(vi.starts_with("Guide.\n\nRules"));
-        assert!(vi.ends_with("as written.\n\nMeeting: Họp. People: Đức."));
-        assert!(vi.contains("<owner> is Tiến, the meeting owner, on this Mac's microphone"));
+        assert!(vi.ends_with("as written.\n\nMeeting: Họp. People: Đạt."));
+        assert!(vi.contains("<owner> is Khoa, the meeting owner, on this Mac's microphone"));
         assert!(vi.contains("Translate the Vietnamese inside <vi> tags into natural English."));
         assert!(vi.contains("Reply with the English only"));
         assert!(!vi.contains("<en>"), "one direction per message");
@@ -2371,27 +2371,13 @@ mod tests {
         );
     }
 
-    /// The audio the ignored tests feed: `NEWDAWN_LIVE_WAV=<file>`, else the owner's 13 s test
-    /// recording in the vifc workspace (decoded read-only); `NEWDAWN_LIVE_SECS=<n>` keeps the
-    /// first n seconds of a long one.
+    /// The audio the ignored tests feed: `NEWDAWN_LIVE_WAV=<file>` (a short test recording,
+    /// decoded read-only); `NEWDAWN_LIVE_SECS=<n>` keeps the first n seconds of a long one.
     fn test_audio() -> (PathBuf, Vec<f32>) {
         use crate::modules::meetings::audio;
         let path = std::env::var_os("NEWDAWN_LIVE_WAV")
             .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let folder = app_data()
-                    .join("workspaces/vifc/recordings/01a16cd6-c9b3-73fa-a309-2a2aaf9e1497");
-                std::fs::read_dir(&folder)
-                    .expect("the test recording's folder")
-                    .flatten()
-                    .map(|e| e.path())
-                    .find(|p| {
-                        p.extension()
-                            .and_then(|e| e.to_str())
-                            .is_some_and(|e| audio::SUPPORTED_EXTENSIONS.contains(&e))
-                    })
-                    .expect("an audio file in the test recording's folder")
-            });
+            .expect("set NEWDAWN_LIVE_WAV to a test recording");
         let mut samples = audio::load_16k_mono(&path).unwrap();
         if let Some(secs) = std::env::var("NEWDAWN_LIVE_SECS")
             .ok()
@@ -2452,7 +2438,7 @@ mod tests {
                 Ok("0") => Err((turn, "off for this test".to_owned())),
                 _ => translator(turn, &pool, Some("live"), None).await,
             };
-            let prompts = Prompts::new(&setup, Some("Tiến"), &[], &[], Agent::Live.default_guide());
+            let prompts = Prompts::new(&setup, Some("Khoa"), &[], &[], Agent::Live.default_guide());
 
             let (tx, rx) = std::sync::mpsc::sync_channel(WINDOW_CAP);
             let feeder = std::thread::spawn(move || {

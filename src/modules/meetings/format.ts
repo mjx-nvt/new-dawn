@@ -23,7 +23,7 @@ export function formatWhen(iso: string): string {
   return formatDateTime(iso);
 }
 
-/** "Nguyễn Văn Tiến" → "nguyen van tien": case, accents and đ don't matter. */
+/** "Phạm Văn Khoa" → "pham van khoa": case, accents and đ don't matter. */
 export function foldName(name: string): string {
   return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
 }

@@ -1,4 +1,4 @@
-//! Plane's work items (D-074, plan v4 §4.3): numbered in their project ("VIFC-12" composed when
+//! Plane's work items (D-074, plan v4 §4.3): numbered in their project ("CTSO-12" composed when
 //! read), each with its state, priority, assignees, labels, dates, estimate and parent; every
 //! change kept as activity (Activity, History, Transition); the description's versions; archive
 //! (completed or cancelled only), restore, delete with sub-items, copy; files of their own.
@@ -56,7 +56,7 @@ pub struct PmItem {
     pub id: String,
     pub project_id: String,
     pub sequence: u32,
-    /// "VIFC-12".
+    /// "CTSO-12".
     pub key: String,
     pub name: String,
     /// The editor's document, as stored.
@@ -521,7 +521,7 @@ async fn version(tx: &mut Transaction<'_, Sqlite>, item: &str, json: Option<&str
 /// Makes a work item: numbered in its project in the same transaction; the default state when
 /// none is given; the project's default assignee when none; the maker, the assignees and the
 /// project's default subscribers subscribed.
-/// The work item a key names ("VIFC-12": the project's identifier any case, the item's number).
+/// The work item a key names ("CTSO-12": the project's identifier any case, the item's number).
 pub(crate) async fn by_key(pool: &SqlitePool, key: &str) -> Result<Option<String>> {
     let Some((ident, n)) = key.rsplit_once('-') else { return Ok(None) };
     let Ok(n) = n.parse::<u32>() else { return Ok(None) };
@@ -1342,24 +1342,24 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let folder = hub.folder();
-            let p = pm::create(&pool, project("VIFC Fintech Hub", "VIFC")).await.unwrap();
+            let p = pm::create(&pool, project("Contoso Fintech Hub", "CTSO")).await.unwrap();
             let states = settings::states(&pool, &p.id).await.unwrap();
             let state = |name: &str| states.iter().find(|s| s.name == name).unwrap().id.clone();
 
-            // From a draft: VIFC-1, in the default state, the maker subscribed.
+            // From a draft: CTSO-1, in the default state, the maker subscribed.
             let draft = drafts::save(&pool, None, ItemInput { project_id: p.id.clone(), name: "Sandbox launch plan".into(), ..ItemInput::default() }).await.unwrap();
             assert_eq!(drafts::list(&pool).await.unwrap().len(), 1);
             let mut input = draft.input.clone();
             input.description = Some(r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Three phases."}]}]}"#.into());
             let parent = drafts::publish(&pool, &draft.id, input, "me").await.unwrap();
-            assert_eq!((parent.key.as_str(), parent.state_name.as_str(), parent.subscribers.clone(), parent.description_text.as_str()), ("VIFC-1", "Backlog", vec!["me".to_string()], "Three phases."));
+            assert_eq!((parent.key.as_str(), parent.state_name.as_str(), parent.subscribers.clone(), parent.description_text.as_str()), ("CTSO-1", "Backlog", vec!["me".to_string()], "Three phases."));
             assert!(drafts::list(&pool).await.unwrap().is_empty(), "the draft is gone once made");
 
             // Two sub-items; one Done → 1 of 2 (50 %).
             let sub = |name: &str| ItemInput { project_id: p.id.clone(), name: name.into(), parent_id: Some(parent.id.clone()), ..ItemInput::default() };
             let a = create(&pool, sub("Write the rules"), "me").await.unwrap();
             let b = create(&pool, sub("Pick the first fintechs"), "me").await.unwrap();
-            assert_eq!((a.key.as_str(), b.key.as_str(), b.parent_key.as_deref()), ("VIFC-2", "VIFC-3", Some("VIFC-1")));
+            assert_eq!((a.key.as_str(), b.key.as_str(), b.parent_key.as_deref()), ("CTSO-2", "CTSO-3", Some("CTSO-1")));
             let done = update(&pool, &a.id, ItemPatch { state_id: Some(state("Done")), ..ItemPatch::default() }, "me").await.unwrap();
             assert!(done.completed_at.is_some());
             let p1 = get(&pool, &parent.id).await.unwrap();
@@ -1424,7 +1424,7 @@ mod tests {
             delete(&pool, &folder, &parent.id, "me").await.unwrap();
             assert!(list(&pool, &p.id, false).await.unwrap().is_empty(), "sub-items went with it");
             let next = create(&pool, ItemInput { project_id: p.id.clone(), name: "After".into(), ..ItemInput::default() }, "me").await.unwrap();
-            assert_eq!(next.key, "VIFC-4");
+            assert_eq!(next.key, "CTSO-4");
             // A copy elsewhere: its default state, no labels.
             let other = pm::create(&pool, project("Other", "OT")).await.unwrap();
             let label = settings::create_label(&pool, &p.id, settings::LabelInput { name: "Area".into(), description: String::new(), color: "purple".into(), parent_id: None }).await.unwrap()[0].id.clone();

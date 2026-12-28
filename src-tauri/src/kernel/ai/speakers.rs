@@ -472,11 +472,11 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[1].turns, vec![(70_000, 76_000)]);
         // A piece split off a known person's own voice joins it: no extra Speaker n.
-        let ryan = vec![
+        let owen = vec![
             voice(&[1.0, 0.0, 0.0], &[(0, 60_000)]),
             voice(&[0.95, 0.0, 0.3], &[(70_000, 75_000)]),
         ];
-        let out = merge(ryan, &[unit(vec![1.0, 0.0, 0.0])]);
+        let out = merge(owen, &[unit(vec![1.0, 0.0, 0.0])]);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].talk_ms, 65_000);
     }

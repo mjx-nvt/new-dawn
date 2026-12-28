@@ -1189,7 +1189,7 @@ fn quoted_in(evidence: &serde_json::Value, said: &str) -> Option<String> {
     Some(bare.to_owned())
 }
 
-/// A listed work item by its key ("vifc-3" too).
+/// A listed work item by its key ("ctso-3" too).
 fn listed<'a>(side: &'a Side, key: &serde_json::Value) -> Option<&'a crate::modules::pm::items::PmItem> {
     let key = said_text(key)?;
     side.items.iter().find(|i| i.key.eq_ignore_ascii_case(&key))
@@ -1464,20 +1464,20 @@ mod tests {
     #[test]
     fn only_updates_that_hold_up_are_proposed() {
         let projects = [
-            project("p1", "WiredScore certification"),
-            project("p2", "Block B handover"),
+            project("p1", "ClearPath certification"),
+            project("p2", "Block C handover"),
         ];
-        let summary = "## Decisions\n- The WiredScore audit moves to 15 November 2026.\n- INCONS pays for the repairs.";
+        let summary = "## Decisions\n- The ClearPath audit moves to 15 November 2026.\n- Vandelay pays for the repairs.";
         let answer = r#"{"notes": ["…"], "touched": [
-            {"project": "wiredscore Certification", "updates": [
-                {"field": "milestone", "value": "WiredScore audit", "due": "2026-11-15", "evidence": "The WiredScore audit moves to 15 November 2026"},
+            {"project": "clearpath Certification", "updates": [
+                {"field": "milestone", "value": "ClearPath audit", "due": "2026-11-15", "evidence": "The ClearPath audit moves to 15 November 2026"},
                 {"field": "risk", "value": "Contractor liability", "evidence": "The contractor may walk away."},
-                {"field": "status", "value": "finished-ish", "evidence": "INCONS pays for the repairs."}
+                {"field": "status", "value": "finished-ish", "evidence": "Vandelay pays for the repairs."}
             ]},
-            {"project": "Block B handover", "updates": [
-                {"field": "decision", "value": "INCONS pays for the repairs", "due": "soon", "evidence": "INCONS pays for the repairs."}
+            {"project": "Block C handover", "updates": [
+                {"field": "decision", "value": "Vandelay pays for the repairs", "due": "soon", "evidence": "Vandelay pays for the repairs."}
             ]},
-            {"project": "A project nobody has", "updates": [{"field": "note", "value": "x", "evidence": "INCONS pays for the repairs."}]}
+            {"project": "A project nobody has", "updates": [{"field": "note", "value": "x", "evidence": "Vandelay pays for the repairs."}]}
         ]}"#;
         let got = parse(answer, &projects, summary, &std::collections::HashMap::new(), &[]);
         let shape: Vec<_> = got
@@ -1514,27 +1514,27 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let features = Features { cycles: true, ..Features::default() };
-            let p = pm::create(&pool, NewPmProject { name: "Block B defects repair".into(), identifier: "BLB".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features }).await.unwrap();
+            let p = pm::create(&pool, NewPmProject { name: "Block C defects repair".into(), identifier: "BLC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features }).await.unwrap();
             let sent = items::create(&pool, items::ItemInput { project_id: p.id.clone(), name: "Send the defect list to the contractor".into(), ..items::ItemInput::default() }, "me").await.unwrap();
             settings::create_label(&pool, &p.id, settings::LabelInput { name: "Legal".into(), description: String::new(), color: "red".into(), parent_id: None }).await.unwrap();
             let today = cycles::today();
             let sprint = cycles::create(&pool, cycles::CycleInput { project_id: p.id.clone(), name: "Week 45".into(), description: String::new(), start_date: Some(today.to_string()), end_date: Some((today + chrono::Duration::days(6)).to_string()) }, "me", today).await.unwrap();
             let open = super::open(&pool).await.unwrap();
             let sides = sides(&pool, &open).await.unwrap();
-            let owner = crate::kernel::profile::Owner { name: "Tien Nguyen".into(), title: String::new(), organisation: "VIFC".into() };
+            let owner = crate::kernel::profile::Owner { name: "Khoa Pham".into(), title: String::new(), organisation: "Contoso".into() };
             let people = people::with_owner(Vec::new(), Some(&owner));
-            let summary = "## Action items\n- [ ] **Tien** — Compile and issue the final Defect List to the contractor by 30 November.\n## Decisions\n- Ms. Chi confirmed the defect list was sent to the contractor on 1 November.";
-            let answer = r#"{"touched": [{"project": "Block B defects repair",
+            let summary = "## Action items\n- [ ] **Khoa** — Compile and issue the final Defect List to the contractor by 30 November.\n## Decisions\n- Ms. Yen confirmed the defect list was sent to the contractor on 1 November.";
+            let answer = r#"{"touched": [{"project": "Block C defects repair",
                 "work_items": [
-                    {"title": "Compile the final defect list", "assignee": "Tien Nguyen", "start": null, "due": "2026-11-30", "priority": "High", "labels": ["legal", "Nope"], "parent": null, "evidence": "Compile and issue the final Defect List to the contractor by 30 November."},
-                    {"title": "send the defect list to the contractor", "assignee": null, "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."},
+                    {"title": "Compile the final defect list", "assignee": "Khoa Pham", "start": null, "due": "2026-11-30", "priority": "High", "labels": ["legal", "Nope"], "parent": null, "evidence": "Compile and issue the final Defect List to the contractor by 30 November."},
+                    {"title": "send the defect list to the contractor", "assignee": null, "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."},
                     {"title": "Made up", "evidence": "Nobody said anything like this."}
                 ],
                 "state_changes": [
-                    {"item": "blb-1", "state": "done", "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."},
-                    {"item": "BLB-99", "state": "Done", "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."}
+                    {"item": "blc-1", "state": "done", "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."},
+                    {"item": "BLC-99", "state": "Done", "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."}
                 ],
-                "comments": [{"item": "BLB-1", "text": "Sent on 1 November.", "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."}]
+                "comments": [{"item": "BLC-1", "text": "Sent on 1 November.", "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."}]
             }]}"#;
             let got: Vec<Proposed> = parse(answer, &open, summary, &sides, &people).into_iter().filter_map(|(_, u)| u).collect();
             assert_eq!(got.iter().map(|u| u.field).collect::<Vec<_>>(), [UpdateField::WorkItem, UpdateField::ItemState, UpdateField::Comment], "a repeat, made-up evidence and an unknown key are dropped");
@@ -1542,14 +1542,14 @@ mod tests {
             assert_eq!((work.assignees.as_slice(), work.label_names.as_slice(), work.cycle_id.as_deref(), work.target_date.as_deref()), (["me".to_owned()].as_slice(), ["Legal".to_owned()].as_slice(), Some(sprint.id.as_str()), Some("2026-11-30")));
             assert_eq!((got[1].item_id.as_deref(), got[1].value.as_str()), (Some(sent.id.as_str()), "Done"));
             // A list the model got wrong costs that list, not the answer: null, a word, an object.
-            let rough = r#"{"touched": {"project": "Block B defects repair",
-                "updates": [{"field": "decision", "value": "Ms. Chi sends the defect list", "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."}, {"field": "note", "value": null}],
+            let rough = r#"{"touched": {"project": "Block C defects repair",
+                "updates": [{"field": "decision", "value": "Ms. Yen sends the defect list", "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."}, {"field": "note", "value": null}],
                 "work_items": null, "comments": ["x"],
-                "state_changes": {"item": "BLB-1", "state": "Done", "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."}}}"#;
+                "state_changes": {"item": "BLC-1", "state": "Done", "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."}}}"#;
             let kept: Vec<UpdateField> = parse(rough, &open, summary, &sides, &people).into_iter().filter_map(|(_, u)| u.map(|u| u.field)).collect();
             assert_eq!(kept, [UpdateField::Decision, UpdateField::ItemState]);
             // A sentence filed as a note that says a listed item's work was done also moves it.
-            let as_note = r#"{"touched": [{"project": "Block B defects repair", "updates": [{"field": "note", "value": "The list went out", "evidence": "Ms. Chi confirmed the defect list was sent to the contractor on 1 November."}]}]}"#;
+            let as_note = r#"{"touched": [{"project": "Block C defects repair", "updates": [{"field": "note", "value": "The list went out", "evidence": "Ms. Yen confirmed the defect list was sent to the contractor on 1 November."}]}]}"#;
             let both: Vec<(UpdateField, Option<String>)> = parse(as_note, &open, summary, &sides, &people).into_iter().filter_map(|(_, u)| u.map(|u| (u.field, u.item_id))).collect();
             assert_eq!(both, [(UpdateField::Note, None), (UpdateField::ItemState, Some(sent.id.clone()))]);
             let side = sides.get(&p.id).unwrap();
@@ -1567,7 +1567,7 @@ mod tests {
             assert!(!store(&pool, &p.id, None, None, &got[0], "test").await.unwrap(), "the same one waiting");
             let waiting = dossier(&pool, &p.id).await.unwrap().waiting;
             assert_eq!(waiting.len(), 3);
-            assert_eq!(waiting.iter().find(|u| u.field == UpdateField::ItemState).and_then(|u| u.item_key.clone()).as_deref(), Some("BLB-1"));
+            assert_eq!(waiting.iter().find(|u| u.field == UpdateField::ItemState).and_then(|u| u.item_key.clone()).as_deref(), Some("BLC-1"));
             for u in &waiting {
                 apply(&pool, &u.id).await.unwrap();
             }

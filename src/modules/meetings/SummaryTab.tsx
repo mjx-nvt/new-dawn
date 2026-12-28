@@ -771,7 +771,7 @@ function CorrectionsCard({ meetingId, canRun }: { meetingId: string; canRun: boo
         rows={4}
         value={draft}
         aria-label="Corrections"
-        placeholder={"Duke is Đức – APD, Marina Center\nWired Score → WiredScore\nThe go-live was 10 Oct, not 15 Oct"}
+        placeholder={"Dean is Đạt – KTC, Fabrikam Center\nClear Path → ClearPath\nThe go-live was 10 Oct, not 15 Oct"}
         onChange={(e) => setDraft(e.target.value)}
       />
       {apply.isPending ? (

@@ -326,12 +326,12 @@ fn todo_line(row: &str) -> Option<(bool, &str)> {
 }
 
 /// After a re-run: who the owner marked as attending stays so (D-039). The old names are spelled
-/// as the people memory knows them now ("Duke", heard before, is "Đức"). A person in `old` gives
+/// as the people memory knows them now ("Dean", heard before, is "Đạt"). A person in `old` gives
 /// the same person in `doc` their flag and attendance — the same name (folded), else the looser
 /// `same_person` ("Minh" and "Anh Minh"). Old attendees the new summary doesn't name come back
 /// while the transcript or notes still mention them (`mentioned`, the check of D-038): the model
 /// may just not have named them again, but a name heard wrong before stays gone. "Not named" is
-/// `same_person` too, so an old "Tiến" doesn't come back beside the owner's full name.
+/// `same_person` too, so an old "Khoa" doesn't come back beside the owner's full name.
 // ponytail: nothing says who the owner added or ticked, so someone added by hand and never
 // mentioned doesn't come back, and an attendance the model wrote before wins over the new one;
 // an owner-set flag on the attendee if either bites.
@@ -774,7 +774,7 @@ mod tests {
         );
         assert_eq!(d.decisions[1].decided_by, "");
 
-        apply_edit(&mut d, 3, "- **Minh** — Send the agenda — *Friday*\n- Sarah – Book the room\n- Call the bank\n- Tien — Brief A — then B — Monday").unwrap();
+        apply_edit(&mut d, 3, "- **Minh** — Send the agenda — *Friday*\n- Sarah – Book the room\n- Call the bank\n- Khoa — Brief A — then B — Monday").unwrap();
         assert_eq!(d.action_items[0].owner, "Minh");
         assert_eq!(d.action_items[0].due, "Friday");
         assert_eq!(d.action_items[1].due, "Not set");
@@ -959,11 +959,11 @@ mod tests {
             person("Lan", true, "Online"),
             person("Sam", true, ""),
             person("Hoa", false, ""),
-            person("Tiến", true, ""), // the owner, as an older summary named them
+            person("Khoa", true, ""), // the owner, as an older summary named them
         ];
         let mut new = doc();
         new.attendees = vec![
-            person("Nguyễn Văn Tiến", true, "Present"),
+            person("Phạm Văn Khoa", true, "Present"),
             person("Do Minh", true, "Present"),
             person("Lan", true, "Present"),
             person("Kim", true, ""),
@@ -977,7 +977,7 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                ("Nguyễn Văn Tiến", true, "Present"),
+                ("Phạm Văn Khoa", true, "Present"),
                 ("Do Minh", false, "Present"), // unticked before, matched without accents
                 ("Lan", true, "Online"),
                 ("Kim", true, ""), // new: the run's own flag
@@ -998,26 +998,26 @@ mod tests {
             .collect();
         assert_eq!(got, vec![("Dr. Lan", true), ("Anh Minh", false)]);
 
-        // Transcribed again: "Duke" was Đức heard wrong (the people memory knows it now), and
+        // Transcribed again: "Dean" was Đạt heard wrong (the people memory knows it now), and
         // "Sam" is no longer in the transcript — neither comes back beside the new list.
         let known = [people::Person {
             id: "p1".into(),
-            name: "Đức".into(),
+            name: "Đạt".into(),
             title: String::new(),
             organisation: String::new(),
-            aliases: vec!["Duke".into()],
+            aliases: vec!["Dean".into()],
             updated_at: String::new(),
         }];
-        let old = vec![person("Duke", true, "Online"), person("Sam", true, "")];
+        let old = vec![person("Dean", true, "Online"), person("Sam", true, "")];
         let mut new = doc();
-        new.attendees = vec![person("Đức", true, "Present")];
+        new.attendees = vec![person("Đạt", true, "Present")];
         carry_attending(&mut new, &old, &known, |name| name != "Sam");
         let got: Vec<_> = new
             .attendees
             .iter()
             .map(|a| (a.name.as_str(), a.attendance.as_str()))
             .collect();
-        assert_eq!(got, vec![("Đức", "Online")]);
+        assert_eq!(got, vec![("Đạt", "Online")]);
     }
 
     #[test]
@@ -1042,19 +1042,19 @@ mod tests {
             .await
             .unwrap();
             let mut d = doc();
-            d.sections[0].markdown = "Duke opened.".into();
+            d.sections[0].markdown = "Dean opened.".into();
             d.sections[0].edited = true;
             d.attendees = vec![Attendee {
-                name: "Duke".into(),
+                name: "Dean".into(),
                 ..Attendee::default()
             }];
             let json = serde_json::to_string(&d).unwrap();
-            super::super::save_summary(&pool, "m1", &json, "S", "Duke opened.", None, false, None)
+            super::super::save_summary(&pool, "m1", &json, "S", "Dean opened.", None, false, None)
                 .await
                 .unwrap();
             sqlx::query(
                 "INSERT INTO task (id, title, owner, meeting_id, source_key, origin) \
-                 VALUES ('t1', 'Send Duke the deck', 'Duke', 'm1', 'k', 'button')",
+                 VALUES ('t1', 'Send Dean the deck', 'Dean', 'm1', 'k', 'button')",
             )
             .execute(&pool)
             .await
@@ -1064,24 +1064,24 @@ mod tests {
                 title: String::new(),
                 organisation: String::new(),
                 attendance: "Present".into(),
-                heard_as: Some("Duke".into()),
+                heard_as: Some("Dean".into()),
                 changed,
                 attending,
             };
 
-            let v = update_attendees(&pool, "m1", &[edit("Duke", false, false)], false)
+            let v = update_attendees(&pool, "m1", &[edit("Dean", false, false)], false)
                 .await
                 .unwrap();
             assert!(!v.doc.attendees[0].attending, "the tick is saved");
-            assert_eq!(v.doc.sections[0].markdown, "Duke opened.");
-            assert_eq!(v.email_md, "Duke opened.");
+            assert_eq!(v.doc.sections[0].markdown, "Dean opened.");
+            assert_eq!(v.email_md, "Dean opened.");
             assert_eq!(v.edited_at, None, "a tick isn't an edit");
 
-            let v = update_attendees(&pool, "m1", &[edit("Đức", false, true)], false)
+            let v = update_attendees(&pool, "m1", &[edit("Đạt", false, true)], false)
                 .await
                 .unwrap();
-            assert_eq!(v.doc.sections[0].markdown, "Đức opened.");
-            assert_eq!(v.email_md, "Đức opened.");
+            assert_eq!(v.doc.sections[0].markdown, "Đạt opened.");
+            assert_eq!(v.email_md, "Đạt opened.");
             assert!(
                 v.edited_at.is_some(),
                 "the rename changed an edited summary"
@@ -1094,7 +1094,7 @@ mod tests {
                     .unwrap();
             assert_eq!(
                 task,
-                ("Đức".into(), "Send Đức the deck".into()),
+                ("Đạt".into(), "Send Đạt the deck".into()),
                 "the meeting's tasks follow"
             );
             hub.close_all().await;
@@ -1162,8 +1162,8 @@ mod tests {
             let hits = super::super::search(&pool, "acme").await.unwrap();
             assert_eq!(hits.len(), 1, "the FTS index follows the correction");
 
-            let m = set_notes(&pool, "m1", "  Chair: Tien  ").await.unwrap();
-            assert_eq!(m.notes_md.as_deref(), Some("Chair: Tien"));
+            let m = set_notes(&pool, "m1", "  Chair: Khoa  ").await.unwrap();
+            assert_eq!(m.notes_md.as_deref(), Some("Chair: Khoa"));
             assert!(rename(&hub, "m1", "   ").await.is_err());
             assert_eq!(
                 rename(&hub, "m1", "Acme call").await.unwrap().title,

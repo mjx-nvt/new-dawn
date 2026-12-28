@@ -51,14 +51,14 @@ mod tests {
     fn a_document_reads_as_lines() {
         let doc = json!({ "type": "doc", "content": [
             { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "Call notes" }] },
-            { "type": "paragraph", "content": [{ "type": "text", "text": "With " }, { "type": "mention", "attrs": { "id": "p1", "label": "Harry Do" } }, { "type": "text", "text": " on pricing." }] },
+            { "type": "paragraph", "content": [{ "type": "text", "text": "With " }, { "type": "mention", "attrs": { "id": "p1", "label": "Henry Vo" } }, { "type": "text", "text": " on pricing." }] },
             { "type": "table", "content": [{ "type": "tableRow", "content": [
                 { "type": "tableCell", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Item" }] }] },
                 { "type": "tableCell", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Price" }] }] }
             ] }] },
             { "type": "paragraph" }
         ] });
-        assert_eq!(plain(&doc.to_string()), "Call notes\nWith @Harry Do on pricing.\nItem\n\tPrice");
+        assert_eq!(plain(&doc.to_string()), "Call notes\nWith @Henry Vo on pricing.\nItem\n\tPrice");
         assert_eq!(plain("just a body from before"), "just a body from before");
         assert_eq!(plain(""), "");
         assert_eq!(plain("[1, 2]"), "[1, 2]");

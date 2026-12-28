@@ -646,7 +646,7 @@ mod tests {
             profile::set(
                 &hub,
                 ProfilePatch {
-                    name: Some("Tien Nguyen".into()),
+                    name: Some("Khoa Pham".into()),
                     everyone_attends: None,
                     summary_language: None,
                 },
@@ -679,14 +679,14 @@ mod tests {
                         edited: false,
                     })
                     .collect(),
-                attendees: ["Tien Nguyen", "Minh"]
+                attendees: ["Khoa Pham", "Minh"]
                     .map(|name| Attendee {
                         name: name.into(),
                         ..Attendee::default()
                     })
                     .to_vec(),
                 action_items: vec![
-                    item("Tien", "Send the MoU", "Friday"),
+                    item("Khoa", "Send the MoU", "Friday"),
                     item("Minh", "Book the room", "Not set"),
                 ],
                 ..SummaryDoc::default()
@@ -840,17 +840,17 @@ mod tests {
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
             let input = |name: &str| EntityInput { name: name.into(), color: String::new(), meeting_type_id: None };
-            let (vifc, smifc) = (entities::create(&pool, input("VIFC")).await.unwrap(), entities::create(&pool, input("SMIFC")).await.unwrap());
+            let (contoso, fabrikam) = (entities::create(&pool, input("Contoso")).await.unwrap(), entities::create(&pool, input("Fabrikam")).await.unwrap());
             let typed = add(&pool, "Call the bank").await.unwrap();
             assert_eq!(typed.entity_id, None);
             let entity = |id: Option<&str>| TaskPatch { title: None, due_on: None, done: None, priority: None, entity_id: Some(id.map(Into::into)) };
-            assert_eq!(update(&pool, &typed.id, entity(Some(&vifc.id))).await.unwrap().entity_id.as_deref(), Some(vifc.id.as_str()));
+            assert_eq!(update(&pool, &typed.id, entity(Some(&contoso.id))).await.unwrap().entity_id.as_deref(), Some(contoso.id.as_str()));
             assert_eq!(update(&pool, &typed.id, entity(None)).await.unwrap().entity_id, None, "removed");
 
-            sqlx::query("INSERT INTO meeting (id, title, held_on, entity_id) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z', ?)").bind(&smifc.id).execute(&pool).await.unwrap();
-            sqlx::query("UPDATE task SET meeting_id = 'm1', entity_id = ? WHERE id = ?").bind(&vifc.id).bind(&typed.id).execute(&pool).await.unwrap();
+            sqlx::query("INSERT INTO meeting (id, title, held_on, entity_id) VALUES ('m1', 'Weekly', '2026-12-01T00:00:00Z', ?)").bind(&fabrikam.id).execute(&pool).await.unwrap();
+            sqlx::query("UPDATE task SET meeting_id = 'm1', entity_id = ? WHERE id = ?").bind(&contoso.id).bind(&typed.id).execute(&pool).await.unwrap();
             let listed = list(&pool).await.unwrap().no_date.into_iter().find(|t| t.id == typed.id).unwrap();
-            assert_eq!(listed.entity_id.as_deref(), Some(smifc.id.as_str()), "the meeting's entity wins");
+            assert_eq!(listed.entity_id.as_deref(), Some(fabrikam.id.as_str()), "the meeting's entity wins");
             hub.close_all().await;
         });
         let _ = std::fs::remove_dir_all(root);

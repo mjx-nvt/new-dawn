@@ -105,7 +105,7 @@ pub async fn relations(pool: &SqlitePool, item: &str) -> Result<Vec<PmRelation>>
     Ok(rows.into_iter().map(|r| PmRelation { id: r.id, kind: r.kind, item: r.item }).collect())
 }
 
-/// Work items to relate to, from every project (or `project`'s): by key ("VIFC-12", "vifc 12",
+/// Work items to relate to, from every project (or `project`'s): by key ("CTSO-12", "ctso 12",
 /// "12") or by words of the title; not archived, not `except`.
 pub async fn search(pool: &SqlitePool, query: &str, except: Option<&str>, project: Option<&str>) -> Result<Vec<PmItemRef>> {
     let q = query.trim();

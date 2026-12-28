@@ -411,7 +411,7 @@ mod tests {
             let hub = crate::kernel::hub::Hub::open(root).await.unwrap();
             assert!(hub.open_library().await.unwrap());
             let pool = hub.pool().unwrap();
-            let p = pm::create(&pool, NewPmProject { name: "VIFC Fintech Hub".into(), identifier: "VIFC".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() }).await.unwrap();
+            let p = pm::create(&pool, NewPmProject { name: "Contoso Fintech Hub".into(), identifier: "CTSO".into(), description: String::new(), emoji: String::new(), cover: String::new(), network: Network::Private, lead: None, features: Features::default() }).await.unwrap();
             let item = items::create(&pool, items::ItemInput { project_id: p.id.clone(), name: "Draft the rules".into(), ..items::ItemInput::default() }, "me").await.unwrap();
             let (port, got) = listen();
             let hook = save(&pool, &WebhookInput { id: None, url: format!("http://127.0.0.1:{port}/plane"), description: String::new(), format: HookFormat::Plane, events: vec!["issue".into()], is_active: true }).await.unwrap();

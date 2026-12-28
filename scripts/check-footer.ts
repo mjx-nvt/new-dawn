@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { footerDoc, footerLines, footerMarkup } from "../src/modules/minutes/footer.ts";
 
-const old = "SMIFC\n12 Ly Tu Trong, HCMC\nPage {page} / {pages} · Trang {page} / {pages}";
+const old = "Fabrikam\n12 Lotus Street, HCMC\nPage {page} / {pages} · Trang {page} / {pages}";
 assert.deepEqual(footerLines(old)[2], [{ text: "Page " }, { field: "page" }, { text: " / " }, { field: "pages" }, { text: " · Trang " }, { field: "page" }, { text: " / " }, { field: "pages" }]);
 assert.equal(footerMarkup(footerDoc(old)), old, "a plain footer survives the editor as it was");
 

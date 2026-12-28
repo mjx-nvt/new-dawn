@@ -209,10 +209,10 @@ function AddPerson() {
         }}
       >
         <div className={styles.grid}>
-          {field("name", "Name", "Nguyễn Văn Tiến")}
+          {field("name", "Name", "Phạm Văn Khoa")}
           {field("title", "Job title", "Head of Hub")}
-          {field("organisation", "Organisation", "VIFC")}
-          {field("aliases", "Also heard as (comma-separated)", "Tien Nguyen, Mr Tien")}
+          {field("organisation", "Organisation", "Contoso")}
+          {field("aliases", "Also heard as (comma-separated)", "Khoa Pham, Mr Khoa")}
         </div>
         <div className={styles.actions}>
           <span className={styles.grow} />

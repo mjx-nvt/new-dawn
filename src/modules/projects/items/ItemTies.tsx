@@ -58,7 +58,7 @@ export function RelationRow({ item, kind, onOpen }: { item: PmItem; kind: PmRela
       </span>
       {finding && (
         <div className={`glass ${styles.finder}`}>
-          <input className="input" autoFocus aria-label={`Find a work item — ${label}`} placeholder="A key (VIFC-12) or words of a title" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && !composing(e) && (e.preventDefault(), setFinding(false))} />
+          <input className="input" autoFocus aria-label={`Find a work item — ${label}`} placeholder="A key (CONTOSO-12) or words of a title" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && !composing(e) && (e.preventDefault(), setFinding(false))} />
           <ul className={styles.hits}>
             {hits.map((h) => (
               <li key={h.id}>

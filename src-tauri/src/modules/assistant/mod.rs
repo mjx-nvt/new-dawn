@@ -563,7 +563,7 @@ mod tests {
     }
 
     /// Plan 0.10.13's "done when": opportunities above 50k with no activity for 30 days come back
-    /// with their links; "add a note to Keppel Land" is a proposal until Apply writes it, once.
+    /// with their links; "add a note to Initech Land" is a proposal until Apply writes it, once.
     #[test]
     fn tools_find_quiet_deals_and_notes_wait_for_apply() {
         tauri::async_runtime::block_on(async {
@@ -571,15 +571,15 @@ mod tests {
             let actor = Actor::system("test");
             let opportunity = records::object(&pool, "opportunity").await.unwrap();
             let company = records::object(&pool, "company").await.unwrap();
-            let keppel = query::create(&pool, &company, &json!({ "name": "Keppel Land" }), &actor).await.unwrap();
-            let keppel_id = keppel["id"].as_str().unwrap().to_owned();
+            let initech = query::create(&pool, &company, &json!({ "name": "Initech Land" }), &actor).await.unwrap();
+            let initech_id = initech["id"].as_str().unwrap().to_owned();
             let mut ids = HashMapLite::default();
-            for (name, amount, stage) in [("Tower B lease", 120_000_i64, "PROPOSAL"), ("Parking deal", 20_000, "NEW"), ("Fit-out", 80_000, "MEETING")] {
-                let made = query::create(&pool, &opportunity, &json!({ "name": name, "amount": { "amountMicros": amount * 1_000_000, "currencyCode": "USD" }, "stage": stage, "company": keppel_id }), &actor).await.unwrap();
+            for (name, amount, stage) in [("Block C lease", 120_000_i64, "PROPOSAL"), ("Parking deal", 20_000, "NEW"), ("Fit-out", 80_000, "MEETING")] {
+                let made = query::create(&pool, &opportunity, &json!({ "name": name, "amount": { "amountMicros": amount * 1_000_000, "currencyCode": "USD" }, "stage": stage, "company": initech_id }), &actor).await.unwrap();
                 ids.0.push((name.to_owned(), made["id"].as_str().unwrap().to_owned()));
             }
-            // Tower B and Parking: quiet since September; Fit-out was touched today.
-            for name in ["Tower B lease", "Parking deal"] {
+            // Block C and Parking: quiet since September; Fit-out was touched today.
+            for name in ["Block C lease", "Parking deal"] {
                 sqlx::query("UPDATE timeline_activity SET happens_at = '2026-09-01T00:00:00.000Z' WHERE opportunity_id = ?").bind(ids.get(name)).execute(&pool).await.unwrap();
             }
             let all: Vec<String> = tools::ALL.iter().map(|t| (*t).to_owned()).collect();
@@ -592,12 +592,12 @@ mod tests {
             let found = run("find_records", json!({ "object": "opportunity", "rules": [{ "field": "amount", "op": "gt", "value": 50000 }], "inactive_days": 30 })).await;
             let records = found.result["records"].as_array().unwrap();
             assert_eq!(records.len(), 1, "{}", found.result);
-            assert_eq!(records[0]["label"], "Tower B lease");
-            assert_eq!(records[0]["link"], format!("/crm/opportunities/{}", ids.get("Tower B lease")));
+            assert_eq!(records[0]["label"], "Block C lease");
+            assert_eq!(records[0]["link"], format!("/crm/opportunities/{}", ids.get("Block C lease")));
             assert_eq!(records[0]["amount"], "120000 USD");
             assert_eq!(records[0]["stage"], "Proposal");
             assert_eq!(records[0]["lastActivity"], "2026-09-01");
-            let by_label = run("count_records", json!({ "object": "opportunity", "rules": [{ "field": "stage", "op": "is", "value": "Meeting" }, { "field": "company", "op": "is", "value": "Keppel Land" }] })).await;
+            let by_label = run("count_records", json!({ "object": "opportunity", "rules": [{ "field": "stage", "op": "is", "value": "Meeting" }, { "field": "company", "op": "is", "value": "Initech Land" }] })).await;
             assert_eq!(by_label.result["count"], 1, "a select by its label, a relation by its name: {}", by_label.result);
             let sum = run("aggregate", json!({ "object": "opportunity", "field": "amount", "op": "SUM" })).await;
             assert_eq!(sum.result["value"], 220000.0, "{}", sum.result);
@@ -607,32 +607,32 @@ mod tests {
             assert!(refused.result["error"].is_string() && refused.proposal.is_none(), "a tool the agent may not use");
 
             // A note proposed through a turn: kept as a proposal; Apply writes it once.
-            let thread = new_thread(&pool, None, "company", &keppel_id).await.unwrap();
-            assert_eq!(thread.record_label, "Keppel Land");
-            add(&pool, &thread.id, NewMessage { role: "user", content: "add a note to Keppel Land: call back about Tower B", tool_name: "", tool: None, proposal: None, model: "" }).await.unwrap();
+            let thread = new_thread(&pool, None, "company", &initech_id).await.unwrap();
+            assert_eq!(thread.record_label, "Initech Land");
+            add(&pool, &thread.id, NewMessage { role: "user", content: "add a note to Initech Land: call back about Block C", tool_name: "", tool: None, proposal: None, model: "" }).await.unwrap();
             // The record named, not its id: the tools find it.
-            let model = Scripted::new(vec![call("propose_note", json!({ "object": "company", "id": "Keppel Land", "title": "Call back about Tower B", "body": "Ask about the lease terms.\nThen the parking." })), say("I proposed the note — apply it to add it.")]);
+            let model = Scripted::new(vec![call("propose_note", json!({ "object": "company", "id": "Initech Land", "title": "Call back about Block C", "body": "Ask about the lease terms.\nThen the parking." })), say("I proposed the note — apply it to add it.")]);
             turn(&pool, &thread.id, &model).await.unwrap();
             let seen = model.seen.lock().unwrap().clone();
             let system = seen[0][0]["content"].as_str().unwrap().to_owned();
-            assert!(system.contains("- opportunity (Opportunities): name (text), amount (amount)") && system.contains("This chat is about the company Keppel Land"), "{system}");
+            assert!(system.contains("- opportunity (Opportunities): name (text), amount (amount)") && system.contains("This chat is about the company Initech Land"), "{system}");
             let thread_messages = messages(&pool, &thread.id).await.unwrap();
             let roles: Vec<&str> = thread_messages.iter().map(|m| m.role.as_str()).collect();
             assert_eq!(roles, ["user", "assistant", "tool", "assistant"]);
             let proposal = &thread_messages[2];
             assert_eq!(proposal.proposal_status, "PROPOSED");
-            assert_eq!(proposal.proposal.0["summary"], "Add a note to Keppel Land — “Call back about Tower B”");
+            assert_eq!(proposal.proposal.0["summary"], "Add a note to Initech Land — “Call back about Block C”");
             let notes = records::object(&pool, "note").await.unwrap();
             assert_eq!(query::list(&pool, &notes, &Query::default()).await.unwrap().total, 0, "nothing written before Apply");
             let applied = apply(&pool, &proposal.id).await.unwrap();
             assert_eq!(applied.proposal_status, "APPLIED");
             assert!(apply(&pool, &proposal.id).await.is_err(), "applied once");
             let made = query::get(&pool, &notes, &applied.proposal_result, false).await.unwrap();
-            assert_eq!(made["title"], "Call back about Tower B");
+            assert_eq!(made["title"], "Call back about Block C");
             assert_eq!(made["createdBy"]["source"], "AGENT");
             assert!(made["body"].as_str().unwrap().contains("Then the parking."));
             let target: (String,) = sqlx::query_as("SELECT company_id FROM note_target WHERE note_id = ?").bind(&applied.proposal_result).fetch_one(&pool).await.unwrap();
-            assert_eq!(target.0, keppel_id);
+            assert_eq!(target.0, initech_id);
 
             // An update proposed and dismissed changes nothing.
             let changed = run("propose_update", json!({ "object": "opportunity", "id": ids.get("Fit-out"), "fields": { "stage": "Customer" } })).await;
@@ -644,21 +644,21 @@ mod tests {
             assert_eq!(query::get(&pool, &opportunity, ids.get("Fit-out"), false).await.unwrap()["stage"], "MEETING");
 
             // An amount changed by name keeps the record's currency; Apply never writes it twice.
-            let amount = run("propose_update", json!({ "object": "opportunities", "id": "Tower B lease", "fields": { "amount": "150000" } })).await;
+            let amount = run("propose_update", json!({ "object": "opportunities", "id": "Block C lease", "fields": { "amount": "150000" } })).await;
             let proposed = amount.proposal.clone().unwrap_or_else(|| panic!("{}", amount.result));
-            assert_eq!(proposed["summary"], "Change Tower B lease — Amount: 150000 USD");
-            assert_eq!(amount.result["record"]["link"], format!("/crm/opportunities/{}", ids.get("Tower B lease")), "the proposal gives the record's link");
+            assert_eq!(proposed["summary"], "Change Block C lease — Amount: 150000 USD");
+            assert_eq!(amount.result["record"]["link"], format!("/crm/opportunities/{}", ids.get("Block C lease")), "the proposal gives the record's link");
             add(&pool, &thread.id, NewMessage { role: "tool", content: "", tool_name: "propose_update", tool: Some(&amount.result), proposal: Some(&proposed), model: "" }).await.unwrap();
             let pending = messages(&pool, &thread.id).await.unwrap().pop().unwrap();
             apply(&pool, &pending.id).await.unwrap();
-            let tower = query::get(&pool, &opportunity, ids.get("Tower B lease"), false).await.unwrap();
+            let tower = query::get(&pool, &opportunity, ids.get("Block C lease"), false).await.unwrap();
             assert_eq!((tower["amount"]["amountMicros"].as_f64(), tower["amount"]["currencyCode"].as_str()), (Some(150_000_000_000.0), Some("USD")));
             let on_task = run("propose_note", json!({ "object": "task", "id": "x", "title": "No" })).await;
             assert!(on_task.result["error"].as_str().unwrap_or("").contains("can't be attached"), "{}", on_task.result);
 
             // The record deleted for good: the chat stays, detached.
-            query::delete(&pool, &company, &keppel_id, &actor).await.unwrap();
-            query::destroy(&pool, &company, &keppel_id).await.unwrap();
+            query::delete(&pool, &company, &initech_id, &actor).await.unwrap();
+            query::destroy(&pool, &company, &initech_id).await.unwrap();
             let kept = threads(&pool, None).await.unwrap();
             assert_eq!((kept.len(), kept[0].record_object.as_str()), (1, ""));
         });

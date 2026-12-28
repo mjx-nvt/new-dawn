@@ -164,7 +164,7 @@ function General({ project: p, save }: { project: PmProject; save: (patch: PmPro
         <Row label="Name">
           <Text key={p.name} label="Name" value={p.name} onSave={(name) => save({ name })} />
         </Row>
-        <Row label="Identifier" hint="Its work items are named by it (VIFC-12): up to ten letters or digits, unique here.">
+        <Row label="Identifier" hint="Its work items are named by it (CONTOSO-12): up to ten letters or digits, unique here.">
           <Text key={p.identifier} label="Identifier" value={p.identifier} maxLength={10} onSave={(identifier) => save({ identifier })} />
         </Row>
         <Row label="Description">

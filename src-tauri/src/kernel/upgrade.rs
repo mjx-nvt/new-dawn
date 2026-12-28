@@ -516,17 +516,17 @@ mod tests {
         std::env::temp_dir().join(format!("newdawn-upgrade-{}", uuid::Uuid::now_v7()))
     }
 
-    /// A workspace as 0.12.x left it: a meeting with Lan attending and Minh involved, a person
+    /// A workspace as 0.12.x left it: a meeting with Mai attending and Minh involved, a person
     /// nobody's meeting names, the owner's title.
     async fn workspace(root: &Path) {
         let registry = Registry::open(root).await.unwrap();
-        registry.create("SMIFC", "smifc").await.unwrap();
-        registry.set_title("smifc", "Growth Manager").await.unwrap();
-        let pool = hub::open_pool(&workspace_dir(root, "smifc").join("workspace.db"), &LIBRARY_MIGRATOR)
+        registry.create("Fabrikam", "fabrikam").await.unwrap();
+        registry.set_title("fabrikam", "Growth Manager").await.unwrap();
+        let pool = hub::open_pool(&workspace_dir(root, "fabrikam").join("workspace.db"), &LIBRARY_MIGRATOR)
             .await
             .unwrap();
-        crate::kernel::records::prepare(&pool, "Tien Nguyen").await.unwrap();
-        for name in ["Lan Tran", "Minh Le", "Quiet Person"] {
+        crate::kernel::records::prepare(&pool, "Khoa Pham").await.unwrap();
+        for name in ["Mai Vo", "Minh Le", "Quiet Person"] {
             people::save(
                 &pool,
                 PersonInput { id: None, name: name.into(), title: String::new(), organisation: String::new(), aliases: Vec::new() },
@@ -550,7 +550,7 @@ mod tests {
         .unwrap();
         let doc = SummaryDoc {
             attendees: vec![
-                Attendee { name: "Lan Tran".into(), attending: true, ..Attendee::default() },
+                Attendee { name: "Mai Vo".into(), attending: true, ..Attendee::default() },
                 Attendee { name: "Minh Le".into(), attending: false, ..Attendee::default() },
             ],
             ..SummaryDoc::default()
@@ -579,12 +579,12 @@ mod tests {
                 *steps.lock().unwrap(),
                 ["safety", "library", "entities", "people", "checks", "done"]
             );
-            assert_eq!((report.entity.as_str(), report.brand.as_str()), ("SMIFC", "SMIFC"));
-            assert_eq!(report.meeting_people, 2, "Lan attending, Minh involved");
+            assert_eq!((report.entity.as_str(), report.brand.as_str()), ("Fabrikam", "Fabrikam"));
+            assert_eq!(report.meeting_people, 2, "Mai attending, Minh involved");
             assert_eq!(report.people_with_origin, 3);
             assert_eq!(report.missing_files, ["/nowhere/audio.wav"]);
             assert!(report.not_imported.is_empty());
-            assert!(Path::new(&report.safety_copy).join("workspaces/smifc/workspace.db").is_file());
+            assert!(Path::new(&report.safety_copy).join("workspaces/fabrikam/workspace.db").is_file());
             assert!(library_dir(&root).join(REPORT).is_file());
             assert_eq!(registry.setting(OWNER_TITLE).await.unwrap().as_deref(), Some("Growth Manager"));
             assert!(registry.setting(UPGRADED_AT).await.unwrap().is_some());
@@ -596,7 +596,7 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-            assert_eq!((entity.as_str(), brand_default), ("SMIFC", 1));
+            assert_eq!((entity.as_str(), brand_default), ("Fabrikam", 1));
             let roles: Vec<(String, String)> = sqlx::query_as(
                 "SELECT p.name, mp.role FROM meeting_person mp JOIN person p ON p.id = mp.person_id ORDER BY p.name",
             )
@@ -605,12 +605,12 @@ mod tests {
             .unwrap();
             assert_eq!(
                 roles,
-                [("Lan Tran".to_owned(), "attendee".to_owned()), ("Minh Le".to_owned(), "involved".to_owned())]
+                [("Mai Vo".to_owned(), "attendee".to_owned()), ("Minh Le".to_owned(), "involved".to_owned())]
             );
             pool.close().await;
 
             // The old workspace is still there, and it never runs twice.
-            assert!(workspace_dir(&root, "smifc").join("workspace.db").is_file());
+            assert!(workspace_dir(&root, "fabrikam").join("workspace.db").is_file());
             assert!(!status(&root, &registry).await.unwrap().needed);
             assert!(run(&root, &registry, |_| {}).await.is_err());
         });
@@ -622,7 +622,7 @@ mod tests {
         let root = temp_root();
         tauri::async_runtime::block_on(async {
             workspace(&root).await;
-            std::fs::remove_dir_all(workspace_dir(&root, "smifc")).unwrap();
+            std::fs::remove_dir_all(workspace_dir(&root, "fabrikam")).unwrap();
             let registry = Registry::open(&root).await.unwrap();
             assert!(!status(&root, &registry).await.unwrap().needed, "a new library is made instead");
         });
@@ -636,7 +636,7 @@ mod tests {
             workspace(&root).await;
             let registry = Registry::open(&root).await.unwrap();
             let needed = space_needed(&root, &registry.list().await.unwrap());
-            let db = std::fs::metadata(workspace_dir(&root, "smifc").join("workspace.db")).unwrap().len();
+            let db = std::fs::metadata(workspace_dir(&root, "fabrikam").join("workspace.db")).unwrap().len();
             assert!(needed >= db * 3, "{needed} for a {db}-byte database");
             let err = enough_room(250_400_000, 120_900_000).unwrap_err();
             assert_eq!(err.downcast_ref::<AppError>().unwrap().message, "Not enough free space: the upgrade needs about 251 MB; 120 MB are free.");

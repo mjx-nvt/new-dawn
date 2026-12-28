@@ -80,11 +80,11 @@ export default function NewProjectSheet({ onClose }: { onClose: () => void }) {
             <div className="fields">
               <label className="field">
                 <span className="fieldLabel">Name</span>
-                <input className="input" value={name} autoFocus placeholder="VIFC Fintech Hub" onChange={(e) => setName(e.target.value)} />
+                <input className="input" value={name} autoFocus placeholder="Contoso Fintech Hub" onChange={(e) => setName(e.target.value)} />
               </label>
               <label className="field">
                 <span className="fieldLabel">Identifier</span>
-                <input className="input" value={id} maxLength={10} placeholder="VIFC" onChange={(e) => setIdentifier(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
+                <input className="input" value={id} maxLength={10} placeholder="CONTOSO" onChange={(e) => setIdentifier(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
               </label>
             </div>
             {taken && (

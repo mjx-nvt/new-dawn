@@ -88,19 +88,19 @@ mod tests {
 
     #[test]
     fn the_document_palette_matches_the_template_and_stays_readable() {
-        let vifc = document_palette("#0132AD");
-        assert_eq!(vifc.accent, "0132AD");
+        let contoso = document_palette("#0132AD");
+        assert_eq!(contoso.accent, "0132AD");
         let channels = |hex: &str| -> Vec<i64> {
             (0..3)
                 .map(|i| i64::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
                 .collect()
         };
         for (got, want) in [
-            (&vifc.deep, "011B65"),
-            (&vifc.tint97, "F6F9FF"),
-            (&vifc.tint93, "EBF1FF"),
-            (&vifc.tint88, "DFE7F6"),
-            (&vifc.tint78, "C9D3EA"),
+            (&contoso.deep, "011B65"),
+            (&contoso.tint97, "F6F9FF"),
+            (&contoso.tint93, "EBF1FF"),
+            (&contoso.tint88, "DFE7F6"),
+            (&contoso.tint78, "C9D3EA"),
         ] {
             let near = channels(got)
                 .iter()

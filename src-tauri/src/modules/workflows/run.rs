@@ -1278,8 +1278,8 @@ mod tests {
         assert!(local_url(concat!("http", "://localhost.example/x")).is_err());
         assert!(local_url("http://localhost:11434/api/chat").unwrap_err().to_string().contains("AI step"), "the model only through the gateway");
         assert_eq!(json_block("Sure } here: {\"a\": 1} — and {not json}").unwrap()["a"], 1, "a stray brace before the object");
-        let mailto = email_step(&json!({ "to": "{{who}}", "cc": "boss@majoris.co", "subject": "Welcome, {{name}}", "body": "Line one\nLine two" }), &json!({ "who": "minh@vifc.vn", "name": "Minh & co" }), "Email").unwrap()["mailto"].clone();
-        assert_eq!(mailto, "mailto:minh@vifc.vn?cc=boss@majoris.co&subject=Welcome%2C%20Minh%20%26%20co&body=Line%20one%0D%0ALine%20two");
+        let mailto = email_step(&json!({ "to": "{{who}}", "cc": "boss@majoris.co", "subject": "Welcome, {{name}}", "body": "Line one\nLine two" }), &json!({ "who": "minh@contoso.vn", "name": "Minh & co" }), "Email").unwrap()["mailto"].clone();
+        assert_eq!(mailto, "mailto:minh@contoso.vn?cc=boss@majoris.co&subject=Welcome%2C%20Minh%20%26%20co&body=Line%20one%0D%0ALine%20two");
         assert!(email_step(&json!({ "to": "Minh Tran" }), &json!({}), "Email").unwrap_err().to_string().contains("no email address"));
         tauri::async_runtime::block_on(async {
             let pool = library("steps").await;

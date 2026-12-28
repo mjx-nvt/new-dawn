@@ -869,7 +869,7 @@ mod tests {
             let people = super::super::object(&pool, "person").await.unwrap();
             let city = people.field("city").unwrap().id.clone();
             let company = people.field("company").unwrap().id.clone();
-            let made = create(&pool, &people, "Hanoi or Keppel", "", "TABLE").await.unwrap();
+            let made = create(&pool, &people, "Hanoi or Initech", "", "TABLE").await.unwrap();
             let saved = save(
                 &pool,
                 &made.view.id,
@@ -879,7 +879,7 @@ mod tests {
                         groups: vec![GroupInput { id: "g1".into(), parent_id: None, logical: "OR".into(), position: 0.0 }],
                         filters: vec![
                             FilterInput { field_id: city.clone(), sub: String::new(), operand: "contains".into(), value: Json(json!("Hanoi")), group_id: Some("g1".into()), position: 0.0 },
-                            FilterInput { field_id: company.clone(), sub: String::new(), operand: "is".into(), value: Json(json!([{ "id": "c1", "label": "Keppel Land" }])), group_id: Some("g1".into()), position: 1.0 },
+                            FilterInput { field_id: company.clone(), sub: String::new(), operand: "is".into(), value: Json(json!([{ "id": "c1", "label": "Initech Land" }])), group_id: Some("g1".into()), position: 1.0 },
                             // Added but never given a value: left out of the query.
                             FilterInput { field_id: city.clone(), sub: String::new(), operand: "contains".into(), value: Json(Value::Null), group_id: None, position: 2.0 },
                         ],
@@ -895,7 +895,7 @@ mod tests {
             assert_eq!(saved.filter_groups.len(), 1);
             assert_eq!(saved.filters.iter().filter(|f| f.group_id.is_some()).count(), 2);
             let copy = duplicate(&pool, &saved.view.id, None).await.unwrap();
-            assert_eq!(copy.view.name, "Copy of Hanoi or Keppel");
+            assert_eq!(copy.view.name, "Copy of Hanoi or Initech");
             let query = query_of(&people, &copy).unwrap();
             let filter = query.filter.clone().unwrap().0;
             assert_eq!(filter["and"].as_array().unwrap().len(), 1, "the unfinished rule is left out");

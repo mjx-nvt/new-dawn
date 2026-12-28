@@ -266,8 +266,8 @@ mod tests {
         let root = temp_root();
         tauri::async_runtime::block_on(async {
             let registry = crate::kernel::registry::Registry::open(&root).await.unwrap();
-            registry.create("SMIFC", "smifc").await.unwrap();
-            let db = root.join("workspaces/smifc/workspace.db");
+            registry.create("Fabrikam", "fabrikam").await.unwrap();
+            let db = root.join("workspaces/fabrikam/workspace.db");
             super::open_pool(&db, &super::LIBRARY_MIGRATOR).await.unwrap().close().await;
             registry.close().await;
 

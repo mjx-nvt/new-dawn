@@ -9,7 +9,7 @@ export default function ShellMockup() {
     <div className={styles.page}>
       <p className={styles.eyebrow}>Group A · Sample</p>
       <h1 className={styles.pageTitle}>Partner call with Acme Capital</h1>
-      <p className={styles.meta}>VIFC · Partner call · 24 Oct 2026</p>
+      <p className={styles.meta}>Contoso · Partner call · 24 Oct 2026</p>
 
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Details</h2>
@@ -44,7 +44,7 @@ export default function ShellMockup() {
         <div className={styles.cards}>
           <div className={styles.card}>
             <p className={styles.cardTitle}>Send term sheet draft</p>
-            <p className={styles.body}>Owner: Tien · due 31 Oct</p>
+            <p className={styles.body}>Owner: Khoa · due 31 Oct</p>
           </div>
           <div className={`${styles.slot} ghostCard`} />
           <div className={`${styles.slot} ghostCard`} />
