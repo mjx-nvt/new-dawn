@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   GEMINI_MODEL,
   modelLabel,
@@ -42,6 +42,8 @@ export interface TextReadiness {
   label: string;
   /** The local model is being pulled. */
   downloading: boolean;
+  /** Ollama's step of the pull ("pulling 3f2a…": one per layer, each with its own size). */
+  status: string;
   completedMb: number;
   totalMb: number;
   /** Opens Ollama; when it can't be opened, the problem becomes "ollama-not-installed". */
@@ -121,6 +123,7 @@ export function useReadiness(): Readiness {
     problem,
     label: mode === "claude" ? modelLabel(c?.claude_model ?? "") : mode === "gemini" ? modelLabel(GEMINI_MODEL) : localModel,
     downloading: pull.running && (pull.model === localModel || pull.model === ""),
+    status: pull.status,
     completedMb: pull.completedMb,
     totalMb: pull.totalMb,
     openOllama: () => void openOllamaApp().then((opened) => setNotInstalled(!opened)),
@@ -130,4 +133,68 @@ export function useReadiness(): Readiness {
 
   const loading = models.isPending || ollama.isPending || cloud.isPending;
   return { loading, speech, text, ready: speech.ready && text.ready };
+}
+
+/** qwen3.5:4b as Ollama lists it: Get ready's size for the text model until the pull sends its own. */
+export const TEXT_MODEL_BYTES = 4.0e9;
+
+export interface GetReady {
+  /** What one press would start: the speech model (or the rest of it), the local text model. */
+  speech: boolean;
+  text: boolean;
+  /** About how much that press downloads. */
+  startBytes: number;
+  start: () => void;
+  /** Something downloads: one line for all of it. */
+  running: boolean;
+  doneBytes: number;
+  totalBytes: number;
+  /** At the speed so far; null in the first seconds. */
+  secondsLeft: number | null;
+}
+
+/** Get ready (plan 0.13.8 G3): the speech and text downloads started with one press, and their
+ *  progress as one line. A part this view saw downloading stays in the total once it is done. */
+export function useGetReady({ speech, text }: Readiness): GetReady {
+  const run = useRef<{ speech: boolean; text: boolean; at: number; from: number | null } | null>(null);
+  // Ollama pulls a model layer by layer, each with its own size: summed by layer.
+  const layers = useRef(new Map<string, [number, number]>());
+  const canSpeech = !speech.ready && (speech.action === "download" || speech.action === "resume") && speech.sizeBytes > 0;
+  const canText = text.mode === "local" && text.problem === "model-missing" && !text.downloading;
+  const running = speech.downloading || text.downloading;
+  if (!running) {
+    run.current = null;
+    layers.current.clear();
+  } else {
+    run.current ??= { speech: false, text: false, at: Date.now(), from: null };
+    if (speech.downloading) run.current.speech = true;
+    if (text.downloading) run.current.text = true;
+    if (text.downloading && text.totalMb > 0) layers.current.set(text.status, [text.completedMb * 1e6, text.totalMb * 1e6]);
+  }
+  const r = run.current;
+  let pulled = 0;
+  let pullSize = 0;
+  for (const [done, size] of layers.current.values()) {
+    pulled += done;
+    pullSize += size;
+  }
+  const textTotal = r?.text ? pullSize || TEXT_MODEL_BYTES : 0;
+  const totalBytes = (r?.speech ? speech.sizeBytes : 0) + textTotal;
+  const doneBytes = (r?.speech ? (speech.ready ? speech.sizeBytes : speech.downloadedBytes) : 0) + (r?.text ? (text.ready ? textTotal : pulled) : 0);
+  if (r && r.from === null) r.from = doneBytes;
+  const seconds = r ? (Date.now() - r.at) / 1000 : 0;
+  const rate = r && r.from !== null && seconds >= 5 ? (doneBytes - r.from) / seconds : 0;
+  return {
+    speech: canSpeech,
+    text: canText,
+    startBytes: (canSpeech ? speech.sizeBytes - speech.downloadedBytes : 0) + (canText ? TEXT_MODEL_BYTES : 0),
+    start: () => {
+      if (canSpeech) speech.run();
+      if (canText) text.download();
+    },
+    running,
+    doneBytes,
+    totalBytes,
+    secondsLeft: rate > 0 ? Math.max(0, totalBytes - doneBytes) / rate : null,
+  };
 }

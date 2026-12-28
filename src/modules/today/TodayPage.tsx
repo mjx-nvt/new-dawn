@@ -10,6 +10,7 @@ import { dueLabel, isPast } from "../tasks/due";
 import styles from "./Today.module.css";
 import PageHeader from "../../kernel/shell/PageHeader";
 import UpcomingMeetings from "../meetings/UpcomingMeetings";
+import { FinishSetup } from "../onboarding/Readiness";
 
 type Meeting = Today["meetings"][number];
 
@@ -49,6 +50,8 @@ export default function TodayPage() {
           {today.error?.message}
         </p>
       )}
+
+      <FinishSetup />
 
       <UpcomingMeetings soon />
 

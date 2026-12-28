@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { audioUrl } from "../../kernel/bridge/meetings";
 import { cancelOwnerVoice, useForgetOwnerVoice, useOwnerVoice, useStartOwnerVoice, useStopOwnerVoice, type VoiceLang } from "../../kernel/bridge/profile";
 import { formatDay } from "../../kernel/format/format";
 import DangerButton from "../../kernel/shell/DangerButton";
@@ -127,6 +128,7 @@ export default function OwnerVoice({ hint }: { hint?: string }) {
                 </button>
                 {sample ? (
                   <>
+                    {sample.path && <Listen key={sample.recorded_at} src={`${audioUrl(sample.path)}?v=${encodeURIComponent(sample.recorded_at)}`} title={title} />}
                     <span className="fieldHint">
                       Learned from {Math.round(sample.talk_ms / 1000)} s of speech · {formatDay(sample.recorded_at)}
                     </span>
@@ -156,5 +158,28 @@ export default function OwnerVoice({ hint }: { hint?: string }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** Plays a saved recording (the query names the take, so a new one isn't served from cache). */
+function Listen({ src, title }: { src: string; title: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const toggle = () => {
+    const a = audio.current;
+    if (!a) return;
+    if (!a.paused) {
+      a.pause();
+      a.currentTime = 0;
+    } else void a.play().catch((e: unknown) => (e as Error).name !== "AbortError" && setFailed(true)); // Stop before it began isn't a failure
+  };
+  return (
+    <>
+      <audio ref={audio} src={src} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setFailed(true)} />
+      <button type="button" className="btn btnSecondary btnCompact" disabled={failed} aria-label={`${playing ? "Stop" : "Listen to"} your voice in ${title}`} onClick={toggle}>
+        {failed ? "Can't be played" : playing ? "Stop" : "Listen"}
+      </button>
+    </>
   );
 }

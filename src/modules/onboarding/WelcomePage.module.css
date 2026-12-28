@@ -1,4 +1,5 @@
-/* The welcome window: a glass strip with the steps, content on the solid surface (like Settings). */
+/* The welcome window: a glass strip (the title bar), content on the solid surface (like Settings).
+   window … spacer are the upgrade page's too (modules/upgrade). */
 .window {
   display: grid;
   grid-template-rows: 52px 1fr;
@@ -54,27 +55,6 @@
   color: var(--ink-2);
 }
 
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.rowTitle {
-  font-size: var(--t-md);
-  font-weight: 600;
-}
-
-.rowAction { flex: none; }
-
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -86,8 +66,164 @@
 
 .spacer { flex: 1; }
 
-.logo {
+/* Setup (plan 0.13.8 §4): a centred column — the steps on top, Back / Continue held at the bottom. */
+.setup {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 680px;
+  min-height: 100%;
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-5) 0;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  list-style: none;
+}
+.stepper li {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+/* The line from the previous step's number to this one's, behind the numbers. */
+.stepper li + li::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 50%;
+  left: -50%;
+  border-top: 0.5px solid var(--hair);
+}
+.stepper button {
+  position: relative; /* above the line */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-1);
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+}
+.stepper button:hover { color: var(--ink-2); }
+.stepper button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent);
+}
+.number {
+  display: grid;
+  place-items: center;
+  width: 24px;
   height: 24px;
-  max-width: 96px;
-  object-fit: contain;
+  border: 0.5px solid var(--hair);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.done button { color: var(--ink-2); }
+.now button { color: var(--ink); }
+.now .number {
+  border-color: transparent;
+  background: var(--primary-tint);
+  color: var(--on-primary-tint);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-7) 0 var(--space-6);
+}
+/* Sections 48 apart: the gap and this margin (CloudChoice's section included). */
+.body > :global(.section) { margin-top: var(--space-5); }
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-top: 0.5px solid var(--hair);
+  background: var(--canvas);
+}
+
+/* Skip setup: a quiet text link, not a button. */
+.quiet {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+.quiet:hover { color: var(--ink); text-decoration: underline; }
+.quiet:focus-visible,
+.link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent);
+}
+
+.link {
+  align-self: flex-start;
+  margin-top: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--primary-text);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.link:hover { text-decoration: underline; }
+
+/* What New Dawn does, in three lines. */
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  color: var(--ink);
+  font-size: var(--t-md);
+  line-height: 1.6;
+}
+.flow li::marker {
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.privacy {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+
+.ghost {
+  height: 112px;
+  border-radius: var(--radius-card);
+}
+
+.getReady {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.missing {
+  padding-left: var(--space-5);
+  color: var(--ink-2);
+  line-height: 1.6;
 }
