@@ -761,6 +761,8 @@ pub fn run() {
             #[cfg(debug_assertions)]
             app.asset_protocol_scope()
                 .allow_directory(root.join(kernel::upgrade::LIBRARY_DIR), true)?;
+            // The owner's voice recordings, to listen to (D-095); the folder's own files only.
+            app.asset_protocol_scope().allow_directory(root.join("voice"), false)?;
             // The library opens before the window paints (plan v6); on a Mac that still has
             // workspaces it stays closed until the upgrade screen has made it.
             let hub = tauri::async_runtime::block_on(async {

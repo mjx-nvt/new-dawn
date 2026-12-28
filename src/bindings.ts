@@ -3723,14 +3723,14 @@ export type OwnerVoice = OwnerVoice_Serialize | OwnerVoice_Deserialize;
 
 /**  What Settings and the welcome steps show. */
 export type OwnerVoice_Deserialize = {
-	samples: VoiceSampleInfo[],
+	samples: VoiceSampleInfo_Deserialize[],
 	/**  A recording under way. */
 	recording?: Recording | null,
 };
 
 /**  What Settings and the welcome steps show. */
 export type OwnerVoice_Serialize = {
-	samples: VoiceSampleInfo[],
+	samples: VoiceSampleInfo_Serialize[],
 	/**  A recording under way. */
 	recording: Recording | null,
 };
@@ -6462,11 +6462,24 @@ export type VoiceMemory_Serialize = {
 	prints: number,
 };
 
-export type VoiceSampleInfo = {
+export type VoiceSampleInfo = VoiceSampleInfo_Serialize | VoiceSampleInfo_Deserialize;
+
+export type VoiceSampleInfo_Deserialize = {
 	lang: VoiceLang,
 	/**  Speech found in it. */
 	talk_ms: number,
 	recorded_at: string,
+	/**  The recording itself, to listen to (None when its file is gone). */
+	path?: string | null,
+};
+
+export type VoiceSampleInfo_Serialize = {
+	lang: VoiceLang,
+	/**  Speech found in it. */
+	talk_ms: number,
+	recorded_at: string,
+	/**  The recording itself, to listen to (None when its file is gone). */
+	path: string | null,
 };
 
 export type VoiceState = "unknown" | "proposed" | "auto" | "named" | "ignored";

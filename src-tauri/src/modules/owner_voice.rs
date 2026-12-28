@@ -70,6 +70,8 @@ pub struct VoiceSampleInfo {
     /// Speech found in it.
     pub talk_ms: u32,
     pub recorded_at: String,
+    /// The recording itself, to listen to (None when its file is gone).
+    pub path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -136,6 +138,7 @@ pub async fn get(app: &AppHandle) -> Result<OwnerVoice> {
         .samples
         .into_iter()
         .map(|s| VoiceSampleInfo {
+            path: clip(app, s.lang).ok().filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()),
             lang: s.lang,
             talk_ms: s.talk_ms,
             recorded_at: s.recorded_at,

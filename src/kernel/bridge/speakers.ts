@@ -28,15 +28,20 @@ function useRefresh(meetingId: string) {
     else void queryClient.invalidateQueries({ queryKey: keys.speakers(meetingId) });
     void queryClient.invalidateQueries({ queryKey: ["transcript", meetingId] });
     void queryClient.invalidateQueries({ queryKey: keys.memory() });
+    // A name replaces "Speaker n" in the summary and Tasks, and the last one starts the summary (D-109).
+    void queryClient.invalidateQueries({ queryKey: ["meeting", meetingId] });
+    void queryClient.invalidateQueries({ queryKey: ["summary", meetingId] });
+    void queryClient.invalidateQueries({ queryKey: ["tasks"] });
   };
 }
 
-/** Finds who spoke in a meeting that has a transcript; resolves when done (minutes for an hour). */
+/** Finds who spoke in a meeting that has a transcript; resolves when done (minutes for an hour).
+ *  `speakers`: how many people spoke, when the owner says (else found by ear). */
 export function useFindSpeakers(meetingId: string) {
   const refresh = useRefresh(meetingId);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(commands.findMeetingSpeakers(meetingId)),
+    mutationFn: (speakers: number | void) => unwrap(commands.findMeetingSpeakers(meetingId, speakers ?? null)),
     onMutate: () => queryClient.setQueryData<MeetingSpeakers>(keys.speakers(meetingId), (d) => (d ? { ...d, running: true } : d)),
     onSuccess: refresh,
     onError: () => refresh(),
@@ -62,6 +67,24 @@ export function useSetLineSpeaker(meetingId: string) {
   return useMutation({
     mutationFn: ({ seq, speakerId }: { seq: number; speakerId: string | null }) => unwrap(commands.setLineSpeaker(meetingId, seq, speakerId)),
     onSuccess: () => refresh(),
+  });
+}
+
+/** Several voices are one person: the others join `keep` (Meetily's Merge). */
+export function useMergeSpeakers(meetingId: string) {
+  const refresh = useRefresh(meetingId);
+  return useMutation({
+    mutationFn: ({ keep, others }: { keep: string; others: string[] }) => unwrap(commands.mergeMeetingSpeakers(meetingId, keep, others)),
+    onSuccess: (data) => refresh(data),
+  });
+}
+
+/** A line said by someone with no voice yet: a new voice from that line. */
+export function useNewLineSpeaker(meetingId: string) {
+  const refresh = useRefresh(meetingId);
+  return useMutation({
+    mutationFn: (seq: number) => unwrap(commands.newLineSpeaker(meetingId, seq)),
+    onSuccess: (data) => refresh(data),
   });
 }
 
