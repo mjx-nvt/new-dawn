@@ -91,6 +91,19 @@ _2026-11-02_
 
 ---
 
+## D-111 — Deadlines in English, checked against the Vietnamese said; the email's key points are facts
+_2026-12-30 · found measuring Gemini Flash on the made-up meetings_
+
+**Context**: the summary asked for each deadline "exactly as said", and `check()` (`modules/meetings/extract.rs`, D-105) kept a deadline only when all its words were in the cited lines. On a Vietnamese line the two pulled apart: a model that translated "chiều mai" into "tomorrow afternoon" lost the deadline ("Not set"), and one that kept the Vietnamese put "chiều mai" in English minutes. Opus lost 18 of its 20 missing deadlines that way (10 in the Vietnamese ops meeting); Flash kept 4 of 12 in Vietnamese. The email's key points were asked for with "the decision, the number, the owner, the date", and Flash wrote them as to-dos (7 of 7), which the email lists anyway.
+
+**Decision — deadlines**: both prompts (the one read and the local windows) ask for the deadline as said, in English ("chiều mai" is "tomorrow afternoon"). The check still wants every word heard in the cited line or the lines next to it, but a word may be heard as Vietnamese says it (`SAID_IN_VIETNAMESE`), "31st" as 31, and a month when "tháng" was said. The Vietnamese forms are always two words ("sáng mai", "tuần sau", "cuối tháng", "thứ Năm"): folded, single words are names or everyday words too (Mai, Tuấn, Hai, "này", "tôi", "đâu"), and the architect review showed "today" passing on "này". A deadline said only as "mai" ("mai em gửi") is lost to "Not set" rather than risk the name. Still loose: any month passes once "tháng" is heard (as in the sentence check), and a pair can serve a word it doesn't mean ("sau này" for "this" next to a weekday); the day and the unit always need their own phrase.
+
+**Decision — email key points**: the one read and the email guide ask for the facts, figures, conditions and open points behind the decisions, never who does what by when.
+
+**Measured** (the 4 made-up meetings, tune / hold, deadline right, with the two-word check): Opus 54 % / 71 % → 93 % / 87 % (the Vietnamese meeting 38 % → 88 %), every to-do still found; the local model 43 % / 65 % → 71 % / 72 % (found moves ±10 % between runs either way); Flash 100 % and 70 % on the two meetings it answered (with the first, looser list). Flash's key points: 1 of 7 a to-do (was 7 of 7).
+
+---
+
 ## D-110 — A project's emails through New Dawn's own mailbox; a meeting in one project; Minutes sent
 _2026-12-29 · the owner's answers to the 0.13.9 plan (`docs/plan-0.13.9.md`)_
 

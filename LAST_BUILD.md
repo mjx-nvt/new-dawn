@@ -1,3 +1,28 @@
+# Last Build — Deadlines said in Vietnamese kept in English; the email's key points are facts · release 0.13.10
+_2026-12-30 · found while measuring Gemini Flash on the made-up meetings; D-111 · no migration_
+
+## What changed
+- **Deadlines said in Vietnamese stay.** A to-do from a Vietnamese line ("chiều mai em gửi") now keeps its deadline, in English ("tomorrow afternoon"). Before, Claude's English deadline was thrown away as "Not set", and Gemini's or the local model's stayed in Vietnamese.
+  - Both prompts ask for the deadline in English. The check accepts an English word when its Vietnamese form is in the line or the lines next to it (`SAID_IN_VIETNAMESE` in `extract.rs`, always two words: "sáng mai", "tuần sau", "thứ Năm", because Mai, Tuấn, "này" and "tôi" fold like deadline words), "31st" as 31, and a month when "tháng" was said. A deadline nobody said is still "Not set"; "or", "and", "for", "from" and "than" no longer cost one its deadline.
+- **The email's key points are facts**, figures, conditions and open points, not who does what by when (the action items say that). Changed in the one read and in the default email guide (a guide you edited yourself keeps your words).
+
+## Checked
+- `cargo test --lib`: 262 passed (28 ignored), with a new test for deadlines said in Vietnamese, ones nobody said, and names and everyday words that fold like deadline words. `cargo clippy --all-targets -D warnings` clean.
+- `architect-reviewer`: no rule broken. Its must-fix is done: single Vietnamese words ("này", "tôi") let "today" or "next month" through on a line that said neither, so the forms are now two words, with tests. Its should-fix (names like Mai and Tuấn) is fixed the same way. Left: any month passes once "tháng" is heard (as before, in the sentence check too); the email guide's "or Vietnamese" against the one read's "always plain English" (older than this change).
+- Measured on the 4 made-up meetings (nothing real sent anywhere), deadline right:
+  - Opus: 54 % / 71 % → 93 % / 87 %; the Vietnamese ops meeting 38 % → 88 %. Every to-do still found (100 %), 85 % / 83 % real.
+  - Local (qwen3.5:4b): 43 % / 65 % → 71 % / 72 %. Found moved ±10 % between runs either way (run noise; an A/B with only the wording changed showed no loss).
+  - Gemini Flash (measured with the first, looser word list) answered 2 of 4 (fa000003: 18 of 18 found, 90 % real, deadlines 100 %; fa000004: 10 of 12, 91 %, 70 %). The other two got no answer within 5 minutes, as on 29 December. About 4–6 of the day's 20 free requests.
+  - Email key points that read as a to-do: Flash 1 of 7 (was 7 of 7). Opus's were mostly facts already and stay so.
+
+## Not changed
+- Gemini Flash still stops with "didn't answer in time" when it thinks silently for 5 minutes on a busy day (2 of 4 meetings on 29 and 30 December). Possible fixes: stream its thought summaries to keep the line alive, or wait longer.
+
+## Manual steps
+- None. Summaries written before 0.13.10 keep their deadlines; run the summary again to get the Vietnamese ones back.
+
+---
+
 # Last Build — One Inbox in Projects, New Dawn's own mailbox, a meeting in one project, Minutes sent · release 0.13.9
 _2026-12-29 · your answers: a mailbox of New Dawn's own to forward to, no AI on arrival, a meeting in one project, the tick starts unticked with Today looking back 30 days; D-110 · migration 0054_
 

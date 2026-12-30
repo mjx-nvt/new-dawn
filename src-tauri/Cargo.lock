@@ -3207,7 +3207,7 @@ dependencies = [
 
 [[package]]
 name = "new-dawn"
-version = "0.13.9"
+version = "0.13.10"
 dependencies = [
  "anthropic",
  "anyhow",

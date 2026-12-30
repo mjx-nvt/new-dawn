@@ -43,7 +43,7 @@ For each item:
 - \"quote\": 5 to 15 words copied exactly from that line;
 - \"who\": for a task, who will do it; for waiting, who the team waits for — a name as the people list spells it, else as said in the transcript. Work out \"I\", \"we\" and \"you\" from who spoke and to whom. \"\" when the meeting doesn't say, and for the other kinds;
 - \"what\": one short plain English sentence (for waiting, what the other side must do);
-- \"when\": the deadline exactly as said (\"next week\", \"by Friday\"), \"\" when none was said. Never work out a date.";
+- \"when\": the deadline as said, in English (\"next week\", \"by Friday\"; \"chiều mai\" is \"tomorrow afternoon\"), \"\" when none was said. Never work out a date.";
 
 const RULES: &str = "Rules: use only what was said in the meeting and the owner's notes. Never add a name, number or date that is not in them. Short sentences, no filler.";
 
@@ -179,7 +179,7 @@ pub fn prompt(guide: &str, template: &Template, asks: Option<&Asks>) -> (String,
         );
         properties.insert("email_points".into(), json!({ "type": "array", "items": string() }));
         steps.push("\"names\": the people's names you wrote that the owner should confirm, as the naming guide below says. For each: \"name\" exactly as you wrote it, \"suggestion\" the spelling to use (the listed person's when it is them), \"reason\" one short sentence. An empty list is a fine answer.".to_owned());
-        steps.push("\"email_points\": the key points of the email that sends the minutes, as the email guide below says — only its key points, each one or two sentences: the app adds the greeting, the decisions, the action items and the sign-off.".to_owned());
+        steps.push("\"email_points\": the key points of the email that sends the minutes, as the email guide below says — only its key points, each one or two sentences: the facts, figures, conditions and open points behind the decisions. Never who will do what by when: the app adds the greeting, the decisions, the action items and the sign-off.".to_owned());
         steps.push(format!("The tasks guide:\n{}\n\nThe naming guide:\n{}\n\nThe email guide:\n{}", guide_body(&asks.tasks), guide_body(&asks.naming), guide_body(&asks.email)));
     }
     properties.insert("items".into(), json!({ "type": "array", "items": item }));

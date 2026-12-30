@@ -6,8 +6,8 @@
 //! 2. Per window, the items: tasks, things waited for, things done in the meeting, decisions,
 //!    open questions — each with the line and the exact words it rests on. Then the window's
 //!    2–4 points.
-//! 3. The checks: the words must be in that line (or next to it); a deadline must be in the
-//!    words; a point's figures and names must be in its lines.
+//! 3. The checks: the words must be in that line (or next to it); a deadline must be in those
+//!    lines, in English or as Vietnamese says it; a point's figures and names must be in its lines.
 //! 4. Who does each task: "I" is the line's speaker, a name is matched to the people memory, the
 //!    rest is a multiple-choice question over the lines around it ("Not said" stays Unassigned).
 //! 5. The same task said twice is one; a task said to be done in the meeting goes.
@@ -502,7 +502,7 @@ Step 3. For each other one, write:
 - \"quote\": the exact words copied from that line, 5 to 15 words, unchanged;
 - \"who\": who will do it, copied from the words, not from the name at the start of the line: \"I\" or \"we\" when the speaker says I or we will do it; the name when the words name someone (\"Hoa will check\" → \"Hoa\"; \"Brian and I will draft\" → \"Brian and I\"); \"you\" when the speaker asks the listener; \"\" when the words don't say. For waiting, the person or company the team waits for;
 - \"what\": what is to be done, decided or asked, in one short plain English sentence. For waiting, what the other side must do (\"Send the tax code\");
-- \"when\": the deadline exactly as said (\"next week\", \"by Friday\", \"16 November\"), or \"\" when no deadline is said. Never work out a date.
+- \"when\": the deadline as said, in English (\"next week\", \"by Friday\", \"16 November\"; \"sáng mai\" is \"tomorrow morning\"), or \"\" when no deadline is said. Never work out a date.
 Step 4. Check every item: the quote must be copied from that line, and someone must really have said it. Remove any item that is not in the lines. A task needs a clear promise or a clear request: when unsure, use \"talk\". Do not add anything from outside the lines. Small talk and talk about the meeting software are not tasks.
 
 Answer with only JSON, no other text: {\"items\": [{\"kind\": \"task\", \"line\": 41, \"quote\": \"…\", \"who\": \"…\", \"what\": \"…\", \"when\": \"\"}]}. When there is nothing, answer {\"items\": []}.";
@@ -595,11 +595,76 @@ fn holds(text: &[String], quote: &[String]) -> bool {
 }
 
 /// Words that carry no deadline of their own.
-const FILLER: [&str; 12] = ["by", "the", "on", "at", "before", "until", "in", "of", "a", "an", "to", "within"];
+const FILLER: [&str; 17] = ["by", "the", "on", "at", "before", "until", "in", "of", "a", "an", "to", "within", "for", "from", "or", "and", "than"];
+
+/// How a Vietnamese meeting says a deadline's English words (folded): "chiều mai" is tomorrow afternoon.
+/// Always two words: folded, "mai" is also the name Mai, "tuan" Tuấn, "nay" "này", "toi" "tôi", "dau" "đâu".
+// ponytail: a phrase can still serve a word it doesn't mean ("sau nay" is "later" as well as "Friday this");
+// it never makes up the day or the unit, which need their own phrase.
+const SAID_IN_VIETNAMESE: &[(&str, &[&str])] = &[
+    ("today", &["hom nay", "trong ngay"]),
+    ("tonight", &["toi nay", "dem nay"]),
+    ("tomorrow", &["ngay mai", "sang mai", "trua mai", "chieu mai", "toi mai"]),
+    ("morning", &["sang nay", "sang mai", "buoi sang", "sang thu"]),
+    ("noon", &["trua nay", "trua mai", "buoi trua"]),
+    ("afternoon", &["chieu nay", "chieu mai", "buoi chieu", "chieu thu"]),
+    ("evening", &["toi nay", "toi mai", "buoi toi", "toi thu"]),
+    ("night", &["toi nay", "dem nay", "toi mai", "buoi toi"]),
+    ("this", &["tuan nay", "thang nay", "nam nay", "hai nay", "ba nay", "tu nay", "sau nay", "bay nay", "nhat nay"]),
+    ("next", &["tuan sau", "tuan toi", "thang sau", "thang toi", "nam sau", "nam toi"]),
+    ("after", &["sau khi", "sau tet"]),
+    ("day", &["trong ngay"]),
+    ("days", &["vai ngay", "1 ngay", "2 ngay", "3 ngay", "4 ngay", "5 ngay", "mot ngay", "hai ngay", "ba ngay", "bon ngay", "nam ngay"]),
+    ("week", &["tuan nay", "tuan sau", "tuan toi", "cuoi tuan", "dau tuan", "giua tuan", "trong tuan"]),
+    ("weeks", &["1 tuan", "2 tuan", "3 tuan", "4 tuan", "mot tuan", "hai tuan", "ba tuan", "bon tuan", "vai tuan"]),
+    ("weekend", &["cuoi tuan"]),
+    ("month", &["thang nay", "thang sau", "thang toi", "cuoi thang", "dau thang", "giua thang", "trong thang"]),
+    ("months", &["1 thang", "2 thang", "3 thang", "mot thang", "hai thang", "ba thang", "vai thang"]),
+    ("year", &["nam nay", "nam sau", "nam toi", "cuoi nam", "dau nam"]),
+    ("end", &["cuoi tuan", "cuoi thang", "cuoi nam"]),
+    ("early", &["dau tuan", "dau thang", "dau nam"]),
+    ("beginning", &["dau tuan", "dau thang", "dau nam"]),
+    ("start", &["dau tuan", "dau thang", "dau nam"]),
+    ("mid", &["giua tuan", "giua thang", "giua nam"]),
+    ("middle", &["giua tuan", "giua thang", "giua nam"]),
+    ("break", &["nghi tet", "ky nghi", "nghi le"]),
+    ("holiday", &["nghi tet", "ky nghi", "nghi le"]),
+    ("lunar", &["tet"]),
+    ("new", &["tet"]),
+    ("christmas", &["giang sinh", "noel"]),
+    ("monday", &["thu hai", "thu 2"]),
+    ("tuesday", &["thu ba", "thu 3"]),
+    ("wednesday", &["thu tu", "thu 4"]),
+    ("thursday", &["thu nam", "thu 5"]),
+    ("friday", &["thu sau", "thu 6"]),
+    ("saturday", &["thu bay", "thu 7"]),
+    ("sunday", &["chu nhat"]),
+    ("one", &["1", "mot tuan", "mot ngay", "mot thang"]),
+    ("two", &["2", "hai tuan", "hai ngay", "hai thang"]),
+    ("three", &["3", "ba tuan", "ba ngay", "ba thang"]),
+    ("four", &["4", "bon tuan", "bon ngay", "bon thang"]),
+    ("five", &["5", "nam ngay"]),
+    ("six", &["6"]),
+    ("seven", &["7"]),
+    ("eight", &["8"]),
+    ("nine", &["9"]),
+    ("ten", &["10"]),
+];
+
+/// Whether a deadline's word was said in `around` (folded words, space-padded): as is, as a number
+/// ("31st" is 31), a month when "tháng" was said, or as Vietnamese says it.
+fn said(word: &str, around: &str) -> bool {
+    let has = |w: &str| around.contains(&format!(" {w} "));
+    let number = word.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    has(word)
+        || (!number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) && has(number))
+        || (MONTHS.contains(&word) && has("thang"))
+        || SAID_IN_VIETNAMESE.iter().any(|(en, vi)| *en == word && vi.iter().any(|v| has(v)))
+}
 
 /// The checks on one answer: a kind, a task, the words in the cited line (or the one next to it,
 /// or — when the model miscounted — the one line of the window that holds them), and a
-/// deadline only when it's in those words.
+/// deadline only when its words are in that line or the lines next to it, as said or as Vietnamese says them.
 fn check(f: &Found, window: &[Line]) -> std::result::Result<Item, &'static str> {
     if people::fold(&f.kind) == "talk" {
         return Err("only talked about");
@@ -640,11 +705,9 @@ fn check(f: &Found, window: &[Line]) -> std::result::Result<Item, &'static str> 
     let due = if f.when.trim().is_empty() {
         "Not set".to_owned()
     } else {
-        let around: HashSet<String> = (at.saturating_sub(1)..(at + 2).min(window.len()))
-            .flat_map(|i| text[i].iter().cloned())
-            .collect();
+        let around = format!(" {} ", (at.saturating_sub(1)..(at + 2).min(window.len())).map(|i| text[i].join(" ")).collect::<Vec<_>>().join(" "));
         let needed: Vec<String> = words(&f.when).into_iter().filter(|w| !FILLER.contains(&w.as_str())).collect();
-        if !needed.is_empty() && needed.iter().all(|w| around.contains(w)) {
+        if !needed.is_empty() && needed.iter().all(|w| said(w, &around)) {
             f.when.trim().to_owned()
         } else {
             "Not set".to_owned()
@@ -1401,6 +1464,35 @@ mod tests {
         let vi = check(&found("task", 13, "Tôi sẽ gửi hợp đồng cho anh Tuấn", "tôi", "send the contract to Tuan", "trước thứ Sáu"), &w).unwrap();
         assert_eq!(vi.due, "trước thứ Sáu");
         assert!(check(&found("plan", 10, "I'll review it", "I", "x", ""), &w).is_err());
+    }
+
+    #[test]
+    fn a_vietnamese_deadline_stands_in_english() {
+        let w = vec![
+            line(1, "Mai", "Dạ, em xuất lại invoice có số PO, chiều mai em gửi anh Tuấn."),
+            line(5, "Tuan", "Em gửi bản kế hoạch ca cuối tháng này nha."),
+            line(9, "Minh", "Em ước tính xong trước ngày 31 được ạ."),
+            line(13, "Lan", "Em gửi lời mời trước thứ Năm."),
+        ];
+        let due = |n: u32, quote: &str, when: &str| check(&found("task", n, quote, "em", "send it", when), &w).unwrap().due;
+        assert_eq!(due(1, "em xuất lại invoice có số PO", "tomorrow afternoon"), "tomorrow afternoon");
+        assert_eq!(due(5, "Em gửi bản kế hoạch ca", "end of this month"), "end of this month");
+        assert_eq!(due(9, "Em ước tính xong trước ngày 31", "before the 31st"), "before the 31st");
+        assert_eq!(due(13, "Em gửi lời mời trước thứ Năm", "before Thursday"), "before Thursday");
+        // A deadline nobody said still goes.
+        assert_eq!(due(13, "Em gửi lời mời trước thứ Năm", "before Friday"), "Not set");
+        assert_eq!(due(1, "em xuất lại invoice có số PO", "tomorrow morning"), "Not set");
+        // "này", "tôi", Mai, Tuấn and Hai fold like deadline words but aren't.
+        let w = vec![line(1, "Tuan", "Tôi gửi bản kế hoạch cuối tháng này."), line(3, "Mai", "Mai gửi anh Tuấn với anh Hai trước thứ Sáu.")];
+        let due = |n: u32, quote: &str, when: &str| check(&found("task", n, quote, "em", "send it", when), &w).unwrap().due;
+        assert_eq!(due(1, "Tôi gửi bản kế hoạch cuối tháng này", "end of this month"), "end of this month");
+        for wrong in ["today", "next month", "this evening"] {
+            assert_eq!(due(1, "Tôi gửi bản kế hoạch cuối tháng này", wrong), "Not set", "{wrong}");
+        }
+        assert_eq!(due(3, "Mai gửi anh Tuấn với anh Hai", "before Friday"), "before Friday");
+        for wrong in ["tomorrow", "next week", "within two weeks"] {
+            assert_eq!(due(3, "Mai gửi anh Tuấn với anh Hai", wrong), "Not set", "{wrong}");
+        }
     }
 
     #[test]
