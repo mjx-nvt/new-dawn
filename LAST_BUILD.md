@@ -1,3 +1,23 @@
+# Last Build — Gemini gets ten minutes to start answering; to-dos read as the task · release 0.13.11
+_2026-12-31 · you asked to fix Flash's "didn't answer in time"; D-112 · no migration_
+
+## What changed
+- **Gemini waits up to 10 minutes for its first word**, not 5. On busy days Flash sends nothing for 3–5 minutes before it answers. A timed probe on a made-up meeting: first event after 166 s, the answer 20 s later. Cancel still stops it at once.
+  - Tried first and dropped: asking Gemini to stream its thinking notes. They arrive only seconds before the answer, so they don't keep the line alive.
+- **To-dos read as the task**: when Flash writes "Hannah Lee will forward the form" for Hannah Lee's task, the list shows "Forward the form" beside her. Only the task's own doer (or "I" / "We") is taken off: "Confirm Mai will attend" stays. Decisions keep their subject.
+- Settings' Gemini key check gives up after 30 seconds, not with the summary's 10 minutes.
+
+## Checked
+- `cargo test --lib`: 262 passed (28 ignored); new cases for "Name will …" to-dos, a waiting item, "the bank will …" kept, a decision kept. `cargo clippy --all-targets -D warnings` clean.
+- Flash on the made-up meetings (nothing real sent), with the 10-minute wait: all three that hadn't answered today did. fa000002, which never answered in any earlier run, took 385 s (14 of 14 to-dos real, 88 % found, deadlines 71 %); fa000003 93 s (18 of 18 found, 90 % real, deadlines 100 %); fa000004 152 s (10 of 12 found, 91 % real, deadlines 80 %). Earlier today the same three got Gemini's "high demand" four times each and stopped as "overloaded" (D-108), not a timeout.
+- Re-scored Flash's fa000001 answer from today with the to-do cleanup: 8 → 11 of 11 to-dos matched, deadlines 100 % (in every "Name will" to-do there, the name was its doer).
+- `architect-reviewer`: no rule broken. Its must-fix is done: stripping any capitalised words before "will" turned "Confirm Mai will attend" into "Attend", so only the doer is taken off now, with tests. Its should-fixes: a test that the owner's own tasks still find their "Name will" items; the key check's 30-second limit. Left: the assistant's chat on Gemini can wait 10 minutes (it waited 5); a task "Hannah will send the form" and a done "Hannah sent the form" match a little less often, so such a task may stay listed.
+
+## Manual steps
+- None.
+
+---
+
 # Last Build — Deadlines said in Vietnamese kept in English; the email's key points are facts · release 0.13.10
 _2026-12-30 · found while measuring Gemini Flash on the made-up meetings; D-111 · no migration_
 

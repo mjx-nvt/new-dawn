@@ -25,8 +25,9 @@ fn client() -> Result<reqwest::Client> {
     // No redirects: the key header and the meeting would follow one to another host.
     Ok(reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        // Busy, Gemini can hold a request without a byte: five minutes, then the owner hears why.
-        .read_timeout(Duration::from_secs(5 * 60))
+        // On a busy day Flash sends its first byte after 3–5 minutes (its thought summaries come
+        // only seconds before the answer): ten minutes without one, then the owner hears why.
+        .read_timeout(Duration::from_secs(10 * 60))
         .redirect(reqwest::redirect::Policy::none())
         .https_only(true)
         .build()?)
@@ -248,7 +249,8 @@ fn per_day(body: &str) -> bool {
 
 /// A free call that needs a working key: the model's card.
 pub async fn check_key(key: &str, model: &str) -> Result<()> {
-    let response = client()?.get(format!("{API}/{model}")).header("x-goog-api-key", key).send().await.map_err(offline)?;
+    // A model's details come at once: no ten-minute wait behind Settings' Check.
+    let response = client()?.get(format!("{API}/{model}")).header("x-goog-api-key", key).timeout(Duration::from_secs(30)).send().await.map_err(offline)?;
     let status = response.status();
     if status.is_success() {
         return Ok(());

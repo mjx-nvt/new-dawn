@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::{
     Composed, Extracted, Found, Item, Kind, Line, NOW, Report, Roster, asked_in_meeting, block, build, by_rule, check, field,
-    grounded, json_of, line_number, lines, merge, plausible_name, read_composed, sentence, words,
+    grounded, json_of, line_number, lines, merge, plausible_name, read_composed, to_do, words,
 };
 use crate::kernel::ai::ollama::{Message, Request, TextSession};
 use crate::modules::meetings::TranscriptSegment;
@@ -87,9 +87,9 @@ fn follow_of(value: &Value, heard: &str, dropped: &mut Vec<String>) -> Follow {
             .into_iter()
             .flatten()
             .filter(|i| i["kind"] == "task" && i["mine"] == true)
-            .filter_map(|i| i["what"].as_str())
+            .filter_map(|i| Some((i["what"].as_str()?, i["who"].as_str().unwrap_or_default())))
             // As the checks write it, so it finds its action item.
-            .map(|what| people::fold(&sentence(what)))
+            .map(|(what, who)| people::fold(&to_do(what, who)))
             .collect(),
     }
 }
@@ -351,13 +351,15 @@ mod tests {
         let follow = follow_of(&json!({
             "items": [
                 { "kind": "task", "what": "send the  Budget.", "mine": true },
+                { "kind": "task", "who": "Dean", "what": "Dean will call the bank", "mine": true },
                 { "kind": "task", "what": "Check the lease", "mine": false },
                 { "kind": "decision", "what": "Go ahead", "mine": true }
             ],
             "names": [{ "name": "Dien", "suggestion": "Dean", "reason": "Heard once." }],
             "email_points": ["Dean sends the budget of 40 million to Owen.", "Henry signs for 55 million.", " "]
         }), &heard, &mut dropped);
-        assert_eq!(follow.mine, HashSet::from([people::fold("Send the budget")]));
+        // As `check()` writes them: "Dean will call the bank" is "Call the bank".
+        assert_eq!(follow.mine, HashSet::from([people::fold("Send the budget"), people::fold("Call the bank")]));
         assert_eq!(follow.names.as_ref().unwrap()[0].suggestion, "Dean");
         // A point with a name or a figure the meeting never said goes; the rest of the email is the code's.
         assert_eq!(follow.email_points, vec!["Dean sends the budget of 40 million to Owen."]);

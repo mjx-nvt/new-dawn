@@ -91,6 +91,17 @@ _2026-11-02_
 
 ---
 
+## D-112 — Gemini gets ten minutes to start answering; "Name will …" to-dos read as the task
+_2026-12-31 · the owner asked to fix Flash's "didn't answer in time"_
+
+**Context**: on 29 and 30 December Flash stopped with "Gemini didn't answer in time" on 2–3 of the 4 made-up meetings: the stream sent no byte for 5 minutes, the read timeout. Asking for its thought summaries (`includeThoughts`) was tried first: a timed probe on a made-up meeting got its first event (a thought summary) after **166 s** of silence and the answer 20 s later, so summaries don't keep the line alive; they arrive just before the answer. Answers that came started within about 4 minutes; the failures were silent past 5.
+
+**Decision — wait ten minutes** for Gemini's first byte (`kernel/ai/cloud/gemini.rs`, the client's read timeout), then the owner hears why. No thought summaries (no gain, more output tokens). No retry after a silent timeout: it would spend another of the free tier's 20 requests and queue again. Settings' key check has its own 30-second limit; the assistant's tool chat (no cancel) can now wait 10 minutes on Gemini, as it waited 5. Cancel still stops the wait at once (`complete_as` races the call against it). A "high demand" 503 is retried as before (4 tries) and then stops with "overloaded" (D-108). Measured: the made-up meeting that had never answered took 385 s, and answered; the other two in 93 s and 152 s.
+
+**Decision — to-do text**: Flash sometimes writes a task as "Hannah Lee will forward the form" (10 of 11 in one run, 0 of 12 in another). The check now writes a task or waiting item as the task alone ("Forward the form") when the words before "will" are its own doer (the model's `who`) or "I" / "We"; the owner is shown beside it. "Confirm Mai will attend" and "Everyone will review" stay as they are (the architect review: any capitalised words was too loose), and decisions keep their subject. The owner's own tasks (`mine`, D-108) are matched through the same function. Re-scored, that run went from 8 to 11 of 11 to-dos matched.
+
+---
+
 ## D-111 — Deadlines in English, checked against the Vietnamese said; the email's key points are facts
 _2026-12-30 · found measuring Gemini Flash on the made-up meetings_
 

@@ -719,9 +719,24 @@ fn check(f: &Found, window: &[Line]) -> std::result::Result<Item, &'static str> 
         quote: f.quote.trim().to_owned(),
         who: f.who.trim().to_owned(),
         pic: String::new(),
-        what: sentence(&f.what),
+        what: if matches!(kind, Kind::Task | Kind::Waiting) { to_do(&f.what, &f.who) } else { sentence(&f.what) },
         due,
     })
+}
+
+/// A to-do as the list shows it, beside its owner: "Hannah Lee will send the form" is "Send the form"
+/// when Hannah Lee is who does it (or "I" / "We"). "Confirm Mai will attend" stays as it is.
+pub(crate) fn to_do(what: &str, who: &str) -> String {
+    let what = what.trim();
+    if let Some((before, rest)) = what.split_once(" will ") {
+        let doer: HashSet<String> = words(who).into_iter().collect();
+        let named: Vec<String> = words(before).into_iter().filter(|w| w != "and").collect();
+        let theirs = !named.is_empty() && named.iter().all(|w| doer.contains(w));
+        if (theirs || matches!(before, "I" | "We")) && !rest.trim().is_empty() {
+            return sentence(rest);
+        }
+    }
+    sentence(what)
 }
 
 fn sentence(text: &str) -> String {
@@ -1460,6 +1475,15 @@ mod tests {
         assert_eq!(check(&found("task", 10, "we will sign the contract tomorrow morning", "we", "sign", ""), &w).unwrap_err(), "quote not in the lines");
         // A deadline that isn't in the words becomes Not set.
         assert_eq!(check(&found("task", 12, "Yes, I'll do it", "I", "ask the bank", "next Monday"), &w).unwrap().due, "Not set");
+        // "Name will …" is the task alone; a decision keeps its subject.
+        assert_eq!(check(&found("task", 10, "I'll review it and send comments by Friday", "Minh Do", "Minh Do will review the lease.", ""), &w).unwrap().what, "Review the lease");
+        assert_eq!(check(&found("waiting", 12, "still waiting for the tax code from Mr. Hai", "Mr. Hai", "Mr. Hai will send the tax code", ""), &w).unwrap().what, "Send the tax code");
+        assert_eq!(check(&found("task", 11, "Can Lan ask the bank for the guarantee letter", "Lan", "the bank will send the letter", ""), &w).unwrap().what, "The bank will send the letter");
+        assert_eq!(check(&found("decision", 10, "I'll review it and send comments by Friday", "", "Minh will review the lease", ""), &w).unwrap().what, "Minh will review the lease");
+        // Only its own doer goes: a verb or another name before "will" stays.
+        assert_eq!(check(&found("task", 10, "I'll review it and send comments by Friday", "I", "Confirm Mai will attend the workshop", ""), &w).unwrap().what, "Confirm Mai will attend the workshop");
+        assert_eq!(check(&found("task", 10, "I'll review it and send comments by Friday", "", "Everyone will review the lease", ""), &w).unwrap().what, "Everyone will review the lease");
+        assert_eq!(check(&found("task", 10, "I'll review it and send comments by Friday", "Minh", "I will review the lease", ""), &w).unwrap().what, "Review the lease");
         // Vietnamese, folded.
         let vi = check(&found("task", 13, "Tôi sẽ gửi hợp đồng cho anh Tuấn", "tôi", "send the contract to Tuan", "trước thứ Sáu"), &w).unwrap();
         assert_eq!(vi.due, "trước thứ Sáu");
